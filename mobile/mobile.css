@@ -1,0 +1,19 @@
+header{gap:8px;padding:8px 10px}
+header h1{font-size:16px}
+#who{flex:1;min-width:0}
+nav{flex-wrap:nowrap;overflow-x:auto;width:100%;scrollbar-width:none}
+nav button{white-space:nowrap}
+.row input,.row select{min-height:40px}
+.row input[type=checkbox]{min-height:0;width:20px;height:20px}
+button.s{min-height:36px}
+@media(max-width:900px){
+  main{padding:10px}
+  .card{padding:12px}
+  .strip{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr))}
+  .fr{width:auto}
+  .fr .x{width:28px;height:28px}
+  #cv{max-width:min(466px,78vw);border-width:6px}
+  #save{padding:8px 10px}
+  .split>*{min-width:0}
+  table{word-break:break-all}
+}

@@ -1,0 +1,87 @@
+#!/usr/bin/env python3
+"""Construit l'appli téléphone dans mobile/dist/ : la page du Studio PC + le moteur en JavaScript.
+Ne contient que les compagnons publics (les privés s'importent en .zip depuis le téléphone)."""
+import hashlib, io, json, shutil, sys, zipfile
+from pathlib import Path
+
+from PIL import Image, ImageDraw
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parent
+sys.path.insert(0, str(ROOT / "studio"))
+import anims, model, server  # noqa: E402
+
+
+def sub(s, old, new):
+    if old not in s:
+        raise SystemExit("la page du Studio a changé, repère introuvable : " + old[:60])
+    return s.replace(old, new, 1)
+
+
+def between(s, start, end, new):
+    a, b = s.index(start), s.index(end)
+    return s[:a] + new + s[b:]
+
+
+def page():
+    s = (ROOT / "studio" / "index.html").read_text(encoding="utf-8")
+    ui = (HERE / "ui.js").read_text(encoding="utf-8")
+    s = between(s, "async function api(path, body)", "function toast(", "const api = Backend.api;\n")
+    s = between(s, "const imgUrl = n =>", "const VIEWS = [", "const imgUrl = n => Backend.url(`${D.id}/${PFX()}${n}`);\nconst rawUrl = n => Backend.url(`${D.id}/${n}`);\n")
+    s = between(s, "function download(r)", "function picker(", "function download(r) { const a = document.createElement(\"a\"), u = URL.createObjectURL(r.blob); a.href = u; a.download = r.name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000); }\n")
+    s = between(s, "function vAide()", "load().catch(", "")
+    s = between(s, "/* ---------- Carte ---------- */", "function vHisto()", ui)
+    s = sub(s, "Enregistrer (Ctrl+S)", "Enregistrer")
+    s = sub(s, '["carte", "Carte Waveshare"]', '["carte", "Carte"]')
+    s = sub(s, "</style>", (HERE / "mobile.css").read_text(encoding="utf-8") + "</style>")
+    s = sub(s, "</title>", '</title>\n<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon-192.png"><meta name="theme-color" content="#ffffff">')
+    s = sub(s, "<script>", '<script src="data.js"></script>\n<script src="backend.js"></script>\n<script>')
+    s = sub(s, 'const TOKEN = "__TOKEN__";\n', 'if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");\n')
+    return s
+
+
+def icon(n):
+    im = Image.new("RGB", (512, 512), "#0b1420")
+    d = ImageDraw.Draw(im)
+    d.ellipse((76, 76, 436, 436), outline="#40e0ff", width=18)
+    for x in (176, 284):
+        d.rounded_rectangle((x, 186, x + 52, 296), 26, fill="#40e0ff")
+    return im.resize((n, n), Image.LANCZOS)
+
+
+def build(out=HERE / "dist"):
+    shutil.rmtree(out, ignore_errors=True)
+    out.mkdir(parents=True)
+    data = {"events": model.EVENTS, "expressions": model.EXPRESSIONS, "fx": model.FX, "sounds": model.SOUNDS, "when": model.WHEN, "talk": model.TALK,
+            "views": model.VIEW_IMPORTANCE, "prefix": model.PREFIX, "moves": model.MOVES, "anims": anims.ANIMS, "sizes": model.SIZES, "default_move": model.DEFAULT_MOVE}
+    (out / "data.js").write_text("window.MODEL = %s;\n" % json.dumps(data, ensure_ascii=False), encoding="utf-8")
+    (out / "index.html").write_text(page(), encoding="utf-8")
+    shutil.copy(HERE / "backend.js", out / "backend.js")
+    public = []
+    for d in sorted((ROOT / "companions").iterdir()):
+        if (d / "companion.json").is_file() and d.name == "generic":
+            server.configure(ROOT)
+            if not server.load(d.name)["private"]:
+                (out / "generic.zip").write_bytes(server.export_bytes(d.name))
+                public.append(d.name)
+    if public != ["generic"]:
+        raise SystemExit("le compagnon public « generic » est introuvable")
+    for n in (192, 512):
+        icon(n).save(out / ("icon-%d.png" % n))
+    (out / "manifest.webmanifest").write_text(json.dumps({"name": "Studio Compagnon", "short_name": "Compagnon", "lang": "fr", "start_url": "./", "scope": "./",
+        "display": "standalone", "background_color": "#f6efe4", "theme_color": "#ffffff",
+        "icons": [{"src": "icon-%d.png" % n, "sizes": "%dx%d" % (n, n), "type": "image/png", "purpose": p} for n, p in ((192, "any"), (512, "any"), (512, "maskable"))]}), encoding="utf-8")
+    files = sorted(p.name for p in out.iterdir())
+    version = hashlib.sha1(b"".join((out / f).read_bytes() for f in files)).hexdigest()[:10]
+    (out / "sw.js").write_text("""// Tout est gardé sur le téléphone : l'appli marche sans réseau (utile quand il est connecté à la carte).
+const V = "compagnon-%s", F = %s;
+self.addEventListener("install", e => e.waitUntil(caches.open(V).then(c => c.addAll(F)).then(() => self.skipWaiting())));
+self.addEventListener("activate", e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x.startsWith("compagnon-") && x !== V).map(x => caches.delete(x)))).then(() => self.clients.claim())));
+self.addEventListener("fetch", e => { if (e.request.method === "GET" && new URL(e.request.url).origin === location.origin) e.respondWith(caches.match(e.request, { ignoreSearch: true }).then(r => r || fetch(e.request))); });
+""" % (version, json.dumps(["./"] + files)), encoding="utf-8")
+    print("appli construite dans %s (%d Ko)" % (out, sum(p.stat().st_size for p in out.iterdir()) // 1024))
+    return out
+
+
+if __name__ == "__main__":
+    build()

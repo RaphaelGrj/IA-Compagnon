@@ -1,0 +1,618 @@
+#!/usr/bin/env python3
+"""Studio Compagnon — créer, modifier, essayer des compagnons et les envoyer sur la carte Waveshare.
+
+Lancement : python3 studio/server.py   (page sur http://127.0.0.1:8766, rien n'est envoyé sur Internet)
+Chaque compagnon est un dossier companions/<id>/ : companion.json + sprites/*.png.
+Une sauvegarde est faite avant chaque changement (.studio_backups/, onglet Historique)."""
+import argparse, base64, io, json, os, platform, re, secrets, shutil, subprocess, sys, threading, time, webbrowser, zipfile
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import parse_qs, urlparse
+
+from PIL import Image
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import images, model  # noqa: E402
+
+ROOT = HERE.parent
+COMP = ROOT / "companions"
+BACKUPS = ROOT / ".studio_backups"
+ACTIVE_FILE = ROOT / ".studio_active"
+TOKEN = secrets.token_hex(16)
+LOCK = threading.Lock()
+JOBS = {}
+
+
+def configure(root):
+    """Change de dossier de travail (tests)."""
+    global ROOT, COMP, BACKUPS, ACTIVE_FILE
+    ROOT = Path(root)
+    COMP, BACKUPS, ACTIVE_FILE = ROOT / "companions", ROOT / ".studio_backups", ROOT / ".studio_active"
+
+
+# ---------------------------------------------------------------- compagnons
+def pdir(pid, must=True):
+    if not isinstance(pid, str) or not model.ID_RE.match(pid):
+        raise ValueError("identifiant de compagnon invalide")
+    d = COMP / pid
+    if must and not (d / "companion.json").is_file():
+        raise ValueError("compagnon inconnu : %s" % pid)
+    return d
+
+
+def load(pid):
+    return model.normalize(json.loads((pdir(pid) / "companion.json").read_text(encoding="utf-8")))
+
+
+def write(doc, d=None):
+    d = d or pdir(doc["id"], must=False)
+    (d / "sprites").mkdir(parents=True, exist_ok=True)
+    tmp = d / "companion.json.tmp"
+    tmp.write_text(json.dumps(doc, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    tmp.replace(d / "companion.json")
+
+
+def ids():
+    return sorted(p.parent.name for p in COMP.glob("*/companion.json") if model.ID_RE.match(p.parent.name))
+
+
+def active():
+    cur = ACTIVE_FILE.read_text(encoding="utf-8").strip() if ACTIVE_FILE.exists() else ""
+    all_ = ids()
+    return cur if cur in all_ else ("generic" if "generic" in all_ else (all_[0] if all_ else ""))
+
+
+def set_active(pid):
+    pdir(pid)
+    ACTIVE_FILE.write_text(pid, encoding="utf-8")
+
+
+def sprites_of(pid):
+    out = []
+    for p in sorted((pdir(pid) / "sprites").glob("*.png")):
+        with Image.open(p) as im:
+            out.append({"name": p.stem, "w": im.width, "h": im.height})
+    return out
+
+
+_boxes = {}
+
+
+def _area(path):
+    """Surface utile d'une image (hors transparence), gardée en mémoire tant que le fichier ne change pas."""
+    key = (str(path), path.stat().st_mtime_ns)
+    if key not in _boxes:
+        with Image.open(path) as im:
+            box = im.convert("RGBA").getchannel("A").getbbox() or (0, 0, 1, 1)
+            _boxes[key] = (box[2] - box[0], box[3] - box[1], max(im.size))
+    return _boxes[key]
+
+
+def budget(doc, sprites):
+    """Place prise sur la carte par les images du mode choisi (format compact de tools/build_device.py)."""
+    folder, side = COMP / doc["id"] / "sprites", model.SIZES[doc["style"]][doc["view"]][0]
+    used = 16384
+    for x in doc["expressions"].values():
+        for f in x["frames"]:
+            p = folder / (model.PREFIX[doc["view"]] + f + ".png")
+            if p.is_file():
+                w, h, big = _area(p)
+                k = min(1, side / big)
+                used += int(w * k * h * k * 1.5) + 526
+    return {"total": int(0xE70000 * 0.97), "used": used}
+
+
+# ---------------------------------------------------------------- sauvegardes
+def backup(label):
+    BACKUPS.mkdir(exist_ok=True)
+    base = time.strftime("%Y%m%d-%H%M%S") + "-" + (re.sub(r"[^a-z0-9]+", "-", label.lower()).strip("-")[:30] or "x")
+    name, n = base + ".zip", 1
+    while (BACKUPS / name).exists():
+        n += 1
+        name = "%s-%d.zip" % (base, n)
+    with zipfile.ZipFile(BACKUPS / name, "w", zipfile.ZIP_DEFLATED) as z:
+        for f in COMP.rglob("*"):
+            if f.is_file():
+                z.write(f, f.relative_to(COMP).as_posix())
+    for old in sorted(BACKUPS.glob("*.zip"), key=lambda p: p.stat().st_mtime)[:-40]:
+        old.unlink()
+    return name
+
+
+def api_restore(b):
+    p = BACKUPS / Path(b["name"]).name
+    if not p.is_file():
+        raise ValueError("sauvegarde introuvable")
+    with zipfile.ZipFile(p) as z:
+        members = [(m, z.read(m)) for m in z.namelist() if ".." not in m.split("/") and not m.startswith("/")]
+    backup("avant-restauration")
+    shutil.rmtree(COMP, ignore_errors=True)
+    for m, data in members:
+        (COMP / m).parent.mkdir(parents=True, exist_ok=True)
+        (COMP / m).write_bytes(data)
+
+
+# ---------------------------------------------------------------- profils
+def free_id(wanted):
+    base = re.sub(r"[^a-z0-9]+", "_", wanted.lower().encode("ascii", "ignore").decode()).strip("_")[:17]
+    if not model.ID_RE.match(base):
+        base = "compagnon"
+    cand, n = base, 1
+    while (COMP / cand).exists():
+        n += 1
+        cand = "%s_%d" % (base, n)
+    return cand
+
+
+def api_new(b):
+    name = str(b.get("name", "")).strip()
+    if not name:
+        raise ValueError("donne un nom au compagnon")
+    source = b.get("source") or ""
+    pid = free_id(name)
+    backup("avant-nouveau-" + pid)
+    if source:                                             # copie d'un compagnon existant (images comprises)
+        doc = load(source)
+        shutil.copytree(pdir(source) / "sprites", COMP / pid / "sprites")
+    else:
+        doc = model.normalize({"format": 1, "id": pid, "name": name})
+    doc.update({"id": pid, "name": name[:30], "private": bool(b.get("private", doc["private"] if source else False))})
+    write(model.normalize(doc))
+    set_active(pid)
+    return {"id": pid}
+
+
+def api_select(b):
+    set_active(b["id"])
+
+
+def api_delete(b):
+    d = pdir(b["id"])
+    if len(ids()) < 2:
+        raise ValueError("garde au moins un compagnon")
+    backup("avant-suppression-" + d.name)
+    shutil.rmtree(d)
+
+
+def api_save(b):
+    cur = load(b["id"])
+    doc = model.normalize({**b["doc"], "format": 1, "id": cur["id"]})
+    backup("modif-" + cur["id"])
+    write(doc)
+
+
+# ---------------------------------------------------------------- export / import
+def data_url(mime, raw):
+    return "data:%s;base64,%s" % (mime, base64.b64encode(raw).decode())
+
+
+def from_url(s, limit):
+    raw = base64.b64decode(str(s).split(",", 1)[-1])
+    if len(raw) > limit:
+        raise ValueError("fichier trop lourd (%d Mo max)" % (limit // 1_000_000))
+    return raw
+
+
+def export_bytes(pid):
+    doc, d = load(pid), pdir(pid)
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        z.writestr("companion.json", json.dumps(doc, ensure_ascii=False, indent=1))
+        for f in sorted((d / "sprites").glob("*.png")):
+            z.write(f, "sprites/" + f.name)
+        z.writestr("LISEZMOI.txt", "Compagnon « %s ».\nStudio Compagnon > Compagnons > Importer une archive.\n%s" %
+                   (doc["name"], "PRIVÉ : usage personnel, ne pas publier.\n" if doc["private"] else ""))
+    return buf.getvalue()
+
+
+def api_export(b):
+    pid = pdir(b["id"]).name
+    return {"name": "compagnon-%s-%s.zip" % (pid, time.strftime("%Y%m%d")), "data": data_url("application/zip", export_bytes(pid))}
+
+
+def api_import(b):
+    try:
+        z = zipfile.ZipFile(io.BytesIO(from_url(b["zip"], 60_000_000)))
+    except zipfile.BadZipFile:
+        raise ValueError("ce fichier n'est pas une archive .zip valide")
+    entries = [i for i in z.infolist() if not i.is_dir()]
+    if len(entries) > 1500 or sum(i.file_size for i in entries) > 150_000_000:
+        raise ValueError("archive trop volumineuse")
+    pngs = {}
+    for i in entries:
+        if i.filename in ("companion.json", "LISEZMOI.txt"):
+            continue
+        m = re.fullmatch(r"sprites/([a-z][a-z0-9_]{0,30})\.png", i.filename)
+        if not m:
+            raise ValueError("archive refusée : fichier inattendu « %s »" % i.filename[:60])
+        pngs[m.group(1)] = z.read(i)
+    if "companion.json" not in z.namelist():
+        raise ValueError("ce n'est pas une archive de compagnon (companion.json manquant)")
+    try:
+        doc = model.normalize(json.loads(z.read("companion.json")))
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        raise ValueError("companion.json illisible")
+    for n, raw in pngs.items():                            # tout est vérifié avant d'écrire quoi que ce soit
+        try:
+            with Image.open(io.BytesIO(raw)) as im:
+                if im.format != "PNG" or max(im.size) > 1000:
+                    raise ValueError
+                im.verify()
+        except Exception:
+            raise ValueError("image invalide ou trop grande (1000 px max) : %s" % n)
+    pid, mode = doc["id"], b.get("mode") or "ask"
+    if (COMP / pid).exists():
+        if mode == "ask":
+            return {"conflict": True, "id": pid, "name": doc["name"]}
+        if mode == "new":
+            pid = free_id(pid)
+            noms = {load(i)["name"] for i in ids()}
+            base, k = doc["name"][:25], 2
+            while doc["name"] in noms:
+                doc["name"], k = "%s (%d)" % (base, k), k + 1
+        elif mode != "replace":
+            raise ValueError("choix d'import inconnu")
+    backup("avant-import-" + pid)
+    doc["id"] = pid
+    tmp = COMP / (".import-" + secrets.token_hex(4))
+    try:
+        write(doc, tmp)
+        for n, raw in pngs.items():
+            (tmp / "sprites" / (n + ".png")).write_bytes(raw)
+        shutil.rmtree(COMP / pid, ignore_errors=True)
+        tmp.rename(COMP / pid)
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+    set_active(pid)
+    return {"id": pid}
+
+
+# Liste blanche : seul ce qui fait partie du Studio est partagé (un fichier perso posé ailleurs ne part jamais).
+PUBLIC_FILES = ["README.md", "CLAUDE.md", ".gitignore", "requirements.txt", "Lancer-Studio.bat", "lancer-studio.command",
+                "lancer-studio.sh", "firmware/platformio.ini", "firmware/partitions.csv"]
+PUBLIC_DIRS = ["studio/*.py", "studio/*.html", "tools/*.py", "firmware/src/*.cpp", "firmware/src/*.h", "tests/*.py", "tests/*.cpp", "tests/*.sh", "mobile/*.py", "mobile/*.js", "mobile/*.css"]
+
+
+def api_public(b):
+    """Archive du Studio sans aucun compagnon marqué « privé » : la version à partager."""
+    public = [i for i in ids() if not load(i)["private"]]
+    if not public:
+        raise ValueError("aucun compagnon public : décoche « privé » sur au moins un")
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        files = [ROOT / f for f in PUBLIC_FILES] + [p for g in PUBLIC_DIRS for p in sorted(ROOT.glob(g))]
+        for p in files:
+            if p.is_file():
+                info = zipfile.ZipInfo.from_file(p, "studio-compagnon/" + p.relative_to(ROOT).as_posix())
+                if p.suffix in (".sh", ".command"):
+                    info.external_attr = 0o100755 << 16
+                z.writestr(info, p.read_bytes(), zipfile.ZIP_DEFLATED)
+        for pid in public:
+            d = COMP / pid
+            z.writestr("studio-compagnon/companions/%s/companion.json" % pid, json.dumps(load(pid), ensure_ascii=False, indent=1))
+            for f in sorted((d / "sprites").glob("*.png")):
+                z.write(f, "studio-compagnon/companions/%s/sprites/%s" % (pid, f.name))
+    return {"name": "studio-compagnon-public-%s.zip" % time.strftime("%Y%m%d"), "data": data_url("application/zip", buf.getvalue()), "included": public}
+
+
+# ---------------------------------------------------------------- sprites
+def spath(pid, name):
+    if not isinstance(name, str) or not model.NAME_RE.match(name):
+        raise ValueError("nom d'image invalide : minuscules, chiffres et _, commence par une lettre")
+    return pdir(pid) / "sprites" / (name + ".png")
+
+
+def process(b, data):
+    return images.process_image(data, b.get("trim", True), b.get("rmbg", True), None, max_side=_side(b), tol=b.get("tol", 42), color=b.get("color"), nearest=bool(b.get("nearest")))
+
+
+def _side(b):
+    return max(32, min(466, int(b.get("max_side", 400))))
+
+
+def api_sprite_preview(b):
+    im = process(b, b["image"])
+    buf = io.BytesIO()
+    im.save(buf, "PNG")
+    return {"image": data_url("image/png", buf.getvalue()), "size": im.size}
+
+
+def api_sprite_save(b):
+    """Une ou plusieurs images : {files: [{name, image}]}. Tout est préparé avant d'écrire."""
+    files = b["files"]
+    if not files or len(files) > 120:
+        raise ValueError("entre 1 et 120 images")
+    done = [(spath(b["id"], f["name"]), process(b, f["image"])) for f in files]
+    backup("images-" + b["id"])
+    for p, im in done:
+        p.parent.mkdir(exist_ok=True)
+        im.save(p, optimize=True)
+    return {"done": [p.stem for p, _ in done]}
+
+
+def api_sprite_delete(b):
+    p = spath(b["id"], b["name"])
+    if not p.is_file():
+        raise ValueError("image inconnue")
+    backup("suppression-" + p.stem)
+    p.unlink()
+
+
+def api_slice(b):
+    return images.slice_sheet(b)
+
+
+# ---------------------------------------------------------------- carte et tâches
+def tools_available():
+    pio = shutil.which("pio") or shutil.which("platformio")
+    if not pio:
+        for c in (Path.home() / ".platformio/penv/bin/pio", Path.home() / ".platformio/penv/Scripts/pio.exe"):
+            if c.exists():
+                pio = str(c)
+    if not pio:
+        import importlib.util
+        if importlib.util.find_spec("platformio"):
+            pio = "python -m platformio"
+    return {"pio": pio, "gpp": bool(shutil.which("g++")), "code": bool(shutil.which("code")), "claude": bool(shutil.which("claude")),
+            "os": platform.system(), "python": platform.python_version()}
+
+
+def pio_cmd(*a):
+    pio = tools_available()["pio"]
+    if not pio:
+        raise ValueError("PlatformIO est introuvable : onglet Carte, étape 1")
+    base = [sys.executable, "-m", "platformio"] if pio == "python -m platformio" else [pio]
+    return [*base, *a, "-d", str(ROOT / "firmware")]
+
+
+def list_ports():
+    try:
+        from serial.tools import list_ports as lp
+        out = [{"port": p.device, "desc": p.description or "", "esp": p.vid == 0x303A} for p in lp.comports()]
+    except ImportError:
+        out = []
+        if tools_available()["pio"]:
+            base = pio_cmd("device", "list", "--json-output")[:-2]
+            try:
+                r = subprocess.run(base, capture_output=True, text=True, timeout=60)
+                out = [{"port": p["port"], "desc": p.get("description", ""), "esp": "303A" in p.get("hwid", "").upper()} for p in json.loads(r.stdout or "[]")]
+            except (OSError, ValueError, subprocess.TimeoutExpired):
+                pass
+    return sorted(out, key=lambda x: (not x["esp"], x["port"]))
+
+
+def valid_port(port):
+    if not port or not any(p["port"] == port for p in list_ports()):
+        raise ValueError("port inconnu ou carte débranchée (actualise la liste)")
+    return port
+
+
+def busy():
+    return any(not j["done"] for j in JOBS.values())
+
+
+CMD_RE = re.compile(r"^(i|c|r|t|e (%s))$" % "|".join(model.EVENT_IDS))
+
+
+def api_board_cmd(b):
+    """Parle à la carte : i (qui es-tu), e <événement>, t (mettre à l'heure), c (calibrer à plat), r (remettre les jauges)."""
+    cmd = str(b.get("cmd", ""))
+    if not CMD_RE.match(cmd):
+        raise ValueError("commande inconnue")
+    if busy():
+        raise ValueError("une tâche est en cours : attends sa fin")
+    port = valid_port(b.get("port"))
+    try:
+        import serial
+    except ImportError:
+        raise ValueError("pyserial manque : « python -m pip install pyserial »")
+    if cmd == "t":
+        cmd = "t %d" % (time.time() + (time.localtime().tm_gmtoff or 0))
+    try:
+        s = serial.Serial()
+        s.port, s.baudrate, s.timeout = port, 115200, 0.25
+        s.dtr = s.rts = False
+        s.open()
+        try:
+            s.reset_input_buffer()
+            s.write((cmd + "\n").encode())
+            end, lines = time.time() + 2.0, []
+            while time.time() < end:
+                ln = s.readline().decode("utf-8", "replace").strip()
+                if ln.startswith("COMPAGNON "):
+                    lines.append(ln)
+                    break
+        finally:
+            s.close()
+    except OSError as e:
+        raise ValueError("impossible d'ouvrir %s : %s" % (port, e))
+    return {"reply": lines[0] if lines else ""}
+
+
+def api_ports(b):
+    return {"ports": list_ports()}
+
+
+def task_steps(task, port, pid):
+    build = [sys.executable, str(ROOT / "tools/build_device.py"), pid]
+    pt = ["--upload-port", valid_port(port)] if port else []
+    if task == "install_pio":
+        return [[sys.executable, "-m", "pip", "install", "--upgrade", "platformio"]]
+    if task == "compile":
+        return [build, pio_cmd("run", "-e", "compagnon")]
+    if task == "upload":
+        return [build, pio_cmd("run", "-e", "compagnon", "-t", "upload", *pt), pio_cmd("run", "-e", "compagnon", "-t", "uploadfs", *pt)]
+    if task == "data":
+        return [build, pio_cmd("run", "-e", "compagnon", "-t", "uploadfs", *pt)]
+    if task == "bringup":
+        return [pio_cmd("run", "-e", "bringup", "-t", "upload", *pt)]
+    if task == "serial":
+        return [[sys.executable, str(ROOT / "tools/serial_log.py"), valid_port(port), "15"]]
+    raise ValueError("tâche inconnue")
+
+
+def run_job(job, steps):
+    env = dict(os.environ, PYTHONUNBUFFERED="1", PYTHONIOENCODING="utf-8", PYTHONUTF8="1")
+    try:
+        for s in steps:
+            job["lines"].append("$ " + " ".join([os.path.basename(s[0]), *s[1:]]).replace(str(ROOT) + os.sep, ""))
+            p = subprocess.Popen(s, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace", env=env)
+            for line in p.stdout:
+                job["lines"].append(line.rstrip())
+            if p.wait():
+                job["lines"].append("✖ échec (code %d)" % p.returncode)
+                job["code"] = p.returncode
+                return
+        job["lines"].append("✔ terminé")
+        job["code"] = 0
+    except Exception as e:  # noqa: BLE001
+        job["lines"].append("✖ " + str(e))
+        job["code"] = 1
+    finally:
+        job["done"] = True
+
+
+def api_job(b):
+    if busy():
+        raise ValueError("une tâche est déjà en cours")
+    steps = task_steps(b["task"], b.get("port"), pdir(b.get("id") or active()).name)
+    jid = secrets.token_hex(4)
+    JOBS[jid] = {"lines": [], "done": False, "code": None}
+    threading.Thread(target=run_job, args=(JOBS[jid], steps), daemon=True).start()
+    return {"job": jid}
+
+
+def api_assistant(b):
+    import shlex
+    if not shutil.which("claude"):
+        raise ValueError("Claude Code n'est pas installé")
+    backup("avant-assistant")
+    system = platform.system()
+    cmd = "cd %s && claude" % shlex.quote(str(ROOT))
+    if system == "Windows":
+        args = ["cmd", "/c", "start", "Assistant", "cmd", "/k", "cd /d \"%s\" && claude" % ROOT]
+    elif system == "Darwin":
+        args = ["osascript", "-e", 'tell application "Terminal" to do script "%s"' % cmd.replace("\\", "\\\\").replace('"', '\\"')]
+    elif shutil.which("x-terminal-emulator"):
+        args = ["x-terminal-emulator", "-e", "bash", "-lc", cmd]
+    else:
+        return {"command": cmd}
+    subprocess.Popen(args, cwd=ROOT)
+    return {"opened": True}
+
+
+# ---------------------------------------------------------------- état
+def state():
+    profiles = []
+    for pid in ids():
+        try:
+            d, sp = load(pid), sprites_of(pid)
+        except (ValueError, OSError):
+            continue
+        have = {s["name"] for s in sp}
+        need = [n for n, i in model.VIEW_IMPORTANCE[d["view"]].items() if i == 1]
+        done = sum(1 for n in need if any(model.PREFIX[d["view"]] + f in have for f in d["expressions"][n]["frames"]))
+        profiles.append({"id": pid, "name": d["name"], "description": d["description"], "private": d["private"], "accent": d["accent"],
+                         "sprites": len(sp), "done": done, "need": len(need)})
+    pid = active()
+    doc, sp = (load(pid), sprites_of(pid)) if pid else (None, [])
+    return {"profiles": profiles, "active": pid, "doc": doc, "sprites": sp, "budget": budget(doc, sp) if doc else None,
+            "model": {"events": model.EVENTS, "expressions": model.EXPRESSIONS, "fx": model.FX, "sounds": model.SOUNDS, "when": model.WHEN, "talk": model.TALK,
+                      "views": model.VIEW_IMPORTANCE, "prefix": model.PREFIX, "moves": model.MOVES, "anims": model.ANIMS, "sizes": model.SIZES},
+            "tools": tools_available(), "backups": [p.name for p in sorted(BACKUPS.glob("*.zip"), key=lambda p: p.stat().st_mtime, reverse=True)] if BACKUPS.exists() else []}
+
+
+POST = {"/api/new": api_new, "/api/select": api_select, "/api/delete": api_delete, "/api/save": api_save, "/api/export": api_export, "/api/import": api_import,
+        "/api/public": api_public, "/api/sprites": api_sprite_save, "/api/sprite/preview": api_sprite_preview, "/api/sprite/delete": api_sprite_delete,
+        "/api/slice": api_slice, "/api/grid": images.grid_sheet, "/api/backup": lambda b: {"name": backup("manuel")}, "/api/restore": api_restore, "/api/ports": api_ports,
+        "/api/board": api_board_cmd, "/api/job": api_job, "/api/assistant": api_assistant}
+
+
+class H(BaseHTTPRequestHandler):
+    server_version = "StudioCompagnon"
+
+    def log_message(self, *a):
+        pass
+
+    def _host_ok(self):
+        return (self.headers.get("Host") or "").split(":")[0] in ("127.0.0.1", "localhost")
+
+    def _send(self, code, body, ctype="application/json"):
+        if isinstance(body, (dict, list)):
+            body = json.dumps(body, ensure_ascii=False).encode()
+        elif isinstance(body, str):
+            body = body.encode()
+        self.send_response(code)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self):
+        if not self._host_ok():
+            return self._send(403, {"error": "hôte refusé"})
+        u = urlparse(self.path)
+        if u.path == "/":
+            return self._send(200, (HERE / "index.html").read_text(encoding="utf-8").replace("__TOKEN__", TOKEN), "text/html; charset=utf-8")
+        m = re.fullmatch(r"/img/([a-z][a-z0-9_]{1,19})/([a-z][a-z0-9_]{0,30})\.png", u.path)
+        if m:
+            f = COMP / m.group(1) / "sprites" / (m.group(2) + ".png")
+            return self._send(200, f.read_bytes(), "image/png") if f.is_file() else self._send(404, {"error": "?"})
+        if u.path.startswith("/api/"):
+            if self.headers.get("X-Token") != TOKEN:
+                return self._send(403, {"error": "jeton invalide"})
+            if u.path == "/api/state":
+                with LOCK:
+                    return self._send(200, state())
+            if u.path == "/api/job":
+                q = parse_qs(u.query)
+                j = JOBS.get(q.get("job", [""])[0])
+                if not j:
+                    return self._send(404, {"error": "tâche inconnue"})
+                n = int(q.get("from", ["0"])[0])
+                lines = j["lines"][n:]
+                return self._send(200, {"lines": lines, "next": n + len(lines), "done": j["done"], "code": j["code"]})
+        return self._send(404, {"error": "?"})
+
+    def do_POST(self):
+        if not self._host_ok() or self.headers.get("X-Token") != TOKEN:
+            return self._send(403, {"error": "refusé"})
+        fn = POST.get(urlparse(self.path).path)
+        if not fn:
+            return self._send(404, {"error": "?"})
+        try:
+            n = int(self.headers.get("Content-Length") or 0)
+            if n > 90_000_000:
+                raise ValueError("requête trop grosse")
+            body = json.loads(self.rfile.read(n) or b"{}")
+            with LOCK:
+                res = fn(body)
+            self._send(200, {"ok": True, **(res or {})})
+        except KeyError as e:
+            self._send(400, {"ok": False, "error": "champ manquant : %s" % e})
+        except (ValueError, TypeError, AttributeError, OSError) as e:
+            self._send(400, {"ok": False, "error": str(e)})
+        except Exception as e:  # noqa: BLE001
+            self._send(500, {"ok": False, "error": "erreur interne : %r" % e})
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--port", type=int, default=8766)
+    ap.add_argument("--no-browser", action="store_true")
+    a = ap.parse_args()
+    srv = ThreadingHTTPServer(("127.0.0.1", a.port), H)
+    url = "http://127.0.0.1:%d/" % a.port
+    print("Studio Compagnon : %s   (Ctrl+C pour quitter)" % url)
+    if not a.no_browser:
+        threading.Timer(0.6, lambda: webbrowser.open(url)).start()
+    try:
+        srv.serve_forever()
+    except KeyboardInterrupt:
+        pass
+
+
+if __name__ == "__main__":
+    main()

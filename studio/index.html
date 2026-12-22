@@ -1,0 +1,582 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Studio Compagnon</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{--bg:#f6efe4;--card:#fff;--ink:#4a3a2c;--soft:#8a7968;--acc:#e39a5b;--acc2:#c97d3d;--ok:#4f9a58;--bad:#cc4b4b;--line:#e6dac8}
+*{box-sizing:border-box}
+body{margin:0;font:15px/1.45 system-ui,Segoe UI,sans-serif;background:var(--bg);color:var(--ink);padding-bottom:80px}
+header{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:10px 22px;background:#fff;border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5}
+header h1{margin:0;font-size:19px}
+nav{display:flex;gap:4px;flex-wrap:wrap}
+nav button{border:0;background:none;padding:8px 13px;border-radius:999px;font:inherit;color:var(--soft);cursor:pointer}
+nav button.on{background:var(--acc);color:#fff}
+main{padding:20px 22px;max-width:1280px;margin:0 auto}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:16px}
+h2{margin:0 0 10px;font-size:17px} h3{margin:14px 0 6px;font-size:15px}
+button.b{border:0;background:var(--acc);color:#fff;padding:8px 16px;border-radius:10px;font:inherit;cursor:pointer}
+button.b:hover{background:var(--acc2)} button.b.sec{background:#efe3d0;color:var(--ink)} button.b.bad{background:var(--bad)} button.b:disabled{opacity:.45;cursor:default}
+button.s{padding:3px 10px}
+input,select,textarea{font:inherit;color:inherit;border:1px solid var(--line);border-radius:8px;padding:6px 8px;background:#fff;max-width:100%}
+textarea{width:100%;resize:vertical}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.tile{border:2px solid var(--line);border-radius:12px;padding:8px;cursor:pointer;text-align:center;font-size:13px;position:relative;background:#fff}
+.tile.on{border-color:var(--acc)}
+.thumb{height:96px;border-radius:8px;background:#111;display:flex;align-items:center;justify-content:center;margin-bottom:6px}
+.thumb img{max-width:96%;max-height:90px}
+.thumb.miss{background:repeating-linear-gradient(45deg,#f3ebdd,#f3ebdd 8px,#eadfcb 8px,#eadfcb 16px);color:var(--soft)}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:4px}
+.split{display:grid;grid-template-columns:1fr 380px;gap:16px;align-items:start}
+@media(max-width:900px){.split{grid-template-columns:1fr}}
+.pre{background:#111;border-radius:10px;display:flex;align-items:center;justify-content:center;min-height:160px;padding:8px}
+.pre img{max-width:100%;max-height:240px}
+.drop{border:2px dashed var(--line);border-radius:12px;padding:14px;text-align:center;color:var(--soft);cursor:pointer;margin-top:8px}
+.drop.over{border-color:var(--acc);background:#fff6ea}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:6px 0} .row label{display:flex;align-items:center;gap:5px}
+.row input.grow{flex:1;min-width:180px}
+.msg{padding:8px 12px;border-radius:10px;margin:8px 0} .msg.ok{background:#e6f4e6} .msg.warn{background:#fff3d8}
+table{width:100%;border-collapse:collapse} td{padding:5px 6px;border-bottom:1px solid var(--line)}
+.log{background:#2b2420;color:#f0e6d8;font:12.5px/1.4 monospace;border-radius:10px;padding:10px;height:260px;overflow:auto;white-space:pre-wrap}
+.hint{color:var(--soft);font-size:13px}
+.tag{display:inline-block;background:#efe3d0;border-radius:999px;padding:1px 9px;font-size:12px;margin:2px}
+.bar{height:8px;background:#e8dccb;border-radius:6px;overflow:hidden}.bar i{display:block;height:8px;background:var(--acc)}
+details{border:1px solid var(--line);border-radius:12px;padding:8px 12px;margin-bottom:8px;background:#fff} summary{cursor:pointer}
+#save{position:fixed;left:0;right:0;bottom:0;background:#fff8e6;border-top:1px solid var(--line);padding:10px 22px;display:none;gap:10px;align-items:center;justify-content:flex-end;z-index:6}
+#toast{position:fixed;bottom:70px;left:50%;transform:translateX(-50%);padding:10px 18px;border-radius:12px;color:#fff;display:none;z-index:9;max-width:80vw}
+#cv{width:100%;max-width:466px;border-radius:50%;background:#000;display:block;margin:auto;touch-action:none;border:10px solid #222}
+#modal{position:fixed;inset:0;background:#0008;display:none;align-items:flex-start;justify-content:center;overflow:auto;padding:30px 12px;z-index:8}
+#side{width:min(460px,100%)}
+.live{position:sticky;top:80px}
+@media(max-width:900px){.live{position:static;order:-1}}
+.slots{display:grid;grid-template-columns:repeat(auto-fill,minmax(195px,1fr));gap:12px}
+.slot{border:2px solid var(--line);border-radius:14px;padding:10px;background:#fff;text-align:center;display:flex;flex-direction:column;gap:5px}
+.slot.on{border-color:var(--acc)} .slot b{font-size:15px}
+.slot .thumb{margin:0;cursor:pointer;height:110px;border:2px dashed transparent}
+.slot .thumb.over,.mini.over{border-color:var(--acc)}
+.slot small{color:var(--soft);min-height:36px}
+.mini{border:1px dashed var(--line);border-radius:8px;padding:3px;font-size:12px;color:var(--soft);cursor:pointer;display:flex;gap:6px;align-items:center;justify-content:center}
+.mini img{height:28px;background:#111;border-radius:4px}
+.slots{grid-template-columns:1fr}
+.strip{display:flex;flex-wrap:wrap;gap:8px}
+.fr{width:92px;position:relative;cursor:pointer;border-radius:8px}
+.fr .thumb{height:74px;border:2px dashed transparent}.fr .thumb img{max-height:70px}.fr.over .thumb{border-color:var(--acc)}
+.fr small{display:block;font-size:11px;line-height:1.2;min-height:40px;max-height:40px;overflow:hidden}
+.fr .x{position:absolute;top:2px;right:2px;border:0;border-radius:6px;background:#fffd;cursor:pointer}
+</style>
+</head>
+<body>
+<header><h1>Studio Compagnon</h1><select id="who" title="Compagnon en cours d'édition"></select><nav id="nav"></nav></header>
+<main id="main">Chargement…</main>
+<div id="save"><span>Modifications non enregistrées</span><button class="b sec" id="undo">Annuler</button><button class="b" id="dosave">Enregistrer (Ctrl+S)</button></div>
+<div id="modal"><div id="side"></div></div>
+<div id="toast"></div>
+<script>
+const TOKEN = "__TOKEN__";
+let S = null, D = null, dirty = false, tab = "compagnons", selExpr = "neutre", ports = null, port = "", aid = 0, timer = 0, jobBusy = false;
+const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const clone = o => JSON.parse(JSON.stringify(o));
+const opts = (list, cur) => list.map(x => { const [v, l] = Array.isArray(x) ? x : [x, x]; return `<option value="${esc(v)}" ${v === cur ? "selected" : ""}>${esc(l)}</option>`; }).join("");
+async function api(path, body) {
+  const r = await fetch(path, body === undefined ? { headers: { "X-Token": TOKEN } } : { method: "POST", headers: { "X-Token": TOKEN, "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const j = await r.json(); if (j.ok === false || j.error) throw new Error(j.error || "erreur"); return j;
+}
+function toast(t, bad) { const e = $("#toast"); e.textContent = t; e.style.background = bad ? "var(--bad)" : "var(--ok)"; e.style.display = "block"; clearTimeout(toast.t); toast.t = setTimeout(() => e.style.display = "none", bad ? 8000 : 3000); }
+async function load(keep) { S = await api("/api/state"); if (!keep || !dirty || !D || D.id !== S.active) { D = clone(S.doc); setDirty(false); } render(); }
+async function act(fn, ok) { try { const r = await fn(); if (ok) toast(ok); await load(true); return r || true; } catch (e) { toast(e.message, true); } }
+function setDirty(v = true) { dirty = v; $("#save").style.display = v ? "flex" : "none"; }
+async function save() { if (!dirty) return true; try { await api("/api/save", { id: D.id, doc: D }); dirty = false; await load(); toast("Enregistré"); return true; } catch (e) { toast(e.message, true); return false; } }
+const leave = () => !dirty || confirm("Abandonner les modifications non enregistrées ?");
+$("#dosave").onclick = save; $("#undo").onclick = () => { D = clone(S.doc); setDirty(false); render(); };
+document.addEventListener("keydown", e => { if ((e.ctrlKey || e.metaKey) && e.key === "s") { e.preventDefault(); save(); } });
+window.addEventListener("beforeunload", e => { if (dirty) e.preventDefault(); });
+const readFile = f => new Promise((ok, ko) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = ko; r.readAsDataURL(f); });
+function download(r) { const a = document.createElement("a"); a.href = r.data; a.download = r.name; document.body.append(a); a.click(); a.remove(); }
+function picker(el, accept, multiple, onfiles) {
+  const inp = document.createElement("input"); inp.type = "file"; inp.accept = accept; inp.multiple = multiple; inp.hidden = true; el.after(inp);
+  const go = l => { if (l.length) onfiles([...l]); };
+  el.onclick = () => inp.click(); inp.onchange = () => { go(inp.files); inp.value = ""; };
+  el.ondragover = e => { e.preventDefault(); el.classList.add("over"); }; el.ondragleave = () => el.classList.remove("over");
+  el.ondrop = e => { e.preventDefault(); el.classList.remove("over"); go(e.dataTransfer.files); };
+}
+const imgs = {};
+const imgUrl = n => `/img/${D.id}/${PFX()}${n}.png?${aid}`;
+const rawUrl = n => `/img/${D.id}/${n}.png?${aid}`;
+const VIEWS = [["visage", "Visage (yeux)"], ["portrait", "Portrait (tête et épaules)"], ["corps", "Corps entier"]];
+const getImg = n => { const k = D.id + "/" + PFX() + n + "/" + aid; return imgs[k] || (imgs[k] = Object.assign(new Image(), { src: imgUrl(n) })); };
+const PFX = () => S.model.prefix[D.view];
+const has = n => S.sprites.some(s => s.name === PFX() + n);
+const evName = id => (S.model.events.find(e => e[0] === id) || [id, id])[1];
+
+const L = n => (S.model.expressions.find(e => e[0] === n) || [0, 0, 0, n])[3];
+const slug = t => t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9_]+/g, "_").replace(/^[^a-z]+|_+$/g, "");
+const modal = on => $("#modal").style.display = on ? "flex" : "none";
+const TABS = [["compagnons", "Compagnons"], ["perso", "Personnalité"], ["images", "Images"], ["ia", "IA (prompts)"], ["expr", "Expressions"], ["react", "Réactions"], ["essai", "Essayer"], ["carte", "Carte Waveshare"], ["partage", "Partager"], ["histo", "Historique"], ["aide", "Aide"]];
+function render() {
+  clearInterval(timer); modal(false);
+  $("#nav").innerHTML = TABS.map(([k, l]) => `<button class="${k === tab ? "on" : ""}" data-t="${k}">${l}</button>`).join("");
+  $("#who").innerHTML = opts(S.profiles.map(p => [p.id, p.name + (p.private ? " 🔒" : "")]), S.active);
+  const v = { compagnons: vList, perso: vPerso, images: vImages, ia: vIA, expr: vExpr, react: vReact, essai: vEssai, carte: vCarte, partage: vPartage, histo: vHisto, aide: vAide }[tab];
+  $("#main").onclick = null; $("#main").oninput = null; $("#main").onchange = null; v();
+}
+$("#nav").onclick = e => { const t = e.target.dataset.t; if (t) { tab = t; render(); } };
+async function selectCompanion(id) { if (!leave()) { render(); return; } setDirty(false); await act(() => api("/api/select", { id })); }
+$("#who").onchange = e => selectCompanion(e.target.value);
+
+/* ---------- Compagnons ---------- */
+function vList() {
+  $("#main").innerHTML = `<div class="card"><h2>Tes compagnons</h2><div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(250px,1fr))">${S.profiles.map(p => `<div class="tile ${p.id === S.active ? "on" : ""}" data-id="${p.id}" style="text-align:left">
+      <b><span class="dot" style="background:${p.accent}"></span>${esc(p.name)}</b> ${p.private ? `<span class="tag">🔒 privé</span>` : `<span class="tag">public</span>`}
+      <p class="hint" style="min-height:40px;margin:6px 0">${esc(p.description)}</p>
+      <div class="bar"><i style="width:${Math.round(100 * p.done / p.need)}%"></i></div><small class="hint">${p.done}/${p.need} images essentielles · ${p.sprites} au total</small>
+      <div class="row"><button class="b s" data-a="open">Ouvrir</button><button class="b sec s" data-a="dup">Dupliquer</button><button class="b sec s" data-a="zip">Exporter</button><button class="b bad s" data-a="del">Supprimer</button></div></div>`).join("")}</div></div>
+    <div class="card"><h2>Nouveau compagnon</h2><div class="row"><input id="nn" placeholder="Son nom" maxlength="30"><label>à partir de <select id="ns">${opts([["", "une page blanche"], ...S.profiles.map(p => [p.id, "une copie de " + p.name])], "")}</select></label><label><input type="checkbox" id="np" checked> privé</label><button class="b" id="nb">Créer</button></div>
+      <p class="hint">Les compagnons existants ne sont pas modifiés. « Privé » : jamais inclus dans la version publique du Studio.</p></div>
+    <div class="card"><h2>Importer une archive (.zip)</h2><div class="drop" id="imp">Glisse ici un compagnon exporté, ou clique</div><div id="conflict"></div></div>`;
+  $("#main").onclick = async e => { const a = e.target.dataset.a, id = e.target.closest("[data-id]")?.dataset.id; if (!id) return;
+    if (a === "dup") { if (!leave()) return; const n = prompt("Nom de la copie", S.profiles.find(p => p.id === id).name + " bis"); if (n) { setDirty(false); await act(() => api("/api/new", { name: n, source: id }), "Copie créée"); } }
+    else if (a === "zip") { if (await save()) try { download(await api("/api/export", { id })); } catch (x) { toast(x.message, true); } }
+    else if (a === "del") { if (confirm("Supprimer « " + S.profiles.find(p => p.id === id).name + " » ?\nUne sauvegarde est faite avant (onglet Historique).")) { if (id === D.id) setDirty(false); await act(() => api("/api/delete", { id }), "Supprimé"); } }
+    else { if (id !== S.active) await selectCompanion(id); tab = "perso"; render(); } };
+  $("#nb").onclick = async () => { const name = $("#nn").value.trim(); if (!name) return toast("Donne-lui un nom", true); if (!leave()) return; setDirty(false);
+    if (await act(() => api("/api/new", { name, source: $("#ns").value, private: $("#np").checked }), "Compagnon créé")) { tab = "perso"; render(); } };
+  picker($("#imp"), ".zip", false, ([f]) => importZip(f));
+}
+async function importZip(file, mode, data) {
+  if (!leave()) return;
+  try { const zip = data || await readFile(file), r = await api("/api/import", { zip, mode });
+    if (r.conflict) { $("#conflict").innerHTML = `<div class="msg warn">« ${esc(r.name)} » (identifiant ${esc(r.id)}) existe déjà.<div class="row"><button class="b" id="im-new">Garder les deux</button><button class="b bad" id="im-rep">Remplacer l'existant</button><button class="b sec" id="im-x">Annuler</button></div></div>`;
+      $("#im-new").onclick = () => importZip(null, "new", zip); $("#im-rep").onclick = () => importZip(null, "replace", zip); $("#im-x").onclick = () => $("#conflict").innerHTML = ""; return; }
+    setDirty(false); aid++; await load(); toast("Compagnon importé");
+  } catch (e) { toast(e.message, true); }
+}
+
+/* ---------- Personnalité ---------- */
+function bindFields() {
+  $("#main").oninput = $("#main").onchange = e => { const p = e.target.dataset.p; if (!p) return; const ks = p.split("."), last = ks.pop(); let o = D; for (const k of ks) o = o[k] ??= {};
+    o[last] = e.target.type === "checkbox" ? e.target.checked : (e.target.type === "number" ? +e.target.value : e.target.value); setDirty(); };
+}
+const G = [["confiance", "Confiance"], ["humeur", "Humeur"], ["evasion", "Envie d'évasion"]];
+function vPerso() {
+  while (D.levels.length < 3) D.levels.push({ from: [0, 50, 80][D.levels.length], note: "" });
+  $("#main").innerHTML = `<div class="split"><div><div class="card"><h2>Identité</h2>
+      <div class="row"><label>Nom <input data-p="name" value="${esc(D.name)}" maxlength="30"></label><label><input type="checkbox" data-p="private" ${D.private ? "checked" : ""}> privé (usage personnel)</label></div>
+      <div class="row"><input class="grow" data-p="description" value="${esc(D.description)}" placeholder="En une phrase" maxlength="300"></div></div>
+    <div class="card"><h2>Caractère (pour l'intelligence artificielle)</h2><textarea rows="9" data-p="system_prompt" placeholder="Tu es … coincé dans un petit écran rond …">${esc(D.system_prompt)}</textarea>
+      <div class="row"><button class="b sec" id="cp">Copier le texte</button></div><p class="hint">La conversation vocale n'est pas encore dans le firmware : ce texte est prêt pour la suite. Pour juger le ton maintenant, colle-le dans une conversation avec une IA.</p></div>
+    <div class="card"><h2>Évolution avec le temps</h2><table>${D.levels.map((l, i) => `<tr><td style="width:150px">À partir de <input type="number" min="0" max="100" data-p="levels.${i}.from" value="${l.from}" style="width:70px"></td><td><input style="width:100%" data-p="levels.${i}.note" value="${esc(l.note)}" placeholder="Comment il se comporte à ce stade" maxlength="200"></td></tr>`).join("")}</table>
+      <p class="hint">Chaque réplique peut exiger un niveau de confiance (onglet Réactions) : de nouvelles phrases apparaissent à mesure qu'il te connaît.</p></div></div>
+    <div><div class="card"><h2>Tempérament</h2>${G.map(([k, l]) => `<div class="row"><span style="width:130px">${l} au départ</span><input type="number" min="0" max="100" data-p="gauges.${k}" value="${D.gauges[k]}" style="width:80px"></div>`).join("")}
+      <div class="row"><span style="width:130px">Confiance max/jour</span><input type="number" min="0" max="100" data-p="evolution.max_par_jour" value="${D.evolution.max_par_jour}" style="width:80px"></div>
+      <div class="row"><span style="width:130px">Bavardage</span><select data-p="talk">${opts(S.model.talk, D.talk)}</select></div><p class="hint">Réglable aussi sur la carte (appui long).</p></div>
+      <div class="card"><h2>Couleurs</h2><div class="row"><label>Visage de secours <input type="color" data-p="accent" value="${D.accent}"></label></div><div class="row"><label>Fond <input type="color" data-p="background" value="${D.background}"></label></div></div></div></div>`;
+  bindFields();
+  $("#cp").onclick = async () => { try { await navigator.clipboard.writeText(D.system_prompt); toast("Copié"); } catch (e) { toast("Sélectionne le texte et copie-le", true); } };
+}
+
+/* ---------- Images ---------- */
+const PRI = { 1: ["#e0524f", "essentiel"], 2: ["#e3a13b", "important"], 3: ["#9aa", "optionnel"] };
+let shown = "vie";
+const PHRASE = "Coucou ! Je suis bien vivant.";
+function vImages() {
+  const groups = [[1, "Indispensables"], [2, "Recommandées"], [3, "Bonus"], [0, "Tes expressions perso"]];
+  const imp = S.model.views[D.view];
+  const ess = Object.keys(imp).filter(n => imp[n] === 1), done = ess.filter(n => D.expressions[n].frames.some(has)).length;
+  const all = Object.keys(D.expressions).filter(n => imp[n] || !S.model.expressions.some(e => e[0] === n)), got = all.filter(n => has(D.expressions[n].frames[0])).length;
+  const slot = n => { const x = D.expressions[n], have = x.frames.filter(has).length, info = S.model.anims[n];
+    return `<div class="slot ${n === shown ? "on" : ""}" data-s="${n}"><div class="row" style="margin:0"><b>${have === x.frames.length ? "✅ " : ""}${esc(L(n))}</b><span class="tag">${have}/${x.frames.length}</span>
+      <span style="flex:1"></span><button class="b s" data-a="see">Voir</button><button class="b sec s" data-a="sheet">Importer une planche</button><button class="b sec s" data-a="ia">Prompts</button></div>
+      <div class="strip">${x.frames.map((f, i) => `<div class="fr" data-drop="${i}" title="${esc(info?.frames[i]?.[0] || x.brief)}"><div class="thumb ${has(f) ? "" : "miss"}">${has(f) ? `<img src="${imgUrl(f)}">` : "＋"}</div><small>${i + 1}. ${esc(info?.frames[i]?.[0] || "")}</small>${has(f) ? `<button class="x" data-del="${f}" title="Supprimer">✕</button>` : ""}</div>`).join("")}</div></div>`; };
+  $("#main").innerHTML = `<div class="split"><div>
+    <div class="card"><h2>Mode d'affichage</h2><div class="row">${VIEWS.map(([v, l]) => `<button class="b ${v === D.view ? "" : "sec"}" data-view="${v}">${l}</button>`).join("")}</div>
+      <p class="hint">${{ visage: "Seul le visage (ou les yeux) occupe l'écran.", portrait: "Buste posé au bas de l'écran : il se balance, s'approche, salue, toque à la vitre.", corps: "Personnage entier : il marche d'un côté à l'autre, s'assoit, saute, tombe." }[D.view]} Chaque mode garde ses propres images ; c'est le mode choisi qui est envoyé sur la carte.</p></div>
+    <div class="card"><h2>Images à fournir</h2><div class="bar"><i style="width:${Math.round(100 * done / ess.length)}%"></i></div>
+      <p class="hint">${done}/${ess.length} animations indispensables · ${all.reduce((t, n) => t + D.expressions[n].frames.filter(has).length, 0)}/${all.reduce((t, n) => t + D.expressions[n].frames.length, 0)} images au total · carte : ${(S.budget.used / 1048576).toFixed(1)} Mo sur ${(S.budget.total / 1048576).toFixed(1)} Mo.<br>
+      ${{ visage: "Même taille et même cadrage pour toutes.", portrait: "Toutes dans un cadre de même taille (ex. 1000 × 1000), buste coupé au bord du bas.", corps: "Toutes dans un cadre de même taille (ex. 1000 × 1000), les pieds au bord du bas, le personnage au centre." }[D.view]} Fond transparent ou uni. Une seule image suffit pour commencer une animation ; la série complète la rend fluide.</p>
+      <div class="row"><button class="b sec" id="copy">Copier la liste</button><button class="b sec" id="bulk">Importer plusieurs fichiers</button><button class="b sec" id="slice">✂️ Découper une planche</button></div></div>
+    ${groups.map(([g, t]) => { const list = all.filter(n => (imp[n] || 0) === g); return list.length ? `<div class="card"><h2>${t}</h2><div class="slots">${list.map(slot).join("")}</div></div>` : ""; }).join("")}</div>
+    <div class="card live"><h2>Rendu à l'écran</h2><canvas id="cv" width="466" height="466"></canvas>
+      <div class="row" style="justify-content:center"><button class="b s" data-v="vie">Au repos</button><button class="b sec s" data-v="parle_">Il parle</button><button class="b sec s" data-v="tour">Tout faire défiler</button></div><div class="row" style="justify-content:center">${D.view === "visage" ? "" : `<label>Essayer un mouvement <select id="mv">${opts([["", "—"], ...S.model.moves], "")}</select></label>`}</div><p class="hint" id="cap" style="text-align:center"></p></div></div>`;
+  $$("[data-drop]").forEach(z => {
+    const n = z.closest("[data-s]").dataset.s, i = +z.dataset.drop;
+    z.ondragover = e => { e.preventDefault(); z.classList.add("over"); }; z.ondragleave = () => z.classList.remove("over");
+    z.ondrop = e => { e.preventDefault(); z.classList.remove("over"); if (e.dataTransfer.files[0]) slotImport(n, i, e.dataTransfer.files[0]); };
+  });
+  $("#main").onclick = async e => {
+    const view = e.target.dataset.view; if (view) { if (view !== D.view) { D.view = view; shown = "vie"; setDirty(); await save(); } return; }
+    const v = e.target.dataset.v; if (v) { shown = v; $$("[data-s]").forEach(x => x.classList.remove("on")); return; }
+    const del = e.target.dataset.del; if (del) { if (confirm("Supprimer cette image ?")) await act(() => api("/api/sprite/delete", { id: D.id, name: PFX() + del }), "Image supprimée"); return; }
+    const card = e.target.closest("[data-s]"); if (!card) return; const n = card.dataset.s, a = e.target.dataset.a, zone = e.target.closest("[data-drop]");
+    if (a === "see") { shown = n; $$("[data-s]").forEach(k => k.classList.toggle("on", k === card)); $("#cv").scrollIntoView({ block: "nearest", behavior: "smooth" }); }
+    else if (a === "sheet") pickFile(async f => gridDialog(await readFile(f), n));
+    else if (a === "ia") { iaAnim = n; tab = "ia"; render(); }
+    else if (zone) pickFile(f => slotImport(n, +zone.dataset.drop, f));
+  };
+  $("#copy").onclick = () => navigator.clipboard.writeText(`Images à fournir (fond uni, même cadrage) :\n` + all.map(n => `\n## ${L(n)}\n` + D.expressions[n].frames.map((f, i) => `- ${f}.png : ${S.model.anims[n]?.frames[i]?.[0] || D.expressions[n].brief}`).join("\n")).join("\n")).then(() => toast("Liste copiée"), () => toast("Copie impossible", true));
+  $("#bulk").onclick = () => pickFile(async fl => { const by = Object.fromEntries(Object.keys(D.expressions).map(n => [slug(L(n)), D.expressions[n].frames[0]])), items = [];
+    for (const f of fl) { const k = slug(f.name.replace(/\.[^.]+$/, "")); items.push({ src: await readFile(f), name: by[k] || k.replace(/_1$/, "") }); } assignDialog(items, { rmbg: true, trim: TRIM() }); }, true);
+  $("#slice").onclick = () => pickFile(async f => sliceDialog(await readFile(f)));
+  const c = $("#cv").getContext("2d"), tour = all; clearInterval(timer);
+  let mv = "", mvAt = 0; if ($("#mv")) $("#mv").onchange = e => { mv = e.target.value; mvAt = performance.now(); shown = "vie"; };
+  timer = setInterval(() => { const ms = performance.now(); let ex = "neutre", txt = "", cap = "Au repos, comme sur la carte";
+    if (shown === "parle_") { txt = PHRASE; cap = "Quand il parle"; }
+    else if (shown === "tour") { ex = tour[Math.floor(ms / 2200) % tour.length]; cap = L(ex) + (has(D.expressions[ex].frames[0]) ? "" : " (image pas encore fournie)"); }
+    else if (shown !== "vie" && D.expressions[shown]) { ex = shown; cap = L(ex); }
+    const moving = mv && ms - mvAt < 3500; screenFrame(c, ex, txt, ms, moving ? mv : "immobile", ms - mvAt, moving || ex !== "neutre"); $("#cap").textContent = cap; }, 40);
+}
+function pickFile(then, multiple) { const i = document.createElement("input"); i.type = "file"; i.accept = "image/*"; i.multiple = !!multiple; i.hidden = true; i.id = "pick"; $("#pick")?.remove(); document.body.append(i); i.onchange = () => { if (i.files.length) then(multiple ? [...i.files] : i.files[0]); }; i.click(); }
+async function slotImport(n, i, file) {
+  importDialog(await readFile(file), D.expressions[n].frames[i], `${L(n)} ${i + 1}`, async () => { shown = n; });
+}
+// Planche régulière : découpée en cases, stabilisée, puis rangée dans les images de l'animation, dans l'ordre.
+async function gridDialog(src, n) {
+  const x = D.expressions[n], cnt = x.frames.length; let pieces = [], t = 0;
+  const g = gridOf(cnt);
+  $("#side").innerHTML = `<div class="card"><h2>Planche « ${esc(L(n))} »</h2><div class="row"><label>Colonnes <input type="number" id="gc" min="1" max="8" value="${g[0]}" style="width:60px"></label><label>Lignes <input type="number" id="gr" min="1" max="8" value="${g[1]}" style="width:60px"></label></div>
+    <div class="row"><label><input type="checkbox" id="gs" checked> Stabiliser (évite les tremblements)</label></div><div class="row"><label>Tolérance du fond <input type="range" id="gt" min="0" max="140" value="42"></label></div>
+    <div class="row" id="gp" style="background:#111;border-radius:8px;padding:6px"></div><div class="pre"><img id="ga" style="max-height:200px"></div>
+    <div class="row"><button class="b" id="ggo" disabled>Enregistrer les images</button><button class="b sec" id="gx">Annuler</button></div></div>`;
+  modal(true);
+  const run = async () => { try { pieces = (await api("/api/grid", { image: src, cols: +$("#gc").value, rows: +$("#gr").value, count: cnt, stabilize: $("#gs").checked, tol: +$("#gt").value, nearest: D.style === "pixel" })).pieces;
+      $("#gp").innerHTML = pieces.map(p => `<img src="${p}" style="height:56px">`).join(""); $("#ggo").disabled = false; } catch (e) { toast(e.message, true); } };
+  $$("#gc,#gr,#gs,#gt").forEach(el => el.oninput = () => { clearTimeout(t); t = setTimeout(run, 250); });
+  let k = 0; const anim = setInterval(() => { if (!$("#ga")) return clearInterval(anim); if (pieces.length) $("#ga").src = pieces[k++ % pieces.length]; }, x.ms);
+  $("#gx").onclick = () => modal(false);
+  $("#ggo").onclick = () => sendImages(pieces.map((p, i) => ({ name: x.frames[i], image: p })), { rmbg: false, trim: false }, pieces.length + " images enregistrées", async () => { shown = n; });
+  run();
+}
+const gridOf = n => n <= 3 ? [n, 1] : n === 4 ? [2, 2] : n <= 6 ? [3, 2] : n <= 8 ? [4, 2] : [4, Math.ceil(n / 4)];
+
+/* ---------- IA : prompts ---------- */
+let iaAnim = "neutre", iaLang = "en", iaBg = "#FF00FF";
+const STYLE = {
+  "3d": { fr: "Animation 3D (type film d'animation)", en: "high-quality 3D animated feature film style, soft rounded shapes, expressive large eyes, smooth materials, subtle subsurface scattering, soft studio key light from the top left, clean readable silhouette, no motion blur",
+    frt: "style film d'animation 3D de grande qualité, formes rondes et douces, grands yeux expressifs, matières lisses, lumière studio douce venant d'en haut à gauche, silhouette très lisible, sans flou de mouvement" },
+  pixel: { fr: "Pixel art", en: "clean retro pixel art, crisp square pixels, no anti-aliasing, no gradients, limited palette of 32 colors, 1-pixel dark outline, flat cel shading, each frame designed on a {px}x{px} pixel grid",
+    frt: "pixel art net, pixels carrés, sans lissage ni dégradé, palette limitée à 32 couleurs, contour sombre d'un pixel, aplats, chaque image conçue sur une grille de {px}x{px} pixels" } };
+const FRAMING = { visage: ["Only the face (eyes and mouth), centered, front view, no body", "Seulement le visage (yeux et bouche), centré, de face, sans corps"],
+  portrait: ["Head and shoulders bust, front view, centered, the bust cut off exactly at the bottom edge of the cell", "Buste tête et épaules, de face, centré, coupé exactement au bord bas de la case"],
+  corps: ["Full body, entire character visible from head to feet, centered, feet resting on the same invisible ground line near the bottom of the cell, same camera distance in every cell", "Corps entier, de la tête aux pieds, centré, les pieds sur la même ligne de sol invisible près du bas de la case, même distance de caméra partout"] };
+const side = n => n === "marche" && D.view === "corps" ? (iaLang === "en" ? " Side view (three-quarter) facing RIGHT." : " Vue de côté (trois quarts), tourné vers la DROITE.") : "";
+function base() {
+  const en = iaLang === "en", st = STYLE[D.style][en ? "en" : "frt"].replaceAll("{px}", S.model.sizes[D.style][D.view][0]), who = D.appearance.trim();
+  return en ? `Character: exactly the character from the attached reference image${who ? " (" + who + ")" : ""}. Keep the identical design, proportions, colors and outfit in every image.\nStyle: ${st}.\nFraming: ${FRAMING[D.view][0]}.\nBackground: perfectly flat solid ${iaBg}, no shadow, no floor, no text, no border, no grid lines, never use ${iaBg} on the character.`
+    : `Personnage : exactement celui de l'image de référence jointe${who ? " (" + who + ")" : ""}. Même design, mêmes proportions, couleurs et tenue sur toutes les images.\nStyle : ${st}.\nCadrage : ${FRAMING[D.view][1]}.\nFond : uni ${iaBg}, sans ombre, sans sol, sans texte, sans bordure ni lignes de grille ; jamais de ${iaBg} sur le personnage.`;
+}
+const poses = n => D.expressions[n].frames.map((f, i) => { const p = S.model.anims[n]?.frames[i]; return p ? p[iaLang === "en" ? 1 : 0] : D.expressions[n].brief; });
+function sheetPrompt(n) {
+  const p = poses(n), [c, r] = gridOf(p.length), en = iaLang === "en";
+  return (en ? `Animation sprite sheet, "${n}" animation, ${p.length} consecutive frames of a smooth loop.\nLayout: ${c} columns x ${r} rows of equal square cells, read left to right then top to bottom.`
+    : `Planche d'animation « ${L(n)} », ${p.length} images consécutives d'un mouvement fluide.\nDisposition : ${c} colonnes x ${r} lignes de cases carrées égales, lues de gauche à droite puis de haut en bas.`)
+    + side(n) + "\n" + base() + "\n" + (en ? "Frames (small, progressive changes between neighbours; head size and position stay stable):" : "Images (petits changements progressifs ; la tête garde la même taille et la même place) :") + "\n" + p.map((x, i) => `${i + 1}. ${x}`).join("\n");
+}
+const framePrompt = (n, i) => (iaLang === "en" ? `Single animation frame ${i + 1} of ${D.expressions[n].frames.length} for "${n}", one character only, square image.` : `Une seule image d'animation (${i + 1} sur ${D.expressions[n].frames.length}) pour « ${L(n)} », un seul personnage, image carrée.`) + side(n) + "\n" + base() + "\n" + (iaLang === "en" ? "Pose: " : "Pose : ") + poses(n)[i] + ".";
+const refPrompt = () => (iaLang === "en" ? "Character reference sheet: front view, three-quarter view and side view of the same character, neutral relaxed pose." : "Fiche de référence : le même personnage de face, de trois quarts et de profil, pose neutre.") + "\n" + base().replace(iaLang === "en" ? "exactly the character from the attached reference image" : "exactement celui de l'image de référence jointe", iaLang === "en" ? "my character, described here" : "mon personnage, décrit ici");
+function allPrompt(list) {
+  const en = iaLang === "en", total = list.reduce((s, n) => s + D.expressions[n].frames.length, 0);
+  return (en ? `You will produce every sprite of an animated companion: ${list.length} animations, ${total} frames.\nRules: generate ONE sprite sheet per animation, in the order below. After each sheet, stop and wait for me to say "next". Never change the character design between sheets; always reuse the reference image.`
+    : `Tu vas produire tous les sprites d'un compagnon animé : ${list.length} animations, ${total} images.\nRègles : génère UNE planche par animation, dans l'ordre ci-dessous. Après chaque planche, arrête-toi et attends que je dise « suivant ». Ne change jamais le design ; réutilise toujours l'image de référence.`)
+    + "\n\n" + base() + "\n" + list.map((n, k) => { const p = poses(n), [c, r] = gridOf(p.length); return `\n## ${k + 1}. ${n} (${c}x${r})${side(n)}\n` + p.map((x, i) => `${i + 1}. ${x}`).join("\n"); }).join("\n");
+}
+const NEG = "different character, inconsistent design, extra limbs, extra fingers, cropped head, cut off feet, text, watermark, grid lines, borders, drop shadow, floor, gradient background, motion blur";
+function vIA() {
+  const imp = S.model.views[D.view], list = Object.keys(D.expressions).filter(n => imp[n]).sort((a, b) => imp[a] - imp[b]);
+  if (!list.includes(iaAnim)) iaAnim = list[0];
+  const total = list.reduce((s, n) => s + D.expressions[n].frames.length, 0), ess = list.filter(n => imp[n] === 1).reduce((s, n) => s + D.expressions[n].frames.length, 0);
+  const box = (title, text, rows = 8) => `<div class="card"><div class="row"><h2 style="margin:0;flex:1">${title}</h2><button class="b" data-copy>Copier</button></div><textarea rows="${rows}" readonly>${esc(text)}</textarea></div>`;
+  $("#main").innerHTML = `<div class="card"><h2>Générer les sprites avec une IA</h2>
+      <div class="row"><label>Mode <select id="iv">${opts(VIEWS, D.view)}</select></label><label>Style <select id="is">${opts(Object.entries(STYLE).map(([k, v]) => [k, v.fr]), D.style)}</select></label>
+      <label>Langue des prompts <select id="il">${opts([["en", "Anglais (conseillé)"], ["fr", "Français"]], iaLang)}</select></label><label>Fond <select id="ib">${opts([["#FF00FF", "Magenta"], ["#00FF00", "Vert"], ["#FFFFFF", "Blanc"]], iaBg)}</select></label></div>
+      <textarea id="ap" rows="3" placeholder="Apparence du personnage (facultatif si tu joins une image de référence) : forme, couleurs, tenue…">${esc(D.appearance)}</textarea>
+      <p class="hint"><b>${total} images</b> au total pour ce mode (${ess} pour les animations indispensables). Ordre conseillé : 1. la fiche de référence, à garder et joindre à chaque demande ; 2. une planche par animation ; 3. ici, « Importer » sur la planche obtenue.</p></div>
+    ${box("1. Fiche de référence", refPrompt(), 6)}
+    <div class="card"><h2>2. Une animation</h2><div class="row"><select id="ia">${opts(list.map(n => [n, `${L(n)} (${D.expressions[n].frames.length} images)`]), iaAnim)}</select><button class="b sec" id="imp">Importer la planche obtenue</button></div></div>
+    ${box("Planche entière", sheetPrompt(iaAnim), 14)}
+    <details><summary><b>Une image à la fois</b> <span class="hint">si l'IA rate les planches</span></summary>${D.expressions[iaAnim].frames.map((f, i) => box(`Image ${i + 1} (${esc(f)}.png) ${has(f) ? "✅" : ""}`, framePrompt(iaAnim, i), 4)).join("")}</details>
+    ${box("Tout d'un coup, pour un assistant (LLM) qui génère des images", allPrompt(list), 14)}
+    ${box("Prompt négatif (IA locale : Stable Diffusion, ComfyUI…)", NEG, 2)}`;
+  $("#main").onclick = e => { if (e.target.dataset.copy === undefined) return; const t = e.target.closest(".card").querySelector("textarea"); navigator.clipboard.writeText(t.value).then(() => toast("Prompt copié"), () => { t.select(); toast("Copie avec Ctrl+C", true); }); };
+  $("#iv").onchange = async e => { D.view = e.target.value; setDirty(); await save(); };
+  $("#is").onchange = async e => { D.style = e.target.value; setDirty(); await save(); };
+  $("#il").onchange = e => { iaLang = e.target.value; vIA(); }; $("#ib").onchange = e => { iaBg = e.target.value; vIA(); };
+  $("#ap").onchange = async e => { D.appearance = e.target.value; setDirty(); await save(); };
+  $("#ia").onchange = e => { iaAnim = e.target.value; vIA(); };
+  $("#imp").onclick = () => pickFile(async f => gridDialog(await readFile(f), iaAnim));
+}
+// En corps entier / portrait, on ne rogne pas : toutes les poses gardent la même échelle.
+const SIZE = () => ({ max_side: S.model.sizes[D.style][D.view][0], nearest: D.style === "pixel" });
+const TRIM = () => false;          // le cadre est gardé : toutes les images d'une animation restent alignées
+const mySprites = () => S.sprites.map(s => s.name).filter(n => PFX() ? n.startsWith(PFX()) : !/^[pc]_/.test(n)).map(n => n.slice(PFX().length));
+async function sendImages(files, o, msg, then) { const r = await act(() => api("/api/sprites", { id: D.id, ...o, ...SIZE(), files: files.map(f => ({ ...f, name: PFX() + f.name })) }), msg); if (r) { aid++; if (then) await then(); render(); } }
+async function importDialog(src, name, label, then) {
+  let color = null, tol = 42, t = 0; const o = { rmbg: true, trim: TRIM() };
+  const img = await new Promise((ok, ko) => { const i = new Image(); i.onload = () => ok(i); i.onerror = ko; i.src = src; });
+  $("#side").innerHTML = `<div class="card"><h2>Image « ${esc(label)} »</h2><div class="hint">Original (clique pour désigner la couleur du fond)</div><canvas id="ic" style="max-width:100%;max-height:160px;cursor:crosshair;background:#eee;border-radius:8px"></canvas>
+    <div class="hint">Résultat (sur fond noir, comme la carte)</div><div class="pre"><img id="ip"></div>
+    <div class="row"><label><input type="checkbox" id="d-bg" ${o.rmbg ? "checked" : ""}> Retirer le fond</label><label><input type="checkbox" id="d-trim" ${o.trim ? "checked" : ""}> Rogner</label><button class="b sec s" id="d-auto">fond auto</button></div>
+    <div class="row"><label>Tolérance <input type="range" id="d-tol" min="0" max="140" value="42"> <b id="d-tv">42</b></label></div>
+    <div class="row"><button class="b" id="d-save">Enregistrer</button><button class="b sec" id="d-cancel">Annuler</button></div></div>`;
+  modal(true); const cv = $("#ic"); cv.width = img.naturalWidth; cv.height = img.naturalHeight; cv.getContext("2d").drawImage(img, 0, 0);
+  const o2 = () => ({ rmbg: $("#d-bg").checked, trim: $("#d-trim").checked, tol, color });
+  const refresh = () => { clearTimeout(t); t = setTimeout(async () => { try { const r = await api("/api/sprite/preview", { image: src, ...SIZE(), ...o2() }); if ($("#ip")) $("#ip").src = r.image; } catch (e) { toast(e.message, true); } }, 180); };
+  cv.onclick = e => { const r = cv.getBoundingClientRect(); color = [...cv.getContext("2d").getImageData(Math.floor((e.clientX - r.left) * cv.width / r.width), Math.floor((e.clientY - r.top) * cv.height / r.height), 1, 1).data].slice(0, 3); refresh(); };
+  $("#d-auto").onclick = () => { color = null; refresh(); }; $("#d-bg").onchange = $("#d-trim").onchange = refresh;
+  $("#d-tol").oninput = () => { tol = +$("#d-tol").value; $("#d-tv").textContent = tol; refresh(); };
+  $("#d-cancel").onclick = () => modal(false);
+  $("#d-save").onclick = () => sendImages([{ name, image: src }], o2(), "Image enregistrée", then);
+  refresh();
+}
+function assignDialog(items, o) {
+  const names = [...new Set([...Object.values(D.expressions).flatMap(x => x.frames), ...mySprites()])];
+  $("#side").innerHTML = `<div class="card"><h2>Nommer ${items.length} image(s)</h2><p class="hint">Choisis un nom dans la liste ou tape-en un (minuscules, chiffres, _). Vide = ignorée.</p><datalist id="dl">${names.map(n => `<option value="${n}">${has(n) ? "remplace l'image" : "à fournir"}</option>`).join("")}</datalist>
+    <div style="max-height:55vh;overflow:auto">${items.map((it, i) => `<div class="row"><img src="${it.src}" style="height:52px;max-width:80px;object-fit:contain;background:#111;border-radius:6px"><input class="an" data-i="${i}" list="dl" value="${esc(it.name)}" placeholder="nom"></div>`).join("")}</div>
+    <div class="row"><button class="b" id="as-go">Importer</button><button class="b sec" id="as-x">Annuler</button></div></div>`;
+  modal(true); $("#as-x").onclick = () => modal(false);
+  $("#as-go").onclick = () => { const files = $$(".an").map(e => ({ name: e.value.trim().toLowerCase(), image: items[+e.dataset.i].src })).filter(f => f.name); if (!files.length) return toast("Aucun nom saisi", true); sendImages(files, o, files.length + " image(s) importée(s)"); };
+}
+function sliceDialog(src) {
+  let gap = 6, tol = 42, t = 0;
+  $("#side").innerHTML = `<div class="card"><h2>Découper une planche</h2><div class="row"><label>Regrouper les morceaux proches <input type="range" id="sg" min="0" max="30" value="6"></label></div><div class="row"><label>Tolérance du fond <input type="range" id="st" min="0" max="140" value="42"></label></div><p class="hint" id="si">Analyse…</p><div class="row"><button class="b" id="sgo" disabled>Nommer ces pièces</button><button class="b sec" id="sx">Annuler</button></div></div>`;
+  modal(true); let pieces = [];
+  const run = async () => { try { pieces = (await api("/api/slice", { image: src, gap, tol })).pieces; $("#si").textContent = pieces.length + " pièce(s), dans l'ordre de lecture."; $("#sgo").disabled = false; } catch (e) { $("#si") && ($("#si").textContent = e.message); } };
+  const later = () => { clearTimeout(t); t = setTimeout(run, 250); };
+  $("#sg").oninput = e => { gap = +e.target.value; later(); }; $("#st").oninput = e => { tol = +e.target.value; later(); };
+  $("#sx").onclick = () => modal(false); $("#sgo").onclick = () => assignDialog(pieces.map(p => ({ src: p.image, name: "" })), { rmbg: false, trim: TRIM() }); run();
+}
+
+/* ---------- visage (mêmes règles que la carte : draw.cpp) ---------- */
+function eyes(c, e, cx, cy, col, bg, ms) {
+  const rr = (x, y, w, h, r, fill = col) => { c.fillStyle = fill; c.beginPath(); c.roundRect(x, y, w, h, r); c.fill(); };
+  const disc = (x, y, r, fill = col) => { c.fillStyle = fill; c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); };
+  for (const side of [-1, 1]) {
+    let x = cx + side * 80, w = 74, h = 100, y = cy;
+    if (["clignement", "fermes", "endormi"].includes(e)) { rr(x - 37, y - 8, 74, 16, 8); continue; }
+    if (e === "content" || e === "fermes_souriants") { disc(x, y, 40); disc(x, y + (e === "content" ? 16 : -16), 38, bg); continue; }
+    if (e === "grands_ouverts") { w = 96; h = 124; } else if (e === "mi_clos" || e === "concentres") { h = 50; y += 16; } else if (e === "tristes") { h = 70; y += 16; }
+    else if (e === "alertes") { w = 64; h = 118; } else if (e === "glissent") { x += 26; y += 14; } else if (e === "cherchent") x += Math.sin(ms / 400) * 36;
+    else if (e === "spirales") { c.strokeStyle = col; c.lineWidth = 3; for (let r = 46; r > 6; r -= 16) { c.beginPath(); c.arc(x, y, r - 1, 0, 7); c.stroke(); } continue; }
+    else if (e === "fronces") { h = 70; y += 14; }
+    rr(x - w / 2, y - h / 2, w, h, Math.min(w, h) / 2);
+    const tri = tipx => { c.fillStyle = bg; c.beginPath(); c.moveTo(x - 50, y - 46); c.lineTo(x + 50, y - 46); c.lineTo(tipx, y - 6); c.fill(); };
+    if (e === "fronces") tri(x - side * 50); if (e === "tristes") tri(x + side * 50);
+  }
+  if (e === "parle" || e === "grands_ouverts") disc(cx, cy + 108, 22);
+}
+// Vie au repos : même calcul que lifeAt() dans firmware/src/core.cpp.
+const mix = k => { let h = Math.imul(k, 2654435761) >>> 0; h = (h ^ (h >>> 15)) >>> 0; h = Math.imul(h, 2246822519) >>> 0; return (h ^ (h >>> 13)) >>> 0; };
+function life(now) {
+  now = Math.floor(now); const t = now / 1000, breath = Math.sin(t * 1.8);
+  const l = { sy: 1 + .028 * breath, sx: 1 - .012 * breath, dx: Math.round(6 * Math.sin(t * .43) + 2 * Math.sin(t * 1.7)), dy: Math.round(-2 * breath + 2 * Math.sin(t * .9)) };
+  const h = mix(Math.floor(now / 4000)), p = now % 4000, o = 400 + h % 3200;
+  l.blink = (p >= o && p < o + 140) || (h % 5 === 0 && p >= o + 260 && p < o + 400);
+  const r = mix(Math.floor(now / 7000) + 1000), q = now % 7000, from = 1500 + r % 3500;
+  l.glance = q >= from && q < from + 900 + (r >>> 8) % 600 ? ((r >>> 20) & 1 ? 1 : -1) : 0;
+  const j = now % 17000 - (3000 + mix(Math.floor(now / 17000) + 2000) % 10000);
+  if (j >= 0 && j < 420) { const k = Math.sin(Math.PI * j / 420); l.dy -= Math.round(16 * k); l.sy += .04 * k; l.sx -= .02 * k; }
+  return l;
+}
+// Positions et déplacements : mêmes calculs que wanderAt() et moveAt() dans firmware/src/core.cpp.
+const wanderPos = k => mix(k + 5000) % 201 - 100;
+function wander(view, now) {
+  const w = { x: 0, walking: false, left: false, act: "" }; if (view === "visage") return w;
+  now = Math.floor(now); const k = Math.floor(now / 9000), p = now % 9000, r = mix(k + 6000) % 8;
+  if (view === "portrait") { const t = now / 1000; w.x = 16 * Math.sin(t * .31) + 6 * Math.sin(t * .83); if (p > 5000 && p < 7200) w.act = r === 5 ? "salut" : r === 7 ? "toque" : r === 4 ? "approche" : ""; return w; }
+  const from = wanderPos(k - 1), to = wanderPos(k), d = to - from, dur = Math.abs(d) * 1000 / 55;
+  if (p < dur) { w.x = from + d * p / dur; w.walking = true; w.left = d < 0; return w; }
+  w.x = to; w.act = r === 4 ? "assis" : r === 5 ? "salut" : r === 6 ? "saute" : r === 7 ? "toque" : "";
+  if ((w.act === "saute" || w.act === "salut") && p > dur + 1800) w.act = "";
+  return w;
+}
+const ramp = (u, over) => { const k = Math.min(1, u / over); return k * k * (3 - 2 * k); };
+function moveAt(move, ms) {
+  const m = { x: 0, y: 0, zoom: 1, left: false, walking: false, pose: "" }, u = ms / 1000;
+  if (move === "saute") { const a = 1 - u / 2; if (a > 0) { m.y = -Math.abs(Math.sin(u * 6.2832)) * 55 * a; m.pose = "saute"; } }
+  else if (move === "approche") m.zoom = 1 + .3 * ramp(u, .5);
+  else if (move === "recule") m.zoom = 1 - .3 * ramp(u, .5);
+  else if (move === "secoue") { const a = 1 - u / 1.5; if (a > 0) m.x = Math.sin(u * 40) * 18 * a; }
+  else if (move === "tombe") { if (u < .6) m.y = -(1 - (u / .6) ** 2) * 300; else if (u < 1) m.y = -Math.sin((u - .6) * 7.854) * 24; m.pose = "tombe"; }
+  else if (move === "cache") m.y = u < 1.8 ? 330 * ramp(u, .4) : 330 - 190 * ramp(u - 1.8, .5);
+  else if (move === "toque") { m.zoom = 1.18 + .1 * Math.max(0, Math.sin(u * 11)); m.pose = "toque"; }
+  else if (move === "salut") { m.x = Math.sin(u * 8) * 5; m.pose = "salut"; }
+  else if (move === "marche") { m.x = Math.sin(u * 1.5) * 100; m.left = Math.cos(u * 1.5) < 0; m.walking = true; }
+  else if (move === "assis" || move === "couche") m.pose = move;
+  else if (move === "tourne") { m.x = Math.cos(u * 5) * 45; m.y = Math.sin(u * 5) * 22; }
+  return m;
+}
+const pos = new WeakMap();
+setInterval(() => { for (const x of Object.values(D?.expressions || {})) x.frames.filter(has).forEach(getImg); }, 1500);   // préchargement
+function drawFace(c, expr, ms, move, since, reacting) {
+  const face = D.view === "visage", body = D.view === "corps", lf = life(ms), w = wander(D.view, ms);
+  const m = moveAt(reacting ? move : (["approche", "toque", "saute"].includes(w.act) ? w.act : "immobile"), reacting ? since : Math.floor(ms) % 9000);
+  const st = pos.get(c) || { x: 0, last: ms }; pos.set(c, st);
+  const target = reacting ? st.x : w.x, step = Math.min(ms - st.last, 100) * .09, gap = target - st.x; st.last = ms;
+  st.x += Math.max(-step, Math.min(step, gap));
+  const walking = m.walking || (body && !reacting && (w.walking || Math.abs(gap) > 3)), left = m.walking ? m.left : (Math.abs(gap) > 3 ? gap < 0 : w.left);
+  const usable = n => { const e = D.expressions[n]; return e && e.frames.some(has); };
+  let name = expr;
+  if (m.pose && usable(m.pose)) name = m.pose; else if (!reacting && w.act && usable(w.act)) name = w.act;
+  if (walking && usable("marche")) name = "marche";
+  const x = D.expressions[name] || D.expressions.neutre, t = ms / 1000; let dx = 0, dy = 0, sx = lf.sx, sy = lf.sy;
+  switch (face ? x.effect : "none") { case "respire": dy = Math.sin(t * 2) * 4; break; case "rebond": dy = -Math.abs(Math.sin(t * 5) * 14); break; case "balance": dx = Math.sin(t * 2.5) * 14; break;
+    case "tremble": dx = Math.sin(t * 38) * 6; break; case "tourne": dx = Math.cos(t * 7) * 10; dy = Math.sin(t * 7) * 10; break; case "glisse": dx = Math.sin(t * 1.3) * 30; break; }
+  dx += lf.dx + m.x + st.x; dy += lf.dy + m.y; if (walking) dy -= Math.abs(Math.sin(t * 9) * 7);
+  const look = name === "regard_gauche" ? -1 : name === "regard_droite" ? 1 : 0, pose = m.pose || w.act;
+  if (st.name !== name) { st.name = name; st.from = ms; }
+  const rest = D.expressions.neutre; if (rest.frames.filter(has).length >= 3) sx = sy = 1;
+  const pickF = (e, t0 = st.from, key = name) => { const f = e ? e.frames.filter(has) : []; if (!f.length) return null; const i = Math.floor((ms - t0) / e.ms), loop = S.model.anims[key] ? S.model.anims[key].loop : true; return f[loop ? i % f.length : Math.min(i, f.length - 1)]; };
+  let n = pickF(x);
+  if (!n) { n = pickF(rest, 0, "neutre"); if (n) { if (name === "clignement") sy *= .93; if (name === "parle") sy *= 1.04; dx += look * 18; } }
+  if (n && body && name !== pose) { if (pose === "assis") sy *= .82; if (pose === "couche") { sy *= .6; sx *= 1.15; } }
+  if (n) {
+    const im = getImg(n); if (!im.complete || !im.naturalWidth) return;
+    const [side, k] = S.model.sizes[D.style][D.view], fit = Math.min(1, side / Math.max(im.naturalWidth, im.naturalHeight)) * k;
+    const h0 = Math.round(im.naturalHeight * fit), dw = Math.round(im.naturalWidth * fit * sx * m.zoom), dh = Math.round(h0 * sy * m.zoom);
+    const cy = face ? 196 - (dh - h0) / 2 : (body ? 415 : 474) - dh / 2;
+    c.save(); c.imageSmoothingEnabled = D.style !== "pixel"; c.translate(233 + dx, cy + dy); if (walking && left) c.scale(-1, 1); c.drawImage(im, -dw / 2, -dh / 2, dw, dh); c.restore();
+  } else eyes(c, D.expressions[name] ? name : "neutre", 233 + dx + look * 30, 190 + dy, D.accent, D.background, ms);
+}
+// Ce que montre l'écran : expression demandée, réplique éventuelle, et la vie au repos par-dessus.
+function screenFrame(c, expr, text, ms, move = "immobile", since = 0, reacting = expr !== "neutre") {
+  let ex = expr;
+  if (ex === "neutre") { const l = life(ms); if (text && (D.expressions.parle.frames.filter(has).length >= 3 || Math.floor(ms / 220) % 2)) ex = "parle"; else if (l.blink) ex = "clignement"; else if (l.glance) ex = l.glance < 0 ? "regard_gauche" : "regard_droite"; }
+  c.fillStyle = D.background; c.fillRect(0, 0, 466, 466); drawFace(c, ex, ms, move, since, reacting);
+  if (!text) return;
+  c.font = "bold 22px Helvetica,Arial"; c.textAlign = "center"; const out = []; let line = "";
+  for (const w of text.split(" ")) { const t = line ? line + " " + w : w; if (line && c.measureText(t).width > 300) { out.push(line); line = w; } else line = t; }
+  out.push(line); const Lg = out.slice(0, 4), y = 370 - (Lg.length - 1) * 13;
+  if (D.view !== "visage") { c.fillStyle = "#181820"; c.beginPath(); c.roundRect(70, y - 30, 326, Lg.length * 27 + 18, 18); c.fill(); }
+  c.fillStyle = "#fff"; Lg.forEach((l, i) => c.fillText(l, 233, y + i * 27));
+}
+
+/* ---------- Expressions ---------- */
+function vExpr() {
+  if (!D.expressions[selExpr]) selExpr = "neutre";
+  const x = D.expressions[selExpr], custom = !S.model.expressions.some(e => e[0] === selExpr);
+  const names = [...new Set([selExpr, ...x.frames, ...mySprites()])];
+  $("#main").innerHTML = `<div class="split"><div class="card"><h2>Expressions</h2><div class="row">${Object.keys(D.expressions).map(n => `<button class="b s ${n === selExpr ? "" : "sec"}" data-e="${n}">${esc(L(n))}</button>`).join("")}</div>
+      <div class="row"><input id="ne" placeholder="nouvelle_expression"><button class="b sec" id="add">＋ Ajouter</button></div></div>
+    <div class="card"><h2>${esc(L(selExpr))}</h2><canvas id="cv" width="466" height="466"></canvas>
+      <div class="row"><label>Effet <select id="fx">${opts(S.model.fx, x.effect)}</select></label><label>ms par image <input id="ms" type="number" min="40" max="10000" step="10" value="${x.ms}" style="width:90px"></label></div>
+      ${x.frames.map((f, i) => `<div class="row"><span style="width:60px">Image ${i + 1}</span><select data-f="${i}">${opts(names.map(n => [n, n + (has(n) ? "" : " (à fournir)")]), f)}</select>${x.frames.length > 1 ? `<button class="b sec s" data-rm="${i}">retirer</button>` : ""}</div>`).join("")}
+      <div class="row"><button class="b sec" id="addf" ${x.frames.length >= 16 ? "disabled" : ""}>＋ Image</button>${custom ? `<button class="b bad" id="delx">Supprimer l'expression</button>` : ""}</div>
+      <div class="row"><input class="grow" id="brief" value="${esc(x.brief)}" placeholder="Consigne de dessin"></div></div></div>`;
+  const change = () => { setDirty(); vExpr(); };
+  $("#main").onclick = e => { const t = e.target.dataset; if (t.e) { selExpr = t.e; clearInterval(timer); vExpr(); } if (t.rm !== undefined) { x.frames.splice(+t.rm, 1); clearInterval(timer); change(); } };
+  $("#main").onchange = e => { if (e.target.dataset.f !== undefined) { x.frames[+e.target.dataset.f] = e.target.value; clearInterval(timer); change(); } };
+  $("#fx").onchange = e => { x.effect = e.target.value; setDirty(); }; $("#ms").onchange = e => { x.ms = +e.target.value || 160; setDirty(); }; $("#brief").oninput = e => { x.brief = e.target.value; setDirty(); };
+  $("#addf").onclick = () => { x.frames.push(x.frames[x.frames.length - 1]); clearInterval(timer); change(); };
+  $("#add").onclick = () => { const n = $("#ne").value.trim().toLowerCase().replace(/[^a-z0-9_]+/g, "_"); if (!/^[a-z][a-z0-9_]{0,30}$/.test(n) || D.expressions[n]) return toast("Nom invalide ou déjà pris", true); D.expressions[n] = { frames: [n], ms: 600, effect: "respire", brief: "" }; selExpr = n; clearInterval(timer); change(); };
+  if (custom) $("#delx").onclick = () => { const used = Object.entries(D.events).filter(([, r]) => r.expression === selExpr).map(([k]) => evName(k)); if (used.length) return toast("Utilisée par : " + used.join(", "), true); delete D.expressions[selExpr]; selExpr = "neutre"; clearInterval(timer); change(); };
+  clearInterval(timer); const c = $("#cv").getContext("2d");
+  timer = setInterval(() => screenFrame(c, selExpr, "", performance.now()), 40);
+}
+
+/* ---------- Réactions ---------- */
+let openEv = new Set();
+function lines(list, path, chatter) {
+  return list.map((p, i) => `<div class="row"><input class="grow" data-p="${path}.${i}.text" value="${esc(p.text)}" maxlength="120" placeholder="Réplique">${chatter ? `<select data-p="${path}.${i}.when">${opts(S.model.when, p.when)}</select>` : ""}<label title="Confiance minimale">dès <input type="number" min="0" max="100" data-p="${path}.${i}.level" value="${p.level}" style="width:66px"></label><button class="b sec s" data-rm="${path}.${i}">✕</button></div>`).join("") + `<button class="b sec s" data-add="${path}">＋ réplique</button>`;
+}
+function vReact() {
+  $("#main").innerHTML = `<div class="card"><h2>Réactions aux événements</h2><p class="hint">À chaque événement : une expression, un son et une réplique tirée au hasard parmi celles que la confiance permet. Les trois nombres disent comment les jauges bougent.</p>
+    ${S.model.events.map(([id, label, desc, onboard]) => { const r = D.events[id], v = D.evolution[id] || {}; return `<details data-ev="${id}" ${openEv.has(id) ? "open" : ""}><summary><b>${label}</b> <span class="hint">${desc} · ${r.phrases.length} réplique(s)</span></summary>
+      <div class="row"><label>Expression <select data-p="events.${id}.expression">${opts(Object.keys(D.expressions).map(n => [n, L(n)]), r.expression)}</select></label><label>Son <select data-p="events.${id}.sound">${opts(S.model.sounds, r.sound)}</select></label><label title="Portrait et corps entier">Mouvement <select data-p="events.${id}.move">${opts(S.model.moves, r.move)}</select></label>
+      ${G.map(([k, l]) => `<label>${l} <input type="number" min="-100" max="100" data-p="evolution.${id}.${k}" value="${v[k] || 0}" style="width:66px"></label>`).join("")}<button class="b sec s" data-try="${id}">▶ Essayer</button></div>${lines(r.phrases, `events.${id}.phrases`)}</details>`; }).join("")}</div>
+    <div class="card"><h2>Bavardage spontané</h2>${lines(D.chatter, "chatter", true)}</div>`;
+  bindFields();
+  $$("details").forEach(d => d.ontoggle = () => openEv[d.open ? "add" : "delete"](d.dataset.ev));
+  const at = p => p.split(".").reduce((o, k) => o[k], D);
+  $("#main").onclick = e => { const t = e.target.dataset, y = scrollY;
+    if (t.add) { at(t.add).push(t.add === "chatter" ? { text: "", level: 0, when: "any" } : { text: "", level: 0 }); setDirty(); vReact(); scrollTo(0, y); }
+    else if (t.rm) { const ks = t.rm.split("."), i = +ks.pop(); at(ks.join(".")).splice(i, 1); setDirty(); vReact(); scrollTo(0, y); }
+    else if (t.try) { tab = "essai"; render(); fire(t.try); } };
+}
+
+/* ---------- Essayer ---------- */
+let sim = null, actx = null;
+const SND = { bip: [["triangle", 900, 900, 0, 90]], chirp: [["triangle", 900, 1500, 0, 120], ["triangle", 1300, 1800, 130, 100]], grogne: [["sawtooth", 180, 110, 0, 320]], ronron: [["sawtooth", 70, 70, 0, 1400]],
+  alarme: [["triangle", 880, 660, 0, 160], ["triangle", 880, 660, 220, 160], ["triangle", 880, 660, 440, 160]], melodie: [["triangle", 523, 523, 0, 180], ["triangle", 659, 659, 200, 180], ["triangle", 784, 784, 400, 320]] };
+function beep(name) { try { actx ||= new AudioContext(); for (const [w, a, b, at, d] of SND[name] || []) { const o = actx.createOscillator(), g = actx.createGain(), t = actx.currentTime + at / 1000; o.type = w; o.frequency.setValueAtTime(a, t); o.frequency.linearRampToValueAtTime(b, t + d / 1000); g.gain.setValueAtTime(.08, t); g.gain.exponentialRampToValueAtTime(.001, t + d / 1000); o.connect(g).connect(actx.destination); o.start(t); o.stop(t + d / 1000); } } catch (e) {} }
+function newSim() { sim = { id: D.id, g: { ...D.gauges }, gain: 0, expr: "neutre", text: "", until: 0, last: {} }; }
+function say(list, key) { const ok = list.map((p, i) => i).filter(i => list[i].text && list[i].level <= sim.g.confiance); if (!ok.length) return ""; let i = ok[Math.floor(Math.random() * ok.length)]; if (ok.length > 1 && i === sim.last[key]) i = ok[(ok.indexOf(i) + 1) % ok.length]; sim.last[key] = i; return list[i].text; }
+function show(expr, text, move = "immobile") { sim.expr = expr; sim.text = text; sim.move = move; sim.from = performance.now(); sim.until = performance.now() + 2500 + text.length * 60; }
+function fire(id) {
+  const r = D.events[id], v = D.evolution[id] || {};
+  for (const [k] of G) { let d = v[k] || 0; if (k === "confiance" && d > 0) { d = Math.max(0, Math.min(d, D.evolution.max_par_jour - sim.gain)); sim.gain += d; } sim.g[k] = Math.max(0, Math.min(100, sim.g[k] + d)); }
+  show(r.expression, say(r.phrases, id), r.move); if ($("#snd")?.checked) beep(r.sound); gauges();
+}
+function gauges() { const e = $("#gg"); if (e) e.innerHTML = G.map(([k, l]) => `<div class="row"><span style="width:120px">${l}</span><input type="range" min="0" max="100" value="${sim.g[k]}" data-g="${k}"><b>${sim.g[k]}</b></div>`).join(""); }
+function vEssai() {
+  if (!sim || sim.id !== D.id) newSim();
+  $("#main").innerHTML = `<div class="split"><div class="card"><canvas id="cv" width="466" height="466"></canvas><p class="hint" style="text-align:center">Clique = tape · cinq clics = tapes répétées · glisse = caresse</p></div>
+    <div><div class="card"><h2>Événements</h2><div class="row">${S.model.events.map(([id, l]) => `<button class="b sec s" data-ev="${id}">${l}</button>`).join("")}<button class="b s" data-ev="bavarde">Bavardage</button></div><div class="row"><label><input type="checkbox" id="snd" checked> sons</label></div></div>
+    <div class="card"><h2>Jauges (essai, non enregistrées)</h2><div id="gg"></div><div class="row"><button class="b sec s" id="rz">Remettre à zéro</button></div></div></div></div>`;
+  gauges();
+  $("#main").onclick = e => { const id = e.target.dataset.ev; if (!id) return; if (id === "bavarde") { const h = new Date().getHours(), now = h < 6 ? "nuit" : h < 12 ? "matin" : h < 18 ? "apresmidi" : h < 22 ? "soir" : "nuit"; show("neutre", say(D.chatter.filter(p => p.when === "any" || p.when === now), "chat")); } else fire(id); };
+  $("#main").oninput = e => { const g = e.target.dataset.g; if (g) { sim.g[g] = +e.target.value; e.target.nextElementSibling.textContent = e.target.value; } };
+  $("#rz").onclick = () => { newSim(); gauges(); };
+  const cv = $("#cv"), c = cv.getContext("2d"); let start = null, taps = [];
+  cv.onpointerdown = e => start = [e.clientX, e.clientY];
+  cv.onpointerup = e => { if (!start) return; const far = Math.hypot(e.clientX - start[0], e.clientY - start[1]) > 40; start = null; if (far) return fire("caresse"); const now = Date.now(); taps = [...taps.filter(t => now - t < 3000), now]; if (taps.length >= 5) { taps = []; fire("tapes_repetees"); } else fire("tape_douce"); };
+  timer = setInterval(() => { const ms = performance.now(), talking = ms < sim.until; screenFrame(c, talking ? sim.expr : "neutre", talking ? sim.text : "", ms, talking ? sim.move : "immobile", ms - (sim.from || 0), talking && !(sim.expr === "neutre" && sim.move === "immobile")); }, 40);
+}
+
+/* ---------- Carte ---------- */
+function vCarte() {
+  const pio = !!S.tools.pio, step = (n, t, b) => `<div class="card"><h2><span class="tag">${n}</span> ${t}</h2>${b}</div>`;
+  $("#main").innerHTML = step(1, "Outil d'envoi (PlatformIO)", pio ? `<div class="msg ok">PlatformIO est installé.</div><p class="hint">La première compilation télécharge la chaîne ESP32 (quelques centaines de Mo, 5 à 10 minutes).</p>` : `<div class="msg warn">PlatformIO n'est pas installé.</div><button class="b" data-j="install_pio">Installer PlatformIO</button><p class="hint">Puis relance le Studio.</p>`)
+    + step(2, "Brancher la carte en USB-C", `<div class="row"><select id="bp" style="min-width:280px"></select><button class="b sec" id="bpr">Chercher les ports</button></div><p class="hint">Elle n'apparaît pas ? Câble de données (pas de charge seule) ; sinon maintiens BOOT, appuie sur RESET, relâche RESET puis BOOT.</p>`)
+    + step(3, `Envoyer « ${esc(D.name)} »`, `<div class="row"><button class="b" data-j="upload" ${pio ? "" : "disabled"}>Envoyer programme + compagnon</button><button class="b sec" data-j="data" ${pio ? "" : "disabled"}>Seulement le compagnon (rapide)</button><button class="b sec" data-j="compile" ${pio ? "" : "disabled"}>Seulement compiler</button><button class="b sec" data-j="bringup" ${pio ? "" : "disabled"}>Test matériel</button></div><p class="hint">La première fois : « programme + compagnon ». L'envoi remplace ce qu'il y a sur la carte (y compris un tamagotchi, et ses images ; sa sauvegarde de partie reste dans la mémoire des réglages).</p>`)
+    + step(4, "Sur la carte", `<div class="row"><button class="b sec" data-c="i">Qui est sur la carte ?</button><button class="b sec" data-c="t">Mettre à l'heure</button><button class="b sec" data-c="c" title="Pose la carte à plat, écran vers le haut, puis clique">Calibrer (à plat)</button><button class="b sec" data-c="r">Remettre les jauges</button></div>
+      <div class="row"><label>Déclencher <select id="ev">${opts(S.model.events.map(e => [e[0], e[1]]), "tape_douce")}</select></label><button class="b sec" id="evgo">Envoyer</button></div><div id="rep"></div><p class="hint">Calibrer apprend au compagnon où est le haut : utile pour « face contre table » et « posé à 45° ».</p>`)
+    + `<div class="card"><h2>Journal</h2><div class="row"><button class="b sec s" data-j="serial" ${pio ? "" : "disabled"}>Lire le journal de la carte (15 s)</button><button class="b sec s" id="lc">Copier</button></div><div class="log" id="log">En attente…</div></div>`;
+  const sel = $("#bp");
+  const fill = () => { if (!port || !ports.some(p => p.port === port)) port = (ports.find(p => p.esp) || ports[0] || {}).port || ""; sel.innerHTML = ports.length ? opts(ports.map(p => [p.port, `${p.port} — ${p.desc}${p.esp ? " (carte probable)" : ""}`]), port) : `<option value="">(aucun port)</option>`; };
+  const scan = async () => { try { ports = (await api("/api/ports", {})).ports; fill(); } catch (e) { toast(e.message, true); } };
+  sel.onchange = () => port = sel.value; $("#bpr").onclick = scan; ports ? fill() : scan();
+  const cmd = async c => { if (!port) return toast("Branche la carte puis « Chercher les ports »", true); try { const r = await api("/api/board", { port, cmd: c }); $("#rep").innerHTML = r.reply ? `<div class="msg ok">${esc(r.reply)}</div>` : `<div class="msg warn">Pas de réponse : compagnon pas encore envoyé, ou port occupé.</div>`; } catch (e) { toast(e.message, true); } };
+  $("#evgo").onclick = () => cmd("e " + $("#ev").value);
+  $("#lc").onclick = () => navigator.clipboard.writeText($("#log").textContent).then(() => toast("Copié"), () => toast("Copie impossible", true));
+  $("#main").onclick = async e => { const { j, c } = e.target.dataset; if (c) return cmd(c); if (!j) return;
+    if (["upload", "data", "bringup", "serial"].includes(j) && !port) return toast("Branche la carte puis « Chercher les ports »", true);
+    if (["upload", "data", "compile"].includes(j) && !await save()) return;
+    if (["upload", "data", "bringup"].includes(j) && !confirm("Envoyer sur la carte ?\nNe débranche pas pendant l'envoi.")) return;
+    const ok = await runJob(j, j === "compile" || j === "install_pio" ? undefined : port);
+    if (ok && (j === "upload" || j === "data")) setTimeout(() => cmd("t"), 6000); };
+}
+async function runJob(task, p) {
+  if (jobBusy) { toast("Une tâche est déjà en cours", true); return false; } jobBusy = true; let code = 1;
+  const out = t => { const l = $("#log"); if (l) { l.textContent += t; l.scrollTop = l.scrollHeight; } };
+  if ($("#log")) $("#log").textContent = "";
+  try { const { job } = await api("/api/job", { task, port: p, id: D.id }); let n = 0;
+    for (;;) { const r = await api(`/api/job?job=${job}&from=${n}`); n = r.next; if (r.lines.length) out(r.lines.join("\n") + "\n"); if (r.done) { code = r.code; toast(code === 0 ? "Terminé" : "Échec : voir le journal", code !== 0); break; } await new Promise(k => setTimeout(k, 500)); }
+  } catch (e) { toast(e.message, true); out("✖ " + e.message); }
+  jobBusy = false; return code === 0;
+}
+
+/* ---------- Partager, Historique, Aide ---------- */
+function vPartage() {
+  const pub = S.profiles.filter(p => !p.private), priv = S.profiles.filter(p => p.private);
+  $("#main").innerHTML = `<div class="card"><h2>Exporter « ${esc(D.name)} »</h2><p class="hint">Archive complète (personnalité, répliques, expressions, images), réimportable ici.${D.private ? " Ce compagnon est privé : garde l'archive pour toi." : ""}</p><button class="b" id="ex">Télécharger le .zip</button></div>
+    <div class="card"><h2>Version publique du Studio</h2><p>Incluse : ${pub.map(p => `<span class="tag">${esc(p.name)}</span>`).join("") || "aucun compagnon"}<br>Exclue : ${priv.map(p => `<span class="tag">${esc(p.name)}</span>`).join("") || "rien"}</p><p class="hint">Contient le Studio, le firmware et les seuls compagnons publics. Vérifie que leurs images et textes sont bien à toi ou libres de droit avant de partager.</p><button class="b" id="pu" ${pub.length ? "" : "disabled"}>Télécharger la version publique</button></div>`;
+  $("#ex").onclick = async () => { if (await save()) try { download(await api("/api/export", { id: D.id })); } catch (e) { toast(e.message, true); } };
+  $("#pu").onclick = async () => { if (await save()) try { download(await api("/api/public", {})); } catch (e) { toast(e.message, true); } };
+}
+function vHisto() {
+  $("#main").innerHTML = `<div class="card"><h2>Sauvegardes</h2><p class="hint">Créées avant chaque changement (40 gardées). Restaurer remet <b>tous</b> les compagnons dans l'état de ce moment.</p><button class="b sec" id="bk">Sauvegarder maintenant</button>
+    <table>${S.backups.map(b => `<tr><td>${esc(b)}</td><td style="text-align:right"><button class="b sec s" data-r="${esc(b)}">Restaurer</button></td></tr>`).join("") || "<tr><td class='hint'>Aucune pour l'instant.</td></tr>"}</table></div>`;
+  $("#bk").onclick = () => act(() => api("/api/backup", {}), "Sauvegarde créée");
+  $("#main").onclick = async e => { const r = e.target.dataset.r; if (r && confirm("Restaurer " + r + " ?")) { setDirty(false); aid++; await act(() => api("/api/restore", { name: r }), "Restauré"); } };
+}
+function vAide() {
+  const t = S.tools;
+  $("#main").innerHTML = `<div class="card"><h2>Installation</h2><table><tr><td>Python</td><td>${esc(t.python)} (${esc(t.os)})</td></tr><tr><td>PlatformIO (envoi sur la carte)</td><td>${t.pio ? "installé" : "à installer (onglet Carte)"}</td></tr></table></div>
+    <div class="card"><h2>Par où commencer</h2><ol><li>Choisis un compagnon (en haut) ou crée-le.</li><li>Onglet Images : fournis les images essentielles.</li><li>Onglets Réactions et Essayer : règle le ton.</li><li>Onglet Carte : envoie.</li></ol><p class="hint">Sur la carte : tape, caresse (glisser), secoue, retourne. Appui long : menu (bavardage, son, lumière).</p></div>
+    <div class="card"><h2>Assistant</h2><p class="hint">Ouvre Claude Code dans le dossier du Studio, pour ce qui demande du code.</p><button class="b sec" id="as">Ouvrir Claude Code</button><div id="asr"></div></div>`;
+  $("#as").onclick = async () => { try { const r = await api("/api/assistant", {}); if (r.command) $("#asr").innerHTML = `<p>Lance : <code>${esc(r.command)}</code></p>`; } catch (e) { toast(e.message, true); } };
+}
+load().catch(e => $("#main").textContent = "Erreur : " + e.message);
+</script>
+</body>
+</html>

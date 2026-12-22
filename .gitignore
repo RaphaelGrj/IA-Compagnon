@@ -1,0 +1,11 @@
+__pycache__/
+*.pyc
+.venv/
+.studio_backups/
+.studio_active
+firmware/.pio/
+firmware/data/
+# seul le compagnon public est versionné ; les autres restent chez toi
+companions/*
+!companions/generic/
+mobile/dist/

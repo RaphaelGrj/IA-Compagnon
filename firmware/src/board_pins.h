@@ -1,0 +1,37 @@
+// Brochage Waveshare ESP32-S3-Touch-AMOLED-1.75.
+// Vérifié (17/12/2026) sur le dépôt officiel waveshareteam/ESP32-S3-Touch-AMOLED-1.75 :
+//   HARDWARE_REFERENCE.md et examples/arduino/libraries/Mylibrary/pin_config.h.
+//   Le programme "bringup" affiche aussi les adresses I2C trouvées sur la carte.
+#pragma once
+#define LCD_WIDTH 466
+#define LCD_HEIGHT 466
+#define PIN_LCD_CS 12
+#define PIN_LCD_SCLK 38
+#define PIN_LCD_D0 4
+#define PIN_LCD_D1 5
+#define PIN_LCD_D2 6
+#define PIN_LCD_D3 7
+#define PIN_LCD_RST 39
+#define PIN_I2C_SDA 15
+#define PIN_I2C_SCL 14
+#define PIN_TP_INT 11
+#define PIN_TP_RST 40        // reset du tactile CST9217 (GPIO direct)
+#define ADDR_TOUCH 0x5A      // CST9217
+#define ADDR_RTC 0x51        // PCF85063
+#define ADDR_EXPANDER 0x20   // TCA9554
+#define ADDR_PMU 0x34        // AXP2101
+#define ADDR_CODEC 0x18      // ES8311 (haut-parleur)
+#define ADDR_IMU 0x6B        // QMI8658
+#define LCD_COL_OFFSET 6     // décalage de colonne de l'AMOLED rond (exemples Waveshare)
+// Audio (codec ES8311 + ampli). À VÉRIFIER sur la vraie carte : relevés d'une source communautaire (ESPHome),
+// pas du dépôt officiel Waveshare. Test : « audioTest » (onglet Carte du Studio / bringup) émet une tonalité.
+#define PIN_I2S_MCLK 42
+#define PIN_I2S_BCLK 9
+#define PIN_I2S_WS 45
+#define PIN_I2S_DOUT 8
+#define PIN_I2S_DIN 10
+#define PIN_PA_EN 46         // ampli du haut-parleur (niveau haut = actif)
+#define AUDIO_ENABLED 1      // mettre 0 si le son pose problème : le jeu fonctionne sans
+// GPS LC76G (variante -G uniquement), d'après HARDWARE_REFERENCE.md du dépôt officiel Waveshare
+#define PIN_GPS_TX 17        // carte -> GPS
+#define PIN_GPS_RX 18        // GPS -> carte
