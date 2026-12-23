@@ -1,0 +1,49 @@
+// Icônes d'origine de l'appli téléphone, dessinées à l'ouverture (mêmes dessins que studio/icons/*.png, sur une grille 96 x 96).
+window.MODEL.icons = (() => {
+  const W = "#f4f4f4", BUN = "#e0a046", GREEN = "#55b045", MEAT = "#8a4520", RED = "#d8423a", YEL = "#f5c02c", BLUE = "#48a6ee", CY = "#40d8f0", PINK = "#f590b4", GREY = "#c8c8c8";
+  let g;
+  const fill = c => { g.fillStyle = c; g.fill(); };
+  const rr = (x, y, a, b, r, c) => { g.beginPath(); g.roundRect(x, y, a - x, b - y, r); fill(c); };
+  const el = (x, y, a, b, c) => { g.beginPath(); g.ellipse((x + a) / 2, (y + b) / 2, (a - x) / 2, (b - y) / 2, 0, 0, 2 * Math.PI); fill(c); };
+  const path = pts => { g.beginPath(); pts.forEach((p, i) => i ? g.lineTo(...p) : g.moveTo(...p)); };
+  const pg = (pts, c) => { path(pts); g.closePath(); fill(c); };
+  const ln = (pts, c, w) => { path(pts); g.strokeStyle = c; g.lineWidth = w; g.lineJoin = "round"; g.stroke(); };
+  const arc = (x, y, a, b, from, to, c, w) => { g.beginPath(); g.ellipse((x + a) / 2, (y + b) / 2, (a - x - w) / 2, (b - y - w) / 2, 0, from * Math.PI / 180, (to <= from ? to + 360 : to) * Math.PI / 180); g.strokeStyle = c; g.lineWidth = w; g.stroke(); };
+  const dome = (x, y, a, b, c) => { g.beginPath(); g.moveTo((x + a) / 2, (y + b) / 2); g.ellipse((x + a) / 2, (y + b) / 2, (a - x) / 2, (b - y) / 2, 0, Math.PI, 2 * Math.PI); g.closePath(); fill(c); };
+  const glass = (c, top = W) => { pg([[26, 22], [70, 22], [64, 88], [32, 88]], c); arc(26, 14, 70, 30, 0, 360, top, 4); ln([[26, 22], [32, 88], [64, 88], [70, 22]], W, 4); };
+  const star = (cx, cy, r) => Array.from({ length: 10 }, (_, i) => { const a = -Math.PI / 2 + i * Math.PI / 5, k = i % 2 ? r * .45 : r; return [cx + Math.cos(a) * k, cy + Math.sin(a) * k]; });
+  const couverts = () => { for (const x of [20, 30, 40]) rr(x, 8, x + 5, 36, 2, W); rr(20, 32, 45, 46, 6, W); rr(29, 40, 37, 90, 4, W); el(58, 6, 80, 52, W); rr(65, 40, 73, 90, 4, W); };
+  const joint = () => { pg([[10, 74], [16, 86], [76, 46], [66, 32]], W); pg([[10, 74], [16, 86], [30, 77], [22, 66]], "#d0a060"); el(64, 30, 80, 48, "#f07020"); for (const [a, b] of [[74, 24], [68, 12], [80, 8]]) el(a, b, a + 12, b + 10, "#b8c4b8"); };
+  const draw = {
+    i_hamburger() { dome(10, 10, 86, 75, BUN); rr(8, 44, 88, 54, 5, GREEN); rr(12, 53, 84, 66, 6, MEAT); pg([[12, 52], [84, 52], [66, 62], [52, 54]], YEL); rr(10, 67, 86, 82, 7, BUN); for (const [x, y] of [[32, 24], [48, 19], [62, 27], [44, 32]]) el(x, y, x + 6, y + 4, W); },
+    i_tacos() { for (const [x, c] of [[22, GREEN], [34, RED], [48, GREEN], [60, RED], [70, GREEN]]) el(x, 26, x + 20, 50, c); dome(6, 30, 90, 114, YEL); rr(6, 68, 90, 74, 3, BUN); },
+    i_pizza() { pg([[14, 20], [82, 20], [48, 90]], YEL); rr(10, 10, 86, 24, 7, BUN); for (const [x, y] of [[28, 30], [54, 34], [40, 54]]) el(x, y, x + 14, y + 14, RED); },
+    i_frites() { for (let x = 26; x < 70; x += 9) rr(x, 10 + (x % 3) * 5, x + 7, 60, 2, YEL); pg([[18, 42], [78, 42], [68, 90], [28, 90]], RED); el(38, 56, 58, 76, W); },
+    i_glace() { pg([[28, 46], [68, 46], [48, 92]], BUN); el(22, 22, 56, 56, PINK); el(42, 22, 76, 56, "#f7e3b0"); el(32, 6, 66, 40, "#8a5530"); },
+    i_gateau() { rr(14, 46, 82, 86, 6, PINK); rr(14, 62, 82, 70, 2, W); rr(14, 40, 82, 52, 6, W); rr(45, 20, 51, 40, 2, BLUE); el(42, 8, 54, 22, YEL); },
+    i_pomme() { el(14, 24, 58, 86, RED); el(38, 24, 82, 86, RED); ln([[48, 32], [50, 12]], MEAT, 5); el(52, 10, 74, 24, GREEN); },
+    i_repas() { el(6, 34, 90, 86, W); el(16, 40, 80, 78, "#dcdcdc"); el(24, 40, 52, 64, MEAT); el(48, 46, 74, 68, GREEN); el(34, 56, 56, 72, YEL); },
+    i_snack() { rr(20, 14, 76, 86, 10, "#e8913a"); rr(20, 38, 76, 62, 2, W); el(38, 40, 58, 60, RED); },
+    i_eau() { glass(BLUE); },
+    i_jus() { glass("#f59a22"); ln([[52, 60], [70, 6]], GREEN, 5); },
+    i_soda() { rr(26, 14, 70, 88, 9, RED); rr(30, 8, 66, 18, 4, GREY); rr(26, 40, 70, 58, 0, W); el(40, 42, 56, 57, BLUE); },
+    i_cafe() { arc(58, 42, 88, 70, 270, 90, W, 7); rr(18, 36, 70, 86, 12, W); el(22, 32, 66, 46, MEAT); for (const x of [30, 46]) ln([[x, 26], [x + 5, 18], [x, 10]], "#b0b0b0", 4); },
+    i_biere() { arc(56, 36, 88, 76, 270, 90, W, 7); rr(20, 30, 68, 88, 7, YEL); for (const x of [16, 30, 44, 56]) el(x, 16, x + 20, 38, W); for (const x of [32, 46]) ln([[x, 46], [x, 76]], "#ffe07a", 4); },
+    i_joint: joint,
+    i_attrape() { for (const [r, c] of [[42, RED], [30, W], [18, RED], [7, W]]) el(48 - r, 48 - r, 48 + r, 48 + r, c); },
+    i_devine() { pg([[6, 48], [34, 22], [34, 74]], CY); pg([[90, 48], [62, 22], [62, 74]], YEL); },
+    i_danse() { ln([[38, 70], [38, 20], [76, 12], [76, 62]], CY, 7); el(18, 60, 42, 80, CY); el(56, 52, 80, 72, CY); },
+    m_parler() { rr(8, 16, 88, 70, 22, CY); pg([[28, 66], [22, 88], [48, 68]], CY); },
+    m_activites() { pg(star(48, 50, 44), YEL); },
+    m_manger: couverts,
+    m_boire() { glass(BLUE); },
+    m_fumer: joint,
+    m_jauges() { for (const [x, h, c] of [[12, 34, GREEN], [38, 56, YEL], [64, 76, CY]]) rr(x, 88 - h, x + 20, 88, 5, c); },
+    m_reglages() { for (let k = 0; k < 8; k++) { const x = 48 + Math.cos(k * Math.PI / 4) * 32, y = 48 + Math.sin(k * Math.PI / 4) * 32; el(x - 10, y - 10, x + 10, y + 10, GREY); } el(20, 20, 76, 76, GREY); g.globalCompositeOperation = "destination-out"; el(36, 36, 60, 60, "#000"); },
+    g_bonheur() { el(10, 18, 52, 60, RED); el(44, 18, 86, 60, RED); pg([[13, 48], [83, 48], [48, 86]], RED); },
+    g_humeur() { el(10, 10, 86, 86, YEL); el(30, 32, 40, 44, "#222"); el(56, 32, 66, 44, "#222"); arc(28, 36, 68, 70, 20, 160, "#222", 6); },
+    g_faim: couverts,
+    g_soif() { el(22, 36, 74, 90, BLUE); pg([[25, 52], [48, 6], [71, 52]], BLUE); },
+  };
+  return Object.fromEntries(Object.entries(draw).map(([n, f]) => { const c = document.createElement("canvas"); c.width = c.height = 96; g = c.getContext("2d"); f(); return [n, c.toDataURL("image/png")]; }));
+})();
