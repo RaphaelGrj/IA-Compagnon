@@ -44,13 +44,23 @@ def build(pid, root=ROOT, out=None):
         if max(im.size) > side:
             im.thumbnail((side, side), Image.NEAREST if c["style"] == "pixel" else Image.LANCZOS)
         (out / "s" / (n + ".spr")).write_bytes(pack(im))
+    extra = 0
+    for n in model.image_names(c):                      # objets, menu, jauges : l'image du compagnon, sinon celle de départ
+        p = src / "sprites" / (n + ".png")
+        p = p if p.is_file() else root / "studio" / "icons" / (n + ".png")
+        if p.is_file():
+            im = Image.open(p).convert("RGBA")
+            if max(im.size) > model.ICON_SIDE:
+                im.thumbnail((model.ICON_SIDE, model.ICON_SIDE), Image.LANCZOS)
+            (out / "s" / (n + ".spr")).write_bytes(pack(im))
+            extra += 1
     (out / "h.txt").write_text(model.home_file(c), encoding="utf-8", newline="\n")
     (out / "c.txt").write_text(model.device_file(c, set(used)), encoding="utf-8", newline="\n")
     total = sum(f.stat().st_size for f in out.rglob("*") if f.is_file())
     if total > FS_MAX:
         shutil.rmtree(out)
         raise SystemExit("trop d'images pour la carte : %.1f Mo (maximum %.1f Mo). Réduis leur taille ou leur nombre." % (total / 1048576, FS_MAX / 1048576))
-    print("%s : %d image(s), %.2f Mo pour la carte" % (c["name"], len(used), total / 1048576))
+    print("%s : %d image(s) et %d icône(s), %.2f Mo pour la carte" % (c["name"], len(used), extra, total / 1048576))
     return out
 
 

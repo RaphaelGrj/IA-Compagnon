@@ -113,12 +113,12 @@ const evName = id => (S.model.events.find(e => e[0] === id) || [id, id])[1];
 const L = n => (S.model.expressions.find(e => e[0] === n) || [0, 0, 0, n])[3];
 const slug = t => t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9_]+/g, "_").replace(/^[^a-z]+|_+$/g, "");
 const modal = on => $("#modal").style.display = on ? "flex" : "none";
-const TABS = [["compagnons", "Compagnons"], ["perso", "Personnalité"], ["images", "Images"], ["ia", "IA (prompts)"], ["expr", "Expressions"], ["react", "Réactions"], ["maison", "Maison"], ["essai", "Essayer"], ["carte", "Carte Waveshare"], ["partage", "Partager"], ["histo", "Historique"], ["aide", "Aide"]];
+const TABS = [["compagnons", "Compagnons"], ["perso", "Personnalité"], ["images", "Images"], ["ia", "IA (prompts)"], ["expr", "Expressions"], ["react", "Réactions"], ["soins", "Menu et soins"], ["maison", "Maison"], ["essai", "Essayer"], ["carte", "Carte Waveshare"], ["partage", "Partager"], ["histo", "Historique"], ["aide", "Aide"]];
 function render() {
   clearInterval(timer); modal(false);
   $("#nav").innerHTML = TABS.map(([k, l]) => `<button class="${k === tab ? "on" : ""}" data-t="${k}">${l}</button>`).join("");
   $("#who").innerHTML = opts(S.profiles.map(p => [p.id, p.name + (p.private ? " 🔒" : "")]), S.active);
-  const v = { compagnons: vList, perso: vPerso, images: vImages, ia: vIA, expr: vExpr, react: vReact, maison: vMaison, essai: vEssai, carte: vCarte, partage: vPartage, histo: vHisto, aide: vAide }[tab];
+  const v = { compagnons: vList, perso: vPerso, images: vImages, ia: vIA, expr: vExpr, react: vReact, soins: vSoins, maison: vMaison, essai: vEssai, carte: vCarte, partage: vPartage, histo: vHisto, aide: vAide }[tab];
   $("#main").onclick = null; $("#main").oninput = null; $("#main").onchange = null; v();
 }
 $("#nav").onclick = e => { const t = e.target.dataset.t; if (t) { tab = t; render(); } };
@@ -222,11 +222,11 @@ function vImages() {
   $("#slice").onclick = () => pickFile(async f => sliceDialog(await readFile(f)));
   const c = $("#cv").getContext("2d"), tour = all; clearInterval(timer);
   let mv = "", mvAt = 0; if ($("#mv")) $("#mv").onchange = e => { mv = e.target.value; mvAt = performance.now(); shown = "vie"; };
-  timer = setInterval(() => { const ms = performance.now(); let ex = "neutre", txt = "", cap = "Au repos, comme sur la carte";
+  animate($("#cv"), () => { const ms = performance.now(); let ex = "neutre", txt = "", cap = "Au repos, comme sur la carte";
     if (shown === "parle_") { txt = PHRASE; cap = "Quand il parle"; }
     else if (shown === "tour") { ex = tour[Math.floor(ms / 2200) % tour.length]; cap = L(ex) + (has(D.expressions[ex].frames[0]) ? "" : " (image pas encore fournie)"); }
     else if (shown !== "vie" && D.expressions[shown]) { ex = shown; cap = L(ex); }
-    const moving = mv && ms - mvAt < 3500; screenFrame(c, ex, txt, ms, moving ? mv : "immobile", ms - mvAt, moving || ex !== "neutre"); $("#cap").textContent = cap; }, 40);
+    const moving = mv && ms - mvAt < 3500; screenFrame(c, ex, txt, ms, moving ? mv : "immobile", ms - mvAt, moving || ex !== "neutre"); $("#cap").textContent = cap; });
 }
 function pickFile(then, multiple) { const i = document.createElement("input"); i.type = "file"; i.accept = "image/*"; i.multiple = !!multiple; i.hidden = true; i.id = "pick"; $("#pick")?.remove(); document.body.append(i); i.onchange = () => { if (i.files.length) then(multiple ? [...i.files] : i.files[0]); }; i.click(); }
 async function slotImport(n, i, file) {
@@ -268,19 +268,28 @@ function base() {
     : `Personnage : exactement celui de l'image de référence jointe${who ? " (" + who + ")" : ""}. Même design, mêmes proportions, couleurs et tenue sur toutes les images.\nStyle : ${st}.\nCadrage : ${FRAMING[D.view][1]}.\nFond : uni ${iaBg}, sans ombre, sans sol, sans texte, sans bordure ni lignes de grille ; jamais de ${iaBg} sur le personnage.`;
 }
 const poses = n => D.expressions[n].frames.map((f, i) => { const p = S.model.anims[n]?.frames[i]; return p ? p[iaLang === "en" ? 1 : 0] : D.expressions[n].brief; });
+function held(n) {
+  if (!["mange", "boit", "biere", "fume"].includes(n)) return "";
+  return iaLang === "en" ? " Do NOT draw the food, drink or object itself: only the gesture, the app adds the object image on top." : " Ne dessine PAS la nourriture, la boisson ou l'objet : seulement le geste, l'application ajoute l'image de l'objet par-dessus.";
+}
+function itemPrompt() {
+  const en = iaLang === "en", list = D.care.items.map(x => x.name).join(", ");
+  return en ? `Set of game item icons, one separate square image per item, ${D.style === "pixel" ? "pixel art" : "soft 3D render"}, same style and lighting for all, object centered and filling the frame, plain transparent or flat solid ${iaBg} background, no text, no shadow. Items: ${list}.`
+    : `Série d'icônes d'objets de jeu, une image carrée par objet, ${D.style === "pixel" ? "pixel art" : "rendu 3D doux"}, même style et même éclairage, objet centré qui remplit le cadre, fond transparent ou uni ${iaBg}, sans texte ni ombre. Objets : ${list}.`;
+}
 function sheetPrompt(n) {
   const p = poses(n), [c, r] = gridOf(p.length), en = iaLang === "en";
   return (en ? `Animation sprite sheet, "${n}" animation, ${p.length} consecutive frames of a smooth loop.\nLayout: ${c} columns x ${r} rows of equal square cells, read left to right then top to bottom.`
     : `Planche d'animation « ${L(n)} », ${p.length} images consécutives d'un mouvement fluide.\nDisposition : ${c} colonnes x ${r} lignes de cases carrées égales, lues de gauche à droite puis de haut en bas.`)
-    + side(n) + "\n" + base() + "\n" + (en ? "Frames (small, progressive changes between neighbours; head size and position stay stable):" : "Images (petits changements progressifs ; la tête garde la même taille et la même place) :") + "\n" + p.map((x, i) => `${i + 1}. ${x}`).join("\n");
+    + side(n) + held(n) + "\n" + base() + "\n" + (en ? "Frames (small, progressive changes between neighbours; head size and position stay stable):" : "Images (petits changements progressifs ; la tête garde la même taille et la même place) :") + "\n" + p.map((x, i) => `${i + 1}. ${x}`).join("\n");
 }
-const framePrompt = (n, i) => (iaLang === "en" ? `Single animation frame ${i + 1} of ${D.expressions[n].frames.length} for "${n}", one character only, square image.` : `Une seule image d'animation (${i + 1} sur ${D.expressions[n].frames.length}) pour « ${L(n)} », un seul personnage, image carrée.`) + side(n) + "\n" + base() + "\n" + (iaLang === "en" ? "Pose: " : "Pose : ") + poses(n)[i] + ".";
+const framePrompt = (n, i) => (iaLang === "en" ? `Single animation frame ${i + 1} of ${D.expressions[n].frames.length} for "${n}", one character only, square image.` : `Une seule image d'animation (${i + 1} sur ${D.expressions[n].frames.length}) pour « ${L(n)} », un seul personnage, image carrée.`) + side(n) + held(n) + "\n" + base() + "\n" + (iaLang === "en" ? "Pose: " : "Pose : ") + poses(n)[i] + ".";
 const refPrompt = () => (iaLang === "en" ? "Character reference sheet: front view, three-quarter view and side view of the same character, neutral relaxed pose." : "Fiche de référence : le même personnage de face, de trois quarts et de profil, pose neutre.") + "\n" + base().replace(iaLang === "en" ? "exactly the character from the attached reference image" : "exactement celui de l'image de référence jointe", iaLang === "en" ? "my character, described here" : "mon personnage, décrit ici");
 function allPrompt(list) {
   const en = iaLang === "en", total = list.reduce((s, n) => s + D.expressions[n].frames.length, 0);
   return (en ? `You will produce every sprite of an animated companion: ${list.length} animations, ${total} frames.\nRules: generate ONE sprite sheet per animation, in the order below. After each sheet, stop and wait for me to say "next". Never change the character design between sheets; always reuse the reference image.`
     : `Tu vas produire tous les sprites d'un compagnon animé : ${list.length} animations, ${total} images.\nRègles : génère UNE planche par animation, dans l'ordre ci-dessous. Après chaque planche, arrête-toi et attends que je dise « suivant ». Ne change jamais le design ; réutilise toujours l'image de référence.`)
-    + "\n\n" + base() + "\n" + list.map((n, k) => { const p = poses(n), [c, r] = gridOf(p.length); return `\n## ${k + 1}. ${n} (${c}x${r})${side(n)}\n` + p.map((x, i) => `${i + 1}. ${x}`).join("\n"); }).join("\n");
+    + "\n\n" + base() + "\n" + list.map((n, k) => { const p = poses(n), [c, r] = gridOf(p.length); return `\n## ${k + 1}. ${n} (${c}x${r})${side(n)}${held(n)}\n` + p.map((x, i) => `${i + 1}. ${x}`).join("\n"); }).join("\n");
 }
 const NEG = "different character, inconsistent design, extra limbs, extra fingers, cropped head, cut off feet, text, watermark, grid lines, borders, drop shadow, floor, gradient background, motion blur";
 function vIA() {
@@ -298,6 +307,7 @@ function vIA() {
     ${box("Planche entière", sheetPrompt(iaAnim), 14)}
     <details><summary><b>Une image à la fois</b> <span class="hint">si l'IA rate les planches</span></summary>${D.expressions[iaAnim].frames.map((f, i) => box(`Image ${i + 1} (${esc(f)}.png) ${has(f) ? "✅" : ""}`, framePrompt(iaAnim, i), 4)).join("")}</details>
     ${box("Tout d'un coup, pour un assistant (LLM) qui génère des images", allPrompt(list), 14)}
+    ${box("Les objets (nourriture, boissons…), à déposer dans « Menu et soins »", itemPrompt(), 4)}
     ${box("Prompt négatif (IA locale : Stable Diffusion, ComfyUI…)", NEG, 2)}`;
   $("#main").onclick = e => { if (e.target.dataset.copy === undefined) return; const t = e.target.closest(".card").querySelector("textarea"); navigator.clipboard.writeText(t.value).then(() => toast("Prompt copié"), () => { t.select(); toast("Copie avec Ctrl+C", true); }); };
   $("#iv").onchange = async e => { D.view = e.target.value; setDirty(); await save(); };
@@ -408,9 +418,32 @@ function moveAt(move, ms) {
   return m;
 }
 const pos = new WeakMap();
+// Rejoue fn à chaque rafraîchissement de l'écran, tant que le canvas est affiché.
+function animate(cv, fn) { const f = () => { if (!cv.isConnected) return; fn(); requestAnimationFrame(f); }; requestAnimationFrame(f); }
+// Fondu entre deux dessins qui se suivent : même calcul que fadeAt() dans firmware/src/core.cpp.
+const fadeAt = (since, ms) => { if (ms < 80) return 0; const win = Math.min(ms * .4, 90), p = since % ms; return p > ms - win ? (p - (ms - win)) / win : 0; };
+const mixer = document.createElement("canvas"); mixer.width = mixer.height = 466;
 setInterval(() => { for (const x of Object.values(D?.expressions || {})) x.frames.filter(has).forEach(getImg); }, 1500);   // préchargement
+let stage = null;   // { on, x, y, zoom, woozy (1 ivre, 2 planant, 3 fou rire) } pendant un essai : jeux et ivresse, comme dans firmware/src/draw.cpp
+// Image d'un objet, du menu ou d'une jauge : celle du compagnon, sinon celle de départ.
+const own = n => S.sprites.some(x => x.name === n);
+const iconUrl = n => own(n) ? rawUrl(n) : (S.model.icons[n] || "");
+const iconImgs = {};
+function drawIcon(c, name, cx, cy, size) {
+  const url = iconUrl(name); if (!url) return;
+  const im = iconImgs[url] || (iconImgs[url] = Object.assign(new Image(), { src: url }));
+  if (!im.complete || !im.naturalWidth) return;
+  const k = size / Math.max(im.naturalWidth, im.naturalHeight), w = im.naturalWidth * k, h = im.naturalHeight * k;
+  c.drawImage(im, cx - w / 2, cy - h / 2, w, h);
+}
+function drawAmbiance(c, e, ms) {
+  if (e === "fume") for (let i = 0; i < 6; i++) { const p = (Math.floor(ms / 12) + i * 37) % 220; c.fillStyle = `rgb(${190 - p / 2},${200 - p / 2},${190 - p / 2})`; c.beginPath(); c.arc(300 + Math.sin(p / 25 + i) * 22, 270 - p, 7 + p / 14, 0, 7); c.fill(); }
+  const x = D.expressions[e];
+  if ((e === "rire" || e === "plane") && (!x || !x.frames.some(has))) { const p = Math.floor(ms / 20) % 60; c.font = "bold 22px Helvetica,Arial"; c.textAlign = "left"; c.fillStyle = "#ff5a50";
+    c.fillText(e === "rire" ? "HA HA !" : "hé hé...", 96, 130 - p / 3); if (e === "rire") c.fillText("hi hi", 300, 170 - p / 3); }
+}
 function drawFace(c, expr, ms, move, since, reacting) {
-  const face = D.view === "visage", body = D.view === "corps", lf = life(ms), w = wander(D.view, ms);
+  const face = D.view === "visage", body = D.view === "corps", lf = life(ms), w = stage && (stage.on || stage.woozy) ? { x: 0, walking: false, left: false, act: "" } : wander(D.view, ms);
   const m = moveAt(reacting ? move : (["approche", "toque", "saute"].includes(w.act) ? w.act : "immobile"), reacting ? since : Math.floor(ms) % 9000);
   const st = pos.get(c) || { x: 0, last: ms }; pos.set(c, st);
   const target = reacting ? st.x : w.x, step = Math.min(ms - st.last, 100) * .09, gap = target - st.x; st.last = ms;
@@ -423,21 +456,35 @@ function drawFace(c, expr, ms, move, since, reacting) {
   const x = D.expressions[name] || D.expressions.neutre, t = ms / 1000; let dx = 0, dy = 0, sx = lf.sx, sy = lf.sy;
   switch (face ? x.effect : "none") { case "respire": dy = Math.sin(t * 2) * 4; break; case "rebond": dy = -Math.abs(Math.sin(t * 5) * 14); break; case "balance": dx = Math.sin(t * 2.5) * 14; break;
     case "tremble": dx = Math.sin(t * 38) * 6; break; case "tourne": dx = Math.cos(t * 7) * 10; dy = Math.sin(t * 7) * 10; break; case "glisse": dx = Math.sin(t * 1.3) * 30; break; }
-  dx += lf.dx + m.x + st.x; dy += lf.dy + m.y; if (walking) dy -= Math.abs(Math.sin(t * 9) * 7);
+  dx += lf.dx + m.x + st.x; dy += lf.dy + m.y; if (walking && !(name === "marche" && x.frames.filter(has).length >= 3)) dy -= Math.abs(Math.sin(t * 9) * 7);
+  if (stage && stage.woozy === 1) { dx += Math.sin(t * 2.1) * 30; dy += Math.sin(t * 3.3) * 8; }
+  if (stage && stage.woozy === 2) { dx += Math.sin(t * .8) * 24; dy += Math.sin(t * 1.1) * 6 + 6; }
+  if (stage && stage.woozy === 3) dy -= Math.abs(Math.sin(t * 14) * 12);
+  if (stage && stage.on) { dx = stage.x + m.x; dy = stage.y + m.y; }
+  const zoom = m.zoom * (stage && stage.on ? stage.zoom : 1);
   const look = name === "regard_gauche" ? -1 : name === "regard_droite" ? 1 : 0, pose = m.pose || w.act;
   if (st.name !== name) { st.name = name; st.from = ms; }
   const rest = D.expressions.neutre; if (rest.frames.filter(has).length >= 3) sx = sy = 1;
-  const pickF = (e, t0 = st.from, key = name) => { const f = e ? e.frames.filter(has) : []; if (!f.length) return null; const i = Math.floor((ms - t0) / e.ms), loop = S.model.anims[key] ? S.model.anims[key].loop : true; return f[loop ? i % f.length : Math.min(i, f.length - 1)]; };
-  let n = pickF(x);
-  if (!n) { n = pickF(rest, 0, "neutre"); if (n) { if (name === "clignement") sy *= .93; if (name === "parle") sy *= 1.04; dx += look * 18; } }
+  const pickF = (e, t0 = st.from, key = name) => { const f = e ? e.frames.filter(has) : []; if (!f.length) return null; const i = Math.floor((ms - t0) / e.ms), loop = S.model.anims[key] ? S.model.anims[key].loop : true; const at = k => f[loop ? k % f.length : Math.min(k, f.length - 1)]; return [at(i), at(i + 1), fadeAt(ms - t0, e.ms)]; };
+  let [n, nx, mix] = pickF(x) || [];
+  if (!n) { [n, nx, mix] = pickF(rest, 0, "neutre") || []; if (n) { if (name === "clignement") sy *= .93; if (name === "parle") sy *= 1.04; dx += look * 18; } }
   if (n && body && name !== pose) { if (pose === "assis") sy *= .82; if (pose === "couche") { sy *= .6; sx *= 1.15; } }
   if (n) {
     const im = getImg(n); if (!im.complete || !im.naturalWidth) return;
     const [side, k] = S.model.sizes[D.style][D.view], fit = Math.min(1, side / Math.max(im.naturalWidth, im.naturalHeight)) * k;
-    const h0 = Math.round(im.naturalHeight * fit), dw = Math.round(im.naturalWidth * fit * sx * m.zoom), dh = Math.round(h0 * sy * m.zoom);
-    const cy = face ? 196 - (dh - h0) / 2 : (body ? 415 : 474) - dh / 2;
-    c.save(); c.imageSmoothingEnabled = D.style !== "pixel"; c.translate(233 + dx, cy + dy); if (walking && left) c.scale(-1, 1); c.drawImage(im, -dw / 2, -dh / 2, dw, dh); c.restore();
-  } else eyes(c, D.expressions[name] ? name : "neutre", 233 + dx + look * 30, 190 + dy, D.accent, D.background, ms);
+    const h0 = Math.round(im.naturalHeight * fit), dw = Math.round(im.naturalWidth * fit * sx * zoom), dh = Math.round(h0 * sy * zoom);
+    const cy = stage && stage.on ? 233 : face ? 196 - (dh - h0) / 2 : (body ? 415 : 474) - dh / 2;
+    c.save(); c.imageSmoothingEnabled = D.style !== "pixel"; c.translate(233 + dx, cy + dy); if (walking && left) c.scale(-1, 1); const im2 = mix > 0 && nx !== n && D.style !== "pixel" ? getImg(nx) : null;
+    if (im2 && im2.complete && im2.naturalWidth === im.naturalWidth && im2.naturalHeight === im.naturalHeight) {
+      const g = mixer.getContext("2d"); g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = "source-over"; g.clearRect(0, 0, 466, 466);
+      g.setTransform(c.getTransform()); g.globalAlpha = 1 - mix; g.drawImage(im, -dw / 2, -dh / 2, dw, dh);
+      g.globalCompositeOperation = "lighter"; g.globalAlpha = mix; g.drawImage(im2, -dw / 2, -dh / 2, dw, dh); g.globalAlpha = 1;
+      c.setTransform(1, 0, 0, 1, 0, 0); c.drawImage(mixer, 0, 0);
+    } else c.drawImage(im, -dw / 2, -dh / 2, dw, dh);
+    c.restore();
+  } else { let en = D.expressions[name] ? name : "neutre", col = D.accent;
+    if (en === "plane" || en === "rire") { col = "#ff3c32"; en = en === "plane" ? "mi_clos" : "content"; } else if (en === "ivre") en = "spirales";
+    eyes(c, en, 233 + dx + look * 30, 190 + dy, col, D.background, ms); }
 }
 // Ce que montre l'écran : expression demandée, réplique éventuelle, et la vie au repos par-dessus.
 function screenFrame(c, expr, text, ms, move = "immobile", since = 0, reacting = expr !== "neutre") {
@@ -472,7 +519,7 @@ function vExpr() {
   $("#add").onclick = () => { const n = $("#ne").value.trim().toLowerCase().replace(/[^a-z0-9_]+/g, "_"); if (!/^[a-z][a-z0-9_]{0,30}$/.test(n) || D.expressions[n]) return toast("Nom invalide ou déjà pris", true); D.expressions[n] = { frames: [n], ms: 600, effect: "respire", brief: "" }; selExpr = n; clearInterval(timer); change(); };
   if (custom) $("#delx").onclick = () => { const used = Object.entries(D.events).filter(([, r]) => r.expression === selExpr).map(([k]) => evName(k)); if (used.length) return toast("Utilisée par : " + used.join(", "), true); delete D.expressions[selExpr]; selExpr = "neutre"; clearInterval(timer); change(); };
   clearInterval(timer); const c = $("#cv").getContext("2d");
-  timer = setInterval(() => screenFrame(c, selExpr, "", performance.now()), 40);
+  animate($("#cv"), () => screenFrame(c, selExpr, "", performance.now()));
 }
 
 /* ---------- Réactions ---------- */
@@ -507,7 +554,7 @@ function vMaison() {
       <div class="row"><button class="b sec s" data-try="${i}">▶ Essayer</button><button class="b sec s" data-copy="${i}">Copier pour Home Assistant</button></div></div>`).join("");
   const actions = h.actions.map((a, i) => `<div class="row"><input data-p="home.actions.${i}.label" value="${esc(a.label)}" maxlength="24" placeholder="Nom (ex. Lumière bureau)">${sel(`home.actions.${i}.on`, on, a.on)}<input class="grow" data-p="home.actions.${i}.webhook" value="${esc(a.webhook)}" maxlength="64" placeholder="identifiant du webhook"><button class="b sec s" data-rm="actions.${i}">✕</button></div>`).join("");
   const send = S.model.phone
-    ? `<p class="hint">Carte : appui long → Recevoir (Wi-Fi). Connecte le téléphone et envoie ce petit fichier sur sa page : les images ne sont pas renvoyées.</p><button class="b" id="hp">Créer le fichier des réglages</button> <a href="http://192.168.4.1/" target="_blank" rel="noopener">Ouvrir la page de la carte</a><div id="hr"></div>`
+    ? `<p class="hint">Carte : appui long → Réglages → Recevoir (Wi-Fi). Connecte le téléphone et envoie ce petit fichier sur sa page : les images ne sont pas renvoyées.</p><button class="b" id="hp">Créer le fichier des réglages</button> <a href="http://192.168.4.1/" target="_blank" rel="noopener">Ouvrir la page de la carte</a><div id="hr"></div>`
     : `<p class="hint">Ces réglages partent avec le compagnon (onglet Carte, en USB).</p>`;
   $("#main").innerHTML = `<div class="card"><h2>Home Assistant</h2><label><input type="checkbox" id="hon" ${h.enabled ? "checked" : ""}> Activé pour « ${esc(D.name)} »</label><p class="hint">Désactivé, la carte refuse les messages de la maison et n'envoie rien. Les réglages ci-dessous sont gardés.</p></div>
     <div class="card"><h2>La maison parle au compagnon</h2><p class="hint">Une réaction par chose à annoncer : lave-linge, sonnette, poubelles… Home Assistant l'appelle par son identifiant.</p>
@@ -531,14 +578,124 @@ function vMaison() {
   if (S.model.phone) $("#hp").onclick = async () => { if (!await save()) return; try { homePack = await api("/api/pack", { id: D.id, settings: true }); download(homePack); $("#hr").innerHTML = `<div class="msg ok">${esc(homePack.name)} est dans Téléchargements.</div>`; } catch (e) { toast(e.message, true); } };
 }
 
+/* ---------- Menu et soins ---------- */
+const FX_LABEL = { faim: "Faim", soif: "Soif", bonheur: "Bonheur", humeur: "Humeur", alcool: "Alcool", herbe: "Herbe" };
+const slot = (name, label) => `<div class="tile" style="width:104px;text-align:center"><div class="drop" data-img="${name}" title="Choisir un PNG" style="padding:4px;height:88px;display:flex;align-items:center;justify-content:center;background:#181820">${iconUrl(name) ? `<img src="${iconUrl(name)}" style="max-width:76px;max-height:76px">` : "＋"}</div><small class="hint">${label}</small>${own(name) ? `<button class="b sec s" data-reset="${name}">d'origine</button>` : ""}</div>`;
+function vSoins() {
+  const items = D.care.items;
+  const row = (x, i) => `<div class="card"><div class="row" style="align-items:flex-start">${slot("i_" + x.id, "son image")}<div class="grow">
+    <div class="row"><input class="grow" data-p="care.items.${i}.name" value="${esc(x.name)}" maxlength="18" placeholder="Nom dans le menu"><button class="b sec s" data-rm="${i}">✕ Supprimer</button></div>
+    ${x.cat === "jeu" ? `<div class="row"><label>Jeu <select data-p="care.items.${i}.game">${opts(S.model.games, x.game)}</select></label></div>`
+      : `<div class="row"><input class="grow" data-p="care.items.${i}.text" value="${esc(x.text)}" maxlength="90" placeholder="Ce qu'il dit"></div>
+         <div class="row"><label>Sur lui : animation <select data-p="care.items.${i}.expression">${opts(Object.keys(D.expressions).map(n => [n, L(n)]), x.expression)}</select></label><label>puis pendant 90 s <select data-p="care.items.${i}.boost">${opts(S.model.boosts, x.boost)}</select></label></div>
+         <div class="row">Jauges : ${S.model.effects.map(k => `<label>${FX_LABEL[k]} <input type="number" min="-100" max="100" data-p="care.items.${i}.${k}" value="${x[k]}" style="width:62px"></label>`).join("")}</div>`}</div></div></div>`;
+  const text = (id, key, title, hint) => `<div class="card"><h2>${title}</h2><p class="hint">${hint}</p><textarea id="${id}" rows="8">${esc(D.care[key].join("\n"))}</textarea></div>`;
+  $("#main").innerHTML = `<div class="card"><h2>Menu caché</h2><p class="hint">Aucun bouton à l'écran : un appui long ouvre le menu. 15 choix au plus par liste (4 par page sur l'écran). Essaie-le dans l'onglet « Essayer ».<br>Chaque objet a sa case image : clique dessus pour mettre ton PNG (fond transparent conseillé).<br>Faim et soif : + les augmente, − les calme. Alcool : éméché à partir de 60. Herbe : il plane dès 30 (yeux rouges, somnolent, fous rires). Les deux redescendent seuls.</p></div>
+    ${S.model.care_cats.map(([cat, label]) => `<div class="card"><div class="row"><h2 style="margin:0;flex:1">${label}</h2><button class="b sec" data-add="${cat}" ${items.filter(x => x.cat === cat).length >= 15 || items.length >= 48 ? "disabled" : ""}>＋ Ajouter</button></div>${cat === "fumer" && !D.private ? `<p class="hint">Vide par défaut sur un compagnon partagé : présenter le cannabis sous un jour favorable est puni en France, à garder pour un usage privé.</p>` : ""}${items.map((x, i) => x.cat === cat ? row(x, i) : "").join("")}</div>`).join("")}
+    <div class="card"><h2>Images du menu et des jauges</h2><div class="row" style="flex-wrap:wrap">${S.model.ui_images.map(([n, l]) => slot(n, l.replace("Menu : ", "").replace("Jauge : ", "Jauge "))).join("")}</div></div>
+    ${text("dk", "drunk", "Quand il a trop bu", "Une phrase par ligne, dans le style du personnage (90 caractères au plus).")}
+    ${text("hi", "high", "Quand il plane", "Ses blagues et ses idées bizarres, une par ligne.")}`;
+  bindFields();
+  const redo = () => { const y = scrollY; setDirty(); vSoins(); scrollTo(0, y); };
+  for (const [id, key] of [["dk", "drunk"], ["hi", "high"]]) $("#" + id).oninput = e => { e.stopPropagation(); D.care[key] = e.target.value.split("\n"); setDirty(); };
+  const after = async fn => { const y = scrollY; await act(fn, "Image mise à jour"); aid++; render(); scrollTo(0, y); };
+  $$("[data-img]").forEach(el => picker(el, "image/*", false, async ([f]) => { const image = await readFile(f); after(() => api("/api/sprites", { id: D.id, files: [{ name: el.dataset.img, image }], trim: true, rmbg: true, max_side: 160 })); }));
+  $("#main").onclick = e => { const t = e.target.dataset;
+    if (t.reset) after(() => api("/api/sprite/delete", { id: D.id, name: t.reset }));
+    else if (t.rm !== undefined) { items.splice(+t.rm, 1); redo(); }
+    else if (t.add) { let k = 1; while (items.some(x => x.id === t.add + "_" + k)) k++;
+      items.push({ id: t.add + "_" + k, cat: t.add, name: "Nouveau", expression: { manger: "mange", boire: "boit", fumer: "fume" }[t.add] || "content", game: t.add === "jeu" ? "attrape" : "", boost: "", text: "", faim: t.add === "manger" ? -20 : 0, soif: t.add === "boire" ? -20 : 0, bonheur: 5, humeur: 0, alcool: 0, herbe: t.add === "fumer" ? 30 : 0 }); redo(); } };
+}
+
 /* ---------- Essayer ---------- */
 let sim = null, actx = null;
 const SND = { bip: [["triangle", 900, 900, 0, 90]], chirp: [["triangle", 900, 1500, 0, 120], ["triangle", 1300, 1800, 130, 100]], grogne: [["sawtooth", 180, 110, 0, 320]], ronron: [["sawtooth", 70, 70, 0, 1400]],
   alarme: [["triangle", 880, 660, 0, 160], ["triangle", 880, 660, 220, 160], ["triangle", 880, 660, 440, 160]], melodie: [["triangle", 523, 523, 0, 180], ["triangle", 659, 659, 200, 180], ["triangle", 784, 784, 400, 320]] };
 function beep(name) { try { actx ||= new AudioContext(); for (const [w, a, b, at, d] of SND[name] || []) { const o = actx.createOscillator(), g = actx.createGain(), t = actx.currentTime + at / 1000; o.type = w; o.frequency.setValueAtTime(a, t); o.frequency.linearRampToValueAtTime(b, t + d / 1000); g.gain.setValueAtTime(.08, t); g.gain.exponentialRampToValueAtTime(.001, t + d / 1000); o.connect(g).connect(actx.destination); o.start(t); o.stop(t + d / 1000); } } catch (e) {} }
-function newSim() { sim = { id: D.id, g: { ...D.gauges }, gain: 0, expr: "neutre", text: "", until: 0, last: {} }; }
+function newSim() { sim = { id: D.id, g: { ...D.gauges }, gain: 0, expr: "neutre", text: "", until: 0, last: {}, n: { faim: 20, soif: 20, bonheur: 70, alcool: 0, herbe: 0, drunk: false, high: false, boost: "", boostLeft: 0, seconds: 0 }, menu: false, page: "root", part: 0, item: "", game: null, next: 0 }; }
+const pct = v => Math.max(0, Math.min(100, v)), DRUNK = ["ivre", "spirales", "ivre", "mi_clos"];
+const drunkExpr = ms => DRUNK[Math.floor(ms / 4000) % 4];
+function needsTick(sec) {
+  const n = sim.n;
+  for (let i = 0; i < sec; i++) { const s = ++n.seconds;
+    if (s % 240 === 0) n.faim = pct(n.faim + 1); if (s % 180 === 0) n.soif = pct(n.soif + 1); if (s % 600 === 0) n.bonheur = pct(n.bonheur - 1);
+    if (s % 300 === 0 && (n.faim >= 80 || n.soif >= 80)) { sim.g.humeur = pct(sim.g.humeur - 2); n.bonheur = pct(n.bonheur - 2); }
+    if (s % 20 === 0) n.alcool = pct(n.alcool - 1); if (s % 15 === 0) n.herbe = pct(n.herbe - 1);
+    if (n.boostLeft > 0 && --n.boostLeft === 0) n.boost = ""; }
+  if (n.alcool < 30) n.drunk = false; if (n.herbe < 10) n.high = false;
+}
+const HIGH = ["plane", "rire", "plane", "mi_clos", "rire"], BOOST_EXPR = { rire: "rire", dodo: "mi_clos", energie: "content", calin: "fermes_souriants", etourdi: "spirales" };
+const highExpr = ms => HIGH[Math.floor(ms / 3500) % 5];
+function restExpr(ms) { const n = sim.n; if (n.high && n.herbe >= n.alcool) return highExpr(ms); if (n.drunk) return drunkExpr(ms); if (n.high) return highExpr(ms); return BOOST_EXPR[n.boost] || ""; }
+const oneOf = (l, d) => { l = l.filter(x => x.trim()); return l.length ? l[Math.floor(Math.random() * l.length)] : d; };
+const stateLine = () => { const n = sim.n; return n.high && n.herbe >= n.alcool ? oneOf(D.care.high, "Hé hé...") : n.drunk ? oneOf(D.care.drunk, "Hips !") : oneOf(D.care.high, "Hé hé..."); };
+function give(x) {
+  sim.menu = false;
+  if (x.cat === "jeu") return gameStart(x.game, performance.now());
+  const n = sim.n, was = n.drunk || n.high;
+  if (x.cat === "manger" && n.faim < 8 && !n.high) return show("neutre", "Non merci, je n'ai plus faim.");
+  if (x.cat === "boire" && x.alcool <= 0 && n.soif < 8) return show("neutre", "Non merci, je n'ai pas soif.");
+  for (const k of ["faim", "soif", "bonheur", "alcool", "herbe"]) n[k] = pct(n[k] + x[k]);
+  sim.g.humeur = pct(sim.g.humeur + x.humeur); if (n.alcool >= 60) n.drunk = true; if (n.herbe >= 30) n.high = true;
+  if (x.boost) { n.boost = x.boost; n.boostLeft = 90; }
+  const fresh = (n.drunk || n.high) && !was;
+  show(x.expression, fresh ? stateLine() : x.text); sim.item = x.id; sim.until = performance.now() + 5000; sim.next = performance.now() + 9000;
+  if ($("#snd")?.checked) beep(fresh ? "melodie" : "ronron"); gauges();
+}
+const SPOTS = [[-110, -40], [110, -40], [-70, 90], [70, 90], [0, -110], [0, 30]];
+function catchSpot(g, ms) { let i = Math.floor(Math.random() * 6); if (SPOTS[i][0] === g.x && SPOTS[i][1] === g.y) i = (i + 1) % 6; [g.x, g.y] = SPOTS[i]; g.until = ms + 2500; }
+function gameStart(kind, ms) {
+  const g = sim.game = { kind, round: 0, score: 0, x: 0, y: 0, look: 0, until: 0, text: "", over: false };
+  sim.until = 0; if ($("#snd")?.checked) beep("chirp");
+  if (kind === "attrape") { g.text = "Attrape-moi !"; catchSpot(g, ms); } else if (kind === "devine") { g.text = "Gauche ou droite ?"; g.until = ms + 10000; } else { g.text = "Tape pour me faire danser"; g.until = ms + 20000; }
+}
+function gameEnd(g) { g.over = true; g.x = g.y = g.look = 0; g.text = g.kind === "danse" ? "Quelle danse !" : "Fini : " + g.score + " sur 5 !"; }
+function gameTap(px, py, ms) {
+  const g = sim.game; if (!g || g.over) return;
+  if (g.kind === "attrape") { if ((px - 233 - g.x) ** 2 + (py - 233 - g.y) ** 2 > 6400) return; g.score++; g.text = "Aïe, trouvé !"; if (++g.round >= 5) gameEnd(g); else catchSpot(g, ms); }
+  else if (g.kind === "devine" && !g.look) { g.look = Math.random() < .5 ? -1 : 1; const won = (px < 233 ? -1 : 1) === g.look; if (won) g.score++; g.text = won ? "Gagné !" : "Raté !"; g.until = ms + 1400; }
+  else if (g.kind === "danse") { show("content", "", ["saute", "tourne", "salut", "secoue"][Math.floor(Math.random() * 4)]); sim.until = ms + 1600; g.score++; g.text = ""; if ($("#snd")?.checked) beep("bip"); }
+}
+function gameUpdate(ms) {
+  const g = sim.game; if (!g) return;
+  if (!g.over && ms >= g.until) {
+    if (g.kind === "attrape") { g.text = "Raté !"; if (++g.round >= 5) gameEnd(g); else catchSpot(g, ms); }
+    else if (g.kind === "devine" && g.look) { g.look = 0; g.text = "Gauche ou droite ?"; g.until = ms + 10000; if (++g.round >= 5) gameEnd(g); }
+    else gameEnd(g);
+  }
+  if (g.over) { const p = g.kind === "danse" ? Math.min(g.score, 15) : g.score * 4, n = sim.n; n.bonheur = pct(n.bonheur + p); sim.g.humeur = pct(sim.g.humeur + Math.floor(p / 2)); n.faim = pct(n.faim + 3); n.soif = pct(n.soif + 5);
+    sim.game = null; show("content", g.text); if ($("#snd")?.checked) beep("melodie"); gauges(); }
+}
+const careList = cat => D.care.items.filter(x => x.cat === cat);
+function menuRows() {
+  if (sim.page === "root") return [["Activités", "m_activites", "jeu"], ["Manger", "m_manger", "manger"], ["Boire", "m_boire", "boire"], ...(careList("fumer").length ? [["Fumer", "m_fumer", "fumer"]] : []), ["Jauges", "m_jauges", "jauges"], ["Réglages", "m_reglages", "reglages"], ["Fermer", "", "fermer"]];
+  if (sim.page === "reglages") return [["(sur la carte)", "", ""], ["Bavardage, son,", "", ""], ["lumière, Wi-Fi", "", ""], ["Retour", "", "retour"]];
+  const list = careList(sim.page); if (sim.part * 4 >= list.length) sim.part = 0;
+  return [...list.slice(sim.part * 4, sim.part * 4 + 4).map(x => [x.name, "i_" + x.id, "objet", x]), ...(list.length > 4 ? [[`Suite ${sim.part + 1}/${Math.ceil(list.length / 4)}`, "", "suite"]] : []), ["Retour", "", "retour"]];
+}
+const rowStep = n => n > 0 && Math.floor(392 / n) < 62 ? Math.floor(392 / n) : 62;
+function drawMenu(c) {
+  c.fillStyle = "#000"; c.fillRect(0, 0, 466, 466); c.font = "bold 22px Helvetica,Arial"; c.textAlign = "center"; c.strokeStyle = D.accent; c.lineWidth = 2;
+  if (sim.page === "jauges") {
+    [["Bonheur", sim.n.bonheur, v => v < 25, "g_bonheur"], ["Humeur", sim.g.humeur, v => v < 25, "g_humeur"], ["Faim", sim.n.faim, v => v > 75, "g_faim"], ["Soif", sim.n.soif, v => v > 75, "g_soif"]].forEach(([l, v, bad, icon], i) => {
+      const y = 90 + i * 78; c.fillStyle = "#fff"; c.fillText(l + " " + v + " %", 233, y + 6); c.beginPath(); c.roundRect(93, y + 12, 280, 24, 12); c.stroke(); drawIcon(c, icon, 62, y + 24, 40);
+      if (v > 2) { c.fillStyle = bad(v) ? "#e6463c" : D.accent; c.beginPath(); c.roundRect(97, y + 16, 272 * v / 100, 16, 8); c.fill(); } });
+    if (sim.n.high) { c.fillStyle = "#6ed25a"; c.fillText(sim.n.drunk ? "Ivre et il plane !" : "Il plane !", 233, 420); }
+    else if (sim.n.alcool > 0) { c.fillStyle = "#f0aa14"; c.fillText(sim.n.drunk ? "Il a trop bu !" : "Il a bu un coup", 233, 420); }
+    return;
+  }
+  const rows = menuRows(), step = rowStep(rows.length), top = 233 - Math.floor(rows.length * step / 2), h = step - 8;
+  rows.forEach(([l, icon], i) => { const y = top + i * step; c.beginPath(); c.roundRect(88, y, 290, h, h / 2); c.stroke(); if (icon) drawIcon(c, icon, 118, y + h / 2, h - 8); c.fillStyle = "#fff"; c.fillText(l, 233, y + h / 2 + 7); });
+}
+function menuTap(y) {
+  if (sim.page === "jauges") { sim.page = "root"; return; }
+  const rows = menuRows(), step = rowStep(rows.length), top = 233 - Math.floor(rows.length * step / 2), k = Math.floor((y - top) / step);
+  if (y < top || k >= rows.length) return;
+  const [, , act, item] = rows[k];
+  if (act === "objet") give(item); else if (act === "suite") sim.part++; else if (act === "retour") sim.page = "root"; else if (act === "fermer") sim.menu = false; else if (act) { sim.page = act; sim.part = 0; }
+}
 function say(list, key) { const ok = list.map((p, i) => i).filter(i => list[i].text && list[i].level <= sim.g.confiance); if (!ok.length) return ""; let i = ok[Math.floor(Math.random() * ok.length)]; if (ok.length > 1 && i === sim.last[key]) i = ok[(ok.indexOf(i) + 1) % ok.length]; sim.last[key] = i; return list[i].text; }
-function show(expr, text, move = "immobile") { sim.expr = expr; sim.text = text; sim.move = move; sim.from = performance.now(); sim.until = performance.now() + 2500 + text.length * 60; }
+function show(expr, text, move = "immobile") { sim.item = ""; sim.expr = expr; sim.text = text; sim.move = move; sim.from = performance.now(); sim.until = performance.now() + 2500 + text.length * 60; }
 function fire(id) {
   const r = D.events[id], v = D.evolution[id] || {};
   for (const [k] of G) { let d = v[k] || 0; if (k === "confiance" && d > 0) { d = Math.max(0, Math.min(d, D.evolution.max_par_jour - sim.gain)); sim.gain += d; } sim.g[k] = Math.max(0, Math.min(100, sim.g[k] + d)); }
@@ -547,17 +704,37 @@ function fire(id) {
 function gauges() { const e = $("#gg"); if (e) e.innerHTML = G.map(([k, l]) => `<div class="row"><span style="width:120px">${l}</span><input type="range" min="0" max="100" value="${sim.g[k]}" data-g="${k}"><b>${sim.g[k]}</b></div>`).join(""); }
 function vEssai() {
   if (!sim || sim.id !== D.id) newSim();
-  $("#main").innerHTML = `<div class="split"><div class="card"><canvas id="cv" width="466" height="466"></canvas><p class="hint" style="text-align:center">Clique = tape · cinq clics = tapes répétées · glisse = caresse</p></div>
+  $("#main").innerHTML = `<div class="split"><div class="card"><canvas id="cv" width="466" height="466"></canvas><p class="hint" style="text-align:center">Clique = tape · cinq clics = tapes répétées · glisse = caresse · <b>reste appuyé</b> = menu caché</p></div>
     <div><div class="card"><h2>Événements</h2><div class="row">${S.model.events.map(([id, l]) => `<button class="b sec s" data-ev="${id}">${l}</button>`).join("")}<button class="b s" data-ev="bavarde">Bavardage</button></div><div class="row"><label><input type="checkbox" id="snd" checked> sons</label></div></div>
-    <div class="card"><h2>Jauges (essai, non enregistrées)</h2><div id="gg"></div><div class="row"><button class="b sec s" id="rz">Remettre à zéro</button></div></div></div></div>`;
+    <div class="card"><h2>Jauges (essai, non enregistrées)</h2><div id="gg"></div><div class="row"><button class="b sec s" id="rz">Remettre à zéro</button><button class="b sec s" id="hr1">Avancer d'1 heure</button></div></div></div></div>`;
   gauges();
   $("#main").onclick = e => { const id = e.target.dataset.ev; if (!id) return; if (id === "bavarde") { const h = new Date().getHours(), now = h < 6 ? "nuit" : h < 12 ? "matin" : h < 18 ? "apresmidi" : h < 22 ? "soir" : "nuit"; show("neutre", say(D.chatter.filter(p => p.when === "any" || p.when === now), "chat")); } else fire(id); };
   $("#main").oninput = e => { const g = e.target.dataset.g; if (g) { sim.g[g] = +e.target.value; e.target.nextElementSibling.textContent = e.target.value; } };
   $("#rz").onclick = () => { newSim(); gauges(); };
-  const cv = $("#cv"), c = cv.getContext("2d"); let start = null, taps = [];
-  cv.onpointerdown = e => start = [e.clientX, e.clientY];
-  cv.onpointerup = e => { if (!start) return; const far = Math.hypot(e.clientX - start[0], e.clientY - start[1]) > 40; start = null; if (far) return fire("caresse"); const now = Date.now(); taps = [...taps.filter(t => now - t < 3000), now]; if (taps.length >= 5) { taps = []; fire("tapes_repetees"); } else fire("tape_douce"); };
-  timer = setInterval(() => { const ms = performance.now(), talking = ms < sim.until; screenFrame(c, talking ? sim.expr : "neutre", talking ? sim.text : "", ms, talking ? sim.move : "immobile", ms - (sim.from || 0), talking && !(sim.expr === "neutre" && sim.move === "immobile")); }, 40);
+  $("#hr1").onclick = () => { needsTick(3600); gauges(); };
+  const cv = $("#cv"), c = cv.getContext("2d"); let start = null, taps = [], timerLong = 0, last = performance.now();
+  const at = e => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) * 466 / r.width, (e.clientY - r.top) * 466 / r.height]; };
+  cv.style.touchAction = "none"; cv.oncontextmenu = e => e.preventDefault();
+  cv.onpointerdown = e => { start = [e.clientX, e.clientY]; clearTimeout(timerLong); timerLong = setTimeout(() => { start = null; sim.page = "root"; if (sim.game) sim.game = null; else sim.menu = !sim.menu; }, 1200); };
+  cv.onpointermove = e => { if (start && Math.hypot(e.clientX - start[0], e.clientY - start[1]) > 40) clearTimeout(timerLong); };
+  cv.onpointerup = e => { clearTimeout(timerLong); if (!start) return; const far = Math.hypot(e.clientX - start[0], e.clientY - start[1]) > 40; start = null; const [px, py] = at(e);
+    if (sim.menu) return menuTap(py); if (sim.game) return gameTap(px, py, performance.now());
+    if (far) return fire("caresse"); const now = Date.now(); taps = [...taps.filter(t => now - t < 3000), now]; if (taps.length >= 5) { taps = []; fire("tapes_repetees"); } else fire("tape_douce"); };
+  animate(cv, () => { const ms = performance.now();
+    const sec = Math.floor((ms - last) / 1000); if (sec > 0) { needsTick(sec); last += sec * 1000; }
+    if (sim.menu) return drawMenu(c);
+    gameUpdate(ms);
+    const talking = ms < sim.until, g = sim.game;
+    const n = sim.n;
+    if ((n.drunk || n.high) && !g && !talking && ms > sim.next) { sim.next = ms + 6000 + Math.random() * 6000; show(restExpr(ms), stateLine()); return; }
+    let e = talking ? sim.expr : restExpr(ms) || "neutre";
+    stage = { on: !!g, x: g ? g.x : 0, y: g ? g.y : 0, zoom: g && g.kind === "attrape" ? .55 : .85, woozy: g ? 0 : e === "rire" ? 3 : n.high && n.herbe >= n.alcool ? 2 : n.drunk ? 1 : n.high ? 2 : 0 };
+    if (g) e = g.kind === "devine" ? (g.look ? (g.look < 0 ? "regard_gauche" : "regard_droite") : "concentres") : talking ? sim.expr : "content";
+    const hop = !talking && !g && n.boost === "energie" && ms % 3000 < 900;
+    screenFrame(c, e, g ? g.text : talking ? sim.text : "", ms, hop ? "saute" : talking ? sim.move : "immobile", hop ? ms % 3000 : ms - (sim.from || 0), hop || !!g || (talking && !(sim.expr === "neutre" && sim.move === "immobile")));
+    stage = null;
+    if (!g) drawAmbiance(c, e, ms);
+    if (talking && sim.item) { const lift = Math.abs(Math.sin(ms / 380)) * 30; drawIcon(c, "i_" + sim.item, 345 - lift / 2, 290 - lift, 112); } });
 }
 
 /* ---------- Carte ---------- */
@@ -610,7 +787,7 @@ function vHisto() {
 function vAide() {
   const t = S.tools;
   $("#main").innerHTML = `<div class="card"><h2>Installation</h2><table><tr><td>Python</td><td>${esc(t.python)} (${esc(t.os)})</td></tr><tr><td>PlatformIO (envoi sur la carte)</td><td>${t.pio ? "installé" : "à installer (onglet Carte)"}</td></tr></table></div>
-    <div class="card"><h2>Par où commencer</h2><ol><li>Choisis un compagnon (en haut) ou crée-le.</li><li>Onglet Images : fournis les images essentielles.</li><li>Onglets Réactions et Essayer : règle le ton.</li><li>Onglet Carte : envoie.</li></ol><p class="hint">Sur la carte : tape, caresse (glisser), secoue, retourne. Appui long : menu (bavardage, son, lumière).</p></div>
+    <div class="card"><h2>Par où commencer</h2><ol><li>Choisis un compagnon (en haut) ou crée-le.</li><li>Onglet Images : fournis les images essentielles.</li><li>Onglets Réactions et Essayer : règle le ton.</li><li>Onglet Carte : envoie.</li></ol><p class="hint">Sur la carte : tape, caresse (glisser), secoue, retourne. Appui long : menu (activités, manger, boire, jauges, réglages).</p></div>
     <div class="card"><h2>Assistant</h2><p class="hint">Ouvre Claude Code dans le dossier du Studio, pour ce qui demande du code.</p><button class="b sec" id="as">Ouvrir Claude Code</button><div id="asr"></div></div>`;
   $("#as").onclick = async () => { try { const r = await api("/api/assistant", {}); if (r.command) $("#asr").innerHTML = `<p>Lance : <code>${esc(r.command)}</code></p>`; } catch (e) { toast(e.message, true); } };
 }

@@ -4,12 +4,12 @@ La carte parle directement à Home Assistant sur le Wi-Fi de la maison (sans MQT
 **Pas encore essayé sur une vraie carte.**
 
 ## 1. Relier la carte à la maison
-1. Sur la carte : appui long → **Recevoir (Wi-Fi)**.
+1. Sur la carte : appui long → **Réglages** → **Recevoir (Wi-Fi)**.
 2. Scanne le QR code avec l'appareil photo : le téléphone rejoint le réseau de la carte. Un second QR code
    apparaît alors : il ouvre la page (`192.168.4.1`). S'il signale « pas d'internet », reste connecté.
 3. Section « Wi-Fi de la maison » : nom et mot de passe (réseau 2,4 GHz), puis **Enregistrer**.
 4. **Copie la clé affichée**, puis appui long sur la carte pour quitter.
-5. Appui long → la ligne **Maison** affiche l'adresse de la carte. Réserve cette adresse dans ta box.
+5. Appui long → **Réglages** → la ligne **Maison** affiche l'adresse de la carte. Réserve cette adresse dans ta box.
 
 ## 2. Home Assistant
 Dans `secrets.yaml` (remplace ADRESSE et CLE) :

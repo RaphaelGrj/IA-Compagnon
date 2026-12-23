@@ -22,9 +22,12 @@ struct Line { int level; std::string when, text; };
 struct Reaction { std::string expression = "neutre", sound = "none", move = "immobile"; std::vector<Line> lines; int d[3] = {0, 0, 0}; int last = -1; };
 struct HomeReaction { std::string id, expression, sound, move, text; };
 struct HomeAction { std::string on, webhook, label; };   // on : « menu » ou un nom d'événement
+// Ce qu'on peut lui donner ou faire avec lui. cat : manger, boire, jeu. Les effets s'ajoutent aux jauges.
+struct Care { std::string id, cat, name, expression, game, text; int faim, soif, bonheur, humeur, alcool, herbe; std::string boost; };
 struct Companion {
   std::string id = "vide", name = "Compagnon", talk = "normal", view = "visage";
   float scale = 1;               // agrandissement des images à l'écran
+  bool fade = true;              // fondu entre deux dessins (pas en pixel-art)
   uint16_t accent = 0x07FF, bg = 0;
   int start[3] = {50, 60, 30};   // confiance, humeur, évasion
   int dayCap = 10;
@@ -38,6 +41,9 @@ struct Companion {
   std::vector<HomeReaction> homeReactions;
   std::vector<HomeAction> homeActions;
   const HomeReaction *homeReaction(const std::string &id) const;
+  std::vector<Care> care;
+  std::vector<std::string> drunk;   // ce qu'il dit quand il a trop bu
+  std::vector<std::string> high;    // ce qu'il dit quand il plane
   int lastChatter = -1;
   const Expr *expr(const std::string &n) const;
 };
@@ -50,8 +56,33 @@ const char *pickChatter(Companion &c, int hour, int trust, uint32_t rnd);
 uint32_t chatterDelayMs(const std::string &talk);
 uint32_t ignoreDelayMs(const std::string &talk);
 
+// Besoins : faim et soif montent avec le temps (100 = affamé, assoiffé), la bière monte puis redescend.
+enum { BOOST_NONE, BOOST_RIRE, BOOST_DODO, BOOST_ENERGIE, BOOST_CALIN, BOOST_ETOURDI };
+struct Needs { int faim = 20, soif = 20, bonheur = 70, alcool = 0; bool drunk = false; uint32_t seconds = 0; int herbe = 0; bool high = false; int boost = 0, boostLeft = 0; };
+void needsTick(Needs &n, Mood &m, uint32_t seconds);
+bool needsGive(Needs &n, Mood &m, const Care &c);        // false : il n'en veut pas (plus faim, plus soif)
+const char *drunkExpr(uint32_t now);                     // expression au repos quand il a trop bu
+const char *highExpr(uint32_t now);                      // ... quand il plane
+const char *restExpr(const Needs &n, uint32_t now);      // expression au repos selon son état, ou nullptr
+
+// Jeux. Même calcul dans studio/index.html.
+enum { GAME_NONE, GAME_CATCH, GAME_GUESS, GAME_DANCE };
+struct Game {
+  int kind = GAME_NONE, round = 0, score = 0, x = 0, y = 0, look = 0;   // look : -1 gauche, 1 droite pendant la réponse
+  uint32_t until = 0;
+  std::string text, move;     // move : mouvement demandé par la dernière tape (danse)
+  bool over = false;          // partie finie : les points sont à donner
+};
+int gameByName(const std::string &n);
+void gameStart(Game &g, int kind, uint32_t now, uint32_t rnd);
+void gameTap(Game &g, int px, int py, uint32_t now, uint32_t rnd);   // px, py : point touché sur l'écran (466 x 466)
+void gameUpdate(Game &g, uint32_t now, uint32_t rnd);
+void gameReward(const Game &g, Needs &n, Mood &m);
+
 // Vie au repos : respiration, dérive, clignements, coups d'œil, petits sauts. Même calcul dans studio/index.html (life).
 struct Life { int dx, dy; float sx, sy; bool blink; int glance; };   // glance : -1 gauche, 0 face, 1 droite
+// Part (0 à 1) du dessin suivant à mêler au dessin courant, pour ne pas changer d'un coup.
+float fadeAt(uint32_t since, uint32_t ms);
 Life lifeAt(uint32_t now);
 
 // Positions et déplacements à l'écran (portrait et corps entier). Même calcul dans studio/index.html (wander, moveAt).
@@ -107,7 +138,7 @@ bool keptBy(const std::string &list, const std::string &name);   // name est-il 
 // ---------- conversation ----------
 std::string jsonEscape(const std::string &s);                    // latin-1 déjà en UTF-8
 std::string jsonString(const std::string &json, const char *key); // première valeur texte de cette clé, ou ""
-std::string aiSystemPrompt(const Companion &c, const Mood &m);
+std::string aiSystemPrompt(const Companion &c, const Mood &m, const Needs *needs = nullptr);
 std::string aiBody(bool anthropic, const std::string &model, const std::string &system,
                    const std::vector<std::pair<std::string, std::string>> &history, const std::string &said);
 void wavHeader(uint8_t *out44, size_t samples, int rate);        // mono 16 bits

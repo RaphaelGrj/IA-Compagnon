@@ -39,7 +39,7 @@ bool companionParse(const std::string &text, Companion &c) {
     else if (k == "I" && n >= 3) { c.id = f[1]; c.name = f[2]; }
     else if (k == "C" && n >= 3) { c.accent = (uint16_t)num(f[1]); c.bg = (uint16_t)num(f[2]); }
     else if (k == "T" && n >= 2) c.talk = f[1];
-    else if (k == "W" && n >= 2) { c.view = f[1]; if (n >= 3 && atof(f[2].c_str()) > 0) c.scale = (float)atof(f[2].c_str()); }
+    else if (k == "W" && n >= 2) { c.view = f[1]; if (n >= 3 && atof(f[2].c_str()) > 0) c.scale = (float)atof(f[2].c_str()); if (n >= 4) c.fade = atoi(f[3].c_str()) != 0; }
     else if (k == "G" && n >= 4) for (int i = 0; i < 3; i++) c.start[i] = num(f[1 + i]);
     else if (k == "D" && n >= 2) c.dayCap = num(f[1]);
     else if (k == "X" && n >= 5) { Expr e; e.name = f[1]; e.ms = num(f[2]); e.effect = f[3]; if (!f[4].empty()) e.frames = split(f[4], ','); if (n >= 6) e.loop = f[5] == "1"; c.exprs.push_back(e); }
@@ -51,6 +51,9 @@ bool companionParse(const std::string &text, Companion &c) {
     else if (k == "HR" && n >= 5) c.homeReactions.push_back({f[1], f[2], f[3], f[4], n >= 6 ? f[5] : ""});
     else if (k == "HA" && n >= 3) c.homeActions.push_back({f[1], f[2], n >= 4 ? f[3] : f[2]});
     else if (k == "B" && n >= 4) c.chatter.push_back({num(f[2]), f[1], f[3]});
+    else if (k == "Q" && n >= 14) c.care.push_back({f[1], f[2], f[12], f[9], f[10], f[13], num(f[3]), num(f[4]), num(f[5]), num(f[6]), num(f[7]), num(f[8]), f[11]});
+    else if (k == "QH" && n >= 2) c.high.push_back(f[1]);
+    else if (k == "QI" && n >= 2) c.drunk.push_back(f[1]);
   }
   return version;
 }
@@ -67,6 +70,97 @@ void moodApply(Mood &m, const Companion &c, int ev, int day) {
     }
     m.g[i] += d; if (m.g[i] < 0) m.g[i] = 0; if (m.g[i] > 100) m.g[i] = 100;
   }
+}
+
+static int pct(int v) { return v < 0 ? 0 : v > 100 ? 100 : v; }
+void needsTick(Needs &n, Mood &m, uint32_t seconds) {
+  for (uint32_t i = 0; i < seconds; i++) {
+    uint32_t s = ++n.seconds;
+    if (s % 240 == 0) n.faim = pct(n.faim + 1);               // affamé en 5 à 6 heures
+    if (s % 180 == 0) n.soif = pct(n.soif + 1);
+    if (s % 600 == 0) n.bonheur = pct(n.bonheur - 1);
+    if (s % 300 == 0 && (n.faim >= 80 || n.soif >= 80)) { m.g[1] = pct(m.g[1] - 2); n.bonheur = pct(n.bonheur - 2); }
+    if (s % 20 == 0) n.alcool = pct(n.alcool - 1);             // une bière passe en 8 minutes environ
+    if (s % 15 == 0) n.herbe = pct(n.herbe - 1);              // un joint passe en 8 minutes environ
+    if (n.boostLeft > 0 && --n.boostLeft == 0) n.boost = BOOST_NONE;
+  }
+  if (n.alcool < 30) n.drunk = false;
+  if (n.herbe < 10) n.high = false;
+}
+bool needsGive(Needs &n, Mood &m, const Care &c) {
+  if (c.cat == "manger" && n.faim < 8 && !n.high) return false;   // en planant, il a toujours faim
+  if (c.cat == "boire" && c.alcool <= 0 && n.soif < 8) return false;
+  n.faim = pct(n.faim + c.faim); n.soif = pct(n.soif + c.soif); n.bonheur = pct(n.bonheur + c.bonheur); n.alcool = pct(n.alcool + c.alcool);
+  m.g[1] = pct(m.g[1] + c.humeur);
+  n.herbe = pct(n.herbe + c.herbe);
+  if (n.alcool >= 60) n.drunk = true;                        // trois bières rapprochées
+  if (n.herbe >= 30) n.high = true;                          // un seul joint suffit
+  static const char *const B[] = {"", "rire", "dodo", "energie", "calin", "etourdi"};
+  for (int i = 1; i < 6; i++) if (c.boost == B[i]) { n.boost = i; n.boostLeft = 90; }
+  return true;
+}
+const char *drunkExpr(uint32_t now) {
+  static const char *const E[] = {"ivre", "spirales", "ivre", "mi_clos"};
+  return E[now / 4000 % 4];
+}
+
+const char *highExpr(uint32_t now) {
+  static const char *const E[] = {"plane", "rire", "plane", "mi_clos", "rire"};
+  return E[now / 3500 % 5];
+}
+const char *restExpr(const Needs &n, uint32_t now) {
+  if (n.high && n.herbe >= n.alcool) return highExpr(now);
+  if (n.drunk) return drunkExpr(now);
+  if (n.high) return highExpr(now);
+  static const char *const B[] = {nullptr, "rire", "mi_clos", "content", "fermes_souriants", "spirales"};
+  return n.boost > 0 && n.boost < 6 ? B[n.boost] : nullptr;
+}
+int gameByName(const std::string &n) { return n == "attrape" ? GAME_CATCH : n == "devine" ? GAME_GUESS : n == "danse" ? GAME_DANCE : GAME_NONE; }
+static void catchSpot(Game &g, uint32_t now, uint32_t rnd) {
+  static const int S[][2] = {{-110, -40}, {110, -40}, {-70, 90}, {70, 90}, {0, -110}, {0, 30}};
+  int i = rnd % 6;
+  if (S[i][0] == g.x && S[i][1] == g.y) i = (i + 1) % 6;
+  g.x = S[i][0]; g.y = S[i][1]; g.until = now + 2500;
+}
+static void gameEnd(Game &g) {
+  g.over = true; g.x = g.y = g.look = 0;
+  g.text = g.kind == GAME_DANCE ? "Quelle danse !" : "Fini : " + std::to_string(g.score) + " sur 5 !";
+}
+void gameStart(Game &g, int kind, uint32_t now, uint32_t rnd) {
+  g = Game(); g.kind = kind;
+  if (kind == GAME_CATCH) { g.text = "Attrape-moi !"; catchSpot(g, now, rnd); }
+  if (kind == GAME_GUESS) { g.text = "Gauche ou droite ?"; g.until = now + 10000; }
+  if (kind == GAME_DANCE) { g.text = "Tape pour me faire danser"; g.until = now + 20000; }
+}
+void gameTap(Game &g, int px, int py, uint32_t now, uint32_t rnd) {
+  if (g.over) return;
+  if (g.kind == GAME_CATCH) {
+    int dx = px - 233 - g.x, dy = py - 233 - g.y;
+    if (dx * dx + dy * dy > 80 * 80) return;
+    g.score++; g.text = "Aïe, trouvé !";
+    if (++g.round >= 5) gameEnd(g); else catchSpot(g, now, rnd);
+  } else if (g.kind == GAME_GUESS && !g.look) {
+    int side = px < 233 ? -1 : 1;
+    g.look = (rnd >> 3) & 1 ? 1 : -1;
+    bool won = side == g.look; g.score += won; g.text = won ? "Gagné !" : "Raté !";
+    g.until = now + 1400;
+  } else if (g.kind == GAME_DANCE) {
+    static const char *const M[] = {"saute", "tourne", "salut", "secoue"};
+    g.move = M[rnd % 4]; g.score++; g.text = "";
+  }
+}
+void gameUpdate(Game &g, uint32_t now, uint32_t rnd) {
+  if (g.over || g.kind == GAME_NONE || (int32_t)(now - g.until) < 0) return;
+  if (g.kind == GAME_CATCH) { g.text = "Raté !"; if (++g.round >= 5) gameEnd(g); else catchSpot(g, now, rnd); }
+  else if (g.kind == GAME_GUESS && g.look) {
+    g.look = 0; g.text = "Gauche ou droite ?"; g.until = now + 10000;
+    if (++g.round >= 5) gameEnd(g);
+  } else gameEnd(g);
+}
+void gameReward(const Game &g, Needs &n, Mood &m) {
+  int points = g.kind == GAME_DANCE ? (g.score > 15 ? 15 : g.score) : g.score * 4;
+  n.bonheur = pct(n.bonheur + points); m.g[1] = pct(m.g[1] + points / 2);
+  n.faim = pct(n.faim + 3); n.soif = pct(n.soif + 5);            // jouer creuse et donne soif
 }
 
 // Choisit parmi les répliques permises par la confiance, sans répéter la précédente.
@@ -194,6 +288,12 @@ Life lifeAt(uint32_t now) {
   int j = (int)(now % 17000) - (int)(3000 + mix(now / 17000 + 2000) % 10000);
   if (j >= 0 && j < 420) { float k = sinf(3.14159265f * j / 420); l.dy -= (int)lroundf(16 * k); l.sy += 0.04f * k; l.sx -= 0.02f * k; }
   return l;
+}
+
+float fadeAt(uint32_t since, uint32_t ms) {
+  if (ms < 80) return 0;                                  // clignement : trop court pour un fondu
+  float win = ms * 0.4f < 90 ? ms * 0.4f : 90, p = (float)(since % ms);
+  return p > ms - win ? (p - (ms - win)) / win : 0;
 }
 
 static float wanderPos(uint32_t k) { return (float)(int)(mix(k + 5000) % 201) - 100; }
@@ -329,7 +429,7 @@ std::string jsonString(const std::string &j, const char *key) {
   return "";
 }
 // les textes de c.txt sont en UTF-8 : ils vont tels quels dans la demande
-std::string aiSystemPrompt(const Companion &c, const Mood &m) {
+std::string aiSystemPrompt(const Companion &c, const Mood &m, const Needs *needs) {
   std::string s = "Tu es " + c.name + ", un petit compagnon qui vit dans un écran rond. Tu restes toujours dans ce personnage. ";
   if (!c.persona.empty()) s += "Ton caractère : " + c.persona + " ";
   if (!c.chatter.empty()) {
@@ -339,6 +439,12 @@ std::string aiSystemPrompt(const Companion &c, const Mood &m) {
   }
   auto level = [](int v) { return v < 34 ? "faible" : v < 67 ? "moyenne" : "forte"; };
   s += std::string("En ce moment : confiance ") + level(m.g[0]) + ", bonne humeur " + level(m.g[1]) + ", envie de sortir de l'écran " + level(m.g[2]) + ". ";
+  if (needs) {
+    if (needs->faim >= 70) s += "Tu as très faim. ";
+    if (needs->soif >= 70) s += "Tu as très soif. ";
+    if (needs->high) s += "Tu planes : yeux rouges, somnolent, tu ris pour un rien et tu fais beaucoup d'humour absurde, sans rien conseiller sur les drogues. ";
+    if (needs->drunk) s += "Tu as bu trop de bière : tu es éméché, très bavard, fatigué et la tête te tourne ; tu perds un peu le fil, sans jamais devenir grossier ni dangereux. ";
+  }
   s += "Réponds en français, en une ou deux phrases très courtes, 90 caractères au plus, sans émoji ni mise en forme. "
        "Si on te demande sérieusement si tu es une vraie personne, dis que tu es un programme.";
   return s;

@@ -47,21 +47,43 @@ function normalize(d) {
     out.events[e] = { expression: Object.hasOwn(ex, r.expression) ? r.expression : (Object.keys(r).length ? "neutre" : M.default_expr[e] || "neutre"), sound: one(M.sounds, r.sound, "none"), move: one(MOVE_IDS, r.move, M.default_move[e]), phrases: lines(r.phrases) }; }
   out.chatter = lines(d.chatter, true);
   out.home = normalizeHome(d.home, ex);
+  out.care = normalizeCare(d.care, ex, out.private);
   const chat = d.chat && typeof d.chat === "object" ? d.chat : {};
   out.chat = { enabled: !!chat.enabled, persona: Array.from(String(chat.persona || "").replace(/[\t\r\n]+/g, " ").trim()).slice(0, 600).join("") };
   return out;
 }
+const defaultCare = priv => M.default_care.filter(x => priv || x.cat !== "fumer").map(x => ({ ...x }));
+function normalizeCare(k, ex, priv) {          // mêmes règles que studio/model.py (normalize_care)
+  k = k && typeof k === "object" && !Array.isArray(k) ? k : {};
+  let src = Array.isArray(k.items) ? k.items : defaultCare(priv);
+  if (Array.isArray(k.items) && k.v !== 2) { const have = new Set(src.filter(x => x && typeof x === "object").map(x => String(x.id))); src = src.concat(defaultCare(priv).filter(x => M.since_v2.includes(x.id) && !have.has(x.id))); }
+  const items = [], seen = new Set(), count = {}, cats = M.care_cats.map(c => c[0]), games = M.games.map(g => g[0]), boosts = M.boosts.map(b => b[0]);
+  for (const x of src.slice(0, 96)) {
+    if (!x || typeof x !== "object" || Array.isArray(x) || items.length >= 48) continue;
+    const id = String(x.id ?? ""), cat = x.cat;
+    if (!NAME_RE.test(id) || id.length > 24 || seen.has(id) || !cats.includes(cat) || (count[cat] || 0) >= 15) continue;
+    seen.add(id); count[cat] = (count[cat] || 0) + 1;
+    items.push({ id, cat, name: text(x.name, 18) || id, expression: Object.hasOwn(ex, x.expression) ? x.expression : "content",
+      game: games.includes(x.game) ? x.game : (cat === "jeu" ? "attrape" : ""), boost: boosts.includes(x.boost) ? x.boost : "", text: text(x.text, 90), ...Object.fromEntries(M.effects.map(e => [e, int(x[e], -100, 100)])) });
+  }
+  const phrases = (v, d) => (Array.isArray(v) ? v : d).slice(0, 20).map(t => text(t, 90)).filter(t => t);
+  return { v: 2, items, drunk: phrases(k.drunk, M.default_drunk), high: phrases(k.high, M.default_high) };
+}
+const imageNames = c => [...new Set([...c.care.items.map(x => "i_" + x.id), ...M.ui_images.map(x => x[0])])].sort();
 const REPL = { "\u2026": "...", "\u0153": "oe", "\u0152": "OE", "\u2019": "'", "\u2018": "'", "\u2013": "-", "\u2014": "-", "\u00a0": " ", "\u202f": " " };
 const screenText = t => [...t].map(c => REPL[c] ?? c).join("").replace(/[^\x20-\xff]/g, "").replace(/ {2,}/g, " ").trim();
 const rgb565 = h => { const [r, g, b] = [1, 3, 5].map(i => parseInt(h.substr(i, 2), 16)); return (r >> 3) << 11 | (g >> 2) << 5 | b >> 3; };
 function deviceFile(c, have) {
-  const rows = [["V", 1], ["I", c.id, screenText(c.name)], ["C", rgb565(c.accent), rgb565(c.background)], ["T", c.talk], ["W", c.view, M.sizes[c.style][c.view][1]],
+  const rows = [["V", 1], ["I", c.id, screenText(c.name)], ["C", rgb565(c.accent), rgb565(c.background)], ["T", c.talk], ["W", c.view, M.sizes[c.style][c.view][1], +(c.style !== "pixel")],
     ["G", ...GAUGES.map(g => c.gauges[g])], ["D", c.evolution.max_par_jour]];
   for (const [n, x] of Object.entries(c.expressions)) rows.push(["X", n, x.ms, x.effect, x.frames.map(f => M.prefix[c.view] + f).filter(f => have.has(f)).join(","), M.anims[n] ? +M.anims[n].loop : 1]);
   for (const [e, r] of Object.entries(c.events)) { const d = c.evolution[e] || {};
     rows.push(["E", e, ...GAUGES.map(g => d[g] || 0)], ["R", e, r.expression, r.sound, r.move], ...r.phrases.map(p => ["P", e, p.level, screenText(p.text)])); }
   rows.push(...c.chatter.map(p => ["B", p.when, p.level, screenText(p.text)]));
   rows.push(["A", +c.chat.enabled, screenText(c.chat.persona)]);
+  rows.push(...c.care.items.map(x => ["Q", x.id, x.cat, ...M.effects.map(e => x[e]), x.expression, x.game, x.boost, screenText(x.name), screenText(x.text)]));
+  rows.push(...c.care.drunk.map(t => ["QI", screenText(t)]));
+  rows.push(...c.care.high.map(t => ["QH", screenText(t)]));
   return rows.map(r => r.join("\t") + "\n").join("");
 }
 
@@ -323,6 +345,11 @@ async function devicePack(id, settings, have) {
   const used = [...new Set(Object.values(c.expressions).flatMap(x => x.frames.map(f => M.prefix[c.view] + f)))].filter(n => imgs[n]).sort();
   const files = [];
   for (const n of used) { const im = fit(await decode(imgs[n].png, 12e6, 1000), side, c.style === "pixel"); files.push(["/s/" + n + ".spr", packSprite(im)]); }
+  let extra = 0;
+  for (const n of imageNames(c)) {      // objets, menu, jauges : l'image du compagnon, sinon celle de départ
+    const src = imgs[n] ? imgs[n].png : M.icons[n];
+    if (src) { files.push(["/s/" + n + ".spr", packSprite(fit(await decode(src, 12e6, 1000), 128))]); extra++; }
+  }
   files.push(["/h.txt", enc(homeFile(c))]);
   files.push(["/c.txt", enc(deviceFile(c, new Set(used)))]);          // en dernier : un envoi coupé ne laisse pas un compagnon à moitié
   const total = files.reduce((t, f) => t + f[1].length, 0);
@@ -332,7 +359,7 @@ async function devicePack(id, settings, have) {
     const keep = enc(c.id + "\n" + files.map(f => f[0]).join("\n"));
     return { name: `maj-${c.id}.cpk`, blob: cpk([["/sync.txt", keep], ...changed]), images: changed.filter(f => f[0].startsWith("/s/")).length, size: changed.reduce((t, f) => t + f[1].length, 0), changed: changed.length };
   }
-  return { name: `compagnon-${c.id}.cpk`, blob: cpk(files), images: used.length, size: total };
+  return { name: `compagnon-${c.id}.cpk`, blob: cpk(files), images: used.length + extra, size: total };
 }
 
 /* ---------- état et routes ---------- */
@@ -350,6 +377,7 @@ async function state() {
   let budget = null;
   if (doc) { const side = M.sizes[doc.style][doc.view][0]; let used = 16384;
     for (const x of Object.values(doc.expressions)) for (const f of x.frames) { const r = imgs[M.prefix[doc.view] + f]; if (r) { const k = Math.min(1, side / Math.max(r.w, r.h)); used += Math.trunc(r.box[0] * k * r.box[1] * k * 1.5) + 526; } }
+    for (const n of imageNames(doc)) { if (imgs[n]) { const r = imgs[n], k = Math.min(1, 128 / Math.max(r.w, r.h)); used += Math.trunc(r.box[0] * k * r.box[1] * k * 1.5) + 526; } else if (M.icons[n]) used += 96 * 96 + 526; }
     budget = { total: Math.trunc(BLOCK), used }; }
   const backups = (await tx("readonly", s => s.getAllKeys(range("bk/")))).map(k => k.slice(3)).sort().reverse();
   return { profiles, active: id, doc, sprites: Object.keys(imgs).sort().map(n => ({ name: n, w: imgs[n].w, h: imgs[n].h })), budget, model: M, tools: {}, backups };

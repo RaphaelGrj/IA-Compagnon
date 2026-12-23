@@ -39,6 +39,13 @@ EXPRESSIONS = [  # nom, importance, consigne de dessin, libellé affiché
     ('concentres', 3, 'Sérieux, au travail.', 'Concentré'),
     ('cherchent', 3, "Cherche les bords de l'écran pour s'échapper.", 'Cherche la sortie'),
     ('endormi', 3, 'Dort.', 'Endormi'),
+    ('mange', 2, 'Mange quelque chose qu’il tient à la main.', 'Mange'),
+    ('boit', 2, 'Boit un verre d’eau qu’il tient à la main.', 'Boit'),
+    ('biere', 2, 'Boit une chope de bière mousseuse.', 'Boit une bière'),
+    ('ivre', 2, 'A trop bu : titube, joues rouges, yeux de travers, sourire béat.', 'Éméché'),
+    ('fume', 2, 'Fume : porte la main à la bouche, puis souffle la fumée.', 'Fume'),
+    ('plane', 2, 'Il plane : yeux rouges mi-clos, sourire béat, tout mou et somnolent.', 'Planant'),
+    ('rire', 2, 'Fou rire : yeux rouges plissés, bouche grande ouverte, plié de rire.', 'Fou rire'),
 ]
 # Trois façons de montrer le compagnon. Chaque mode a ses propres images : préfixe devant le nom du fichier.
 VIEWS = ["visage", "portrait", "corps"]
@@ -54,7 +61,8 @@ VIEW_IMPORTANCE = {   # nom -> importance dans ce mode (1 indispensable, 2 recom
     "portrait": {**{e[0]: e[1] for e in EXPRESSIONS if e[1]}, "salut": 2, "toque": 2},
     "corps": {"neutre": 1, "marche": 1, "content": 1, "assis": 1, "clignement": 2, "tristes": 2, "grands_ouverts": 2, "parle": 2, "couche": 2, "saute": 2,
               "salut": 2, "fronces": 2, "tombe": 3, "toque": 3, "fermes": 3, "spirales": 3, "mi_clos": 3, "fermes_souriants": 3, "alertes": 3,
-              "glissent": 3, "concentres": 3, "cherchent": 3, "endormi": 3, "regard_gauche": 3, "regard_droite": 3},
+              "glissent": 3, "concentres": 3, "cherchent": 3, "endormi": 3, "regard_gauche": 3, "regard_droite": 3,
+              "mange": 2, "boit": 2, "biere": 2, "ivre": 2, "fume": 2, "plane": 2, "rire": 2},
 }
 MOVES = [("immobile", "Sur place"), ("saute", "Saute"), ("approche", "S'approche"), ("recule", "Recule"), ("secoue", "Tremble"), ("tombe", "Tombe d'en haut"),
          ("cache", "Se cache puis passe la tête"), ("toque", "Toque à la vitre"), ("salut", "Fait coucou"), ("marche", "Fait les cent pas"),
@@ -155,9 +163,92 @@ def normalize(d):
                             "move": r.get("move") if r.get("move") in MOVE_IDS else DEFAULT_MOVE[e], "phrases": _lines(r.get("phrases"))}
     out["chatter"] = _lines(d.get("chatter"), True)
     out["home"] = normalize_home(d.get("home"), ex)
+    out["care"] = normalize_care(d.get("care"), ex, out["private"])
     chat = d.get("chat") if isinstance(d.get("chat"), dict) else {}
     out["chat"] = {"enabled": bool(chat.get("enabled")), "persona": _text(chat.get("persona"), 600)}
     return out
+
+
+CARE_CATS = [("manger", "Manger"), ("boire", "Boire"), ("fumer", "Fumer"), ("jeu", "Activités")]
+GAMES = [("attrape", "Attrape-moi (le toucher avant qu'il s'échappe)"), ("devine", "Gauche ou droite (deviner où il regarde)"), ("danse", "Danse (taper pour le faire bouger)")]
+EFFECTS = ["faim", "soif", "bonheur", "humeur", "alcool", "herbe"]      # ce qui bouge dans ses jauges
+BOOSTS = [("", "Aucun"), ("rire", "Fou rire"), ("dodo", "Somnolent"), ("energie", "Surexcité"), ("calin", "Aux anges"), ("etourdi", "Étourdi")]  # pendant 90 s
+MAX_CAT, MAX_CARE = 15, 48
+# Images du menu et des jauges ; chaque objet a en plus la sienne : i_<identifiant>.
+UI_IMAGES = [("m_parler", "Menu : Parler"), ("m_activites", "Menu : Activités"), ("m_manger", "Menu : Manger"), ("m_boire", "Menu : Boire"), ("m_fumer", "Menu : Fumer"),
+             ("m_jauges", "Menu : Jauges"), ("m_reglages", "Menu : Réglages"), ("g_bonheur", "Jauge : Bonheur"), ("g_humeur", "Jauge : Humeur"), ("g_faim", "Jauge : Faim"), ("g_soif", "Jauge : Soif")]
+ICON_SIDE = 128                                                        # taille gardée sur la carte
+
+
+def _care(i, cat, name, text="", expression="content", game="", boost="", **fx):
+    return {"id": i, "cat": cat, "name": name, "expression": expression, "game": game, "boost": boost, "text": text, **{k: fx.get(k, 0) for k in EFFECTS}}
+
+
+DEFAULT_CARE = [
+    _care("hamburger", "manger", "Hamburger", "Miam, un bon hamburger !", "mange", faim=-45, bonheur=8, soif=5),
+    _care("tacos", "manger", "Tacos", "Ça, c'est du tacos !", "mange", faim=-45, bonheur=8, soif=10),
+    _care("pizza", "manger", "Pizza", "Une part... ou huit.", "mange", faim=-40, bonheur=10),
+    _care("frites", "manger", "Frites", "Croustillantes à souhait.", "mange", faim=-20, bonheur=6, soif=8),
+    _care("glace", "manger", "Glace", "Brrr, mais quel délice !", "mange", faim=-10, bonheur=12, humeur=5),
+    _care("gateau", "manger", "Gâteau", "Du gâteau ! Trop bien !", "mange", faim=-15, bonheur=12, humeur=8, soif=5),
+    _care("pomme", "manger", "Pomme", "Sain. Très sain. Trop sain ?", "mange", faim=-15, soif=-5, bonheur=2),
+    _care("eau", "boire", "Eau", "Ahh, rafraîchissant.", "boit", soif=-45),
+    _care("soda", "boire", "Soda", "Ça pétille !", "boit", soif=-30, bonheur=6, humeur=4),
+    _care("jus", "boire", "Jus de fruits", "Plein de vitamines !", "boit", soif=-35, bonheur=4),
+    _care("cafe", "boire", "Café", "Je sens l'énergie qui monte !", "boit", boost="energie", soif=-15, humeur=6),
+    _care("biere", "boire", "Bière", "Santé !", "biere", soif=-15, bonheur=10, humeur=8, alcool=25),
+    _care("joint", "fumer", "Joint", "Oh... les couleurs...", "fume", herbe=40, faim=20, soif=15, bonheur=10, humeur=10),
+    _care("attrape", "jeu", "Attrape-moi", game="attrape"),
+    _care("devine", "jeu", "Gauche ou droite", game="devine"),
+    _care("danse", "jeu", "Danse", game="danse"),
+]
+SINCE_V2 = ["hamburger", "tacos", "pizza", "frites", "glace", "pomme", "jus", "cafe", "joint"]   # ajoutés aux compagnons existants
+DEFAULT_DRUNK = ["Hips ! Tout va très bien !", "Tu sais que je t'aime bien, toi ?", "L'écran tourne... ou c'est moi ?", "J'ai une idée géniale. Je l'ai oubliée.",
+                 "Une dernière ? Non... si ? Non.", "Pourquoi vous êtes deux ?", "Je vais juste fermer les yeux...", "Et là je lui dis... je sais plus."]
+DEFAULT_HIGH = ["Hé hé... mes pixels ont des pixels.", "Et si l'écran... c'était toi qui étais dedans ?", "J'ai tellement faim que je mangerais la batterie.",
+                "Pourquoi on dit un écran et pas une écrane ? Ha ha ha !", "Je réfléchis. Ça fait trois jours. Ou trois secondes.", "Chuuut... le Wi-Fi nous écoute.",
+                "Mon bouton reset a une tête rigolote.", "C'est l'histoire d'un octet... non, j'ai perdu l'octet.", "Je suis rond. L'écran est rond. Tout s'explique !",
+                "HA HA ! Tu as vu ta tête ? Elle est géniale."]
+
+
+def _phrases(v, default):
+    v = v if isinstance(v, list) else default
+    return [t for t in (_text(p, 90) for p in v[:20]) if t]
+
+
+def default_care(private):
+    """Le cannabis n'est mis d'office que sur un compagnon privé : à ajouter soi-même pour une version partagée."""
+    return [dict(x) for x in DEFAULT_CARE if private or x["cat"] != "fumer"]
+
+
+def normalize_care(k, ex, private=False):
+    """Repas, boissons, fumée, activités et phrases. Absent ou d'une version précédente : complété avec les nouveautés."""
+    k = k if isinstance(k, dict) else {}
+    src = k.get("items") if isinstance(k.get("items"), list) else default_care(private)
+    if isinstance(k.get("items"), list) and k.get("v") != 2:
+        have = {str(x.get("id")) for x in src if isinstance(x, dict)}
+        src = src + [x for x in default_care(private) if x["id"] in SINCE_V2 and x["id"] not in have]
+    items, seen, count = [], set(), {}
+    for x in src[:96]:
+        if not isinstance(x, dict) or len(items) >= MAX_CARE:
+            continue
+        rid, cat = str(x.get("id", "")), x.get("cat")
+        if not NAME_RE.match(rid) or len(rid) > 24 or rid in seen or cat not in dict(CARE_CATS) or count.get(cat, 0) >= MAX_CAT:
+            continue
+        seen.add(rid)
+        count[cat] = count.get(cat, 0) + 1
+        o = {"id": rid, "cat": cat, "name": _text(x.get("name"), 18) or rid,
+             "expression": x.get("expression") if x.get("expression") in ex else "content",
+             "game": x.get("game") if x.get("game") in dict(GAMES) else ("attrape" if cat == "jeu" else ""),
+             "boost": x.get("boost") if x.get("boost") in dict(BOOSTS) else "", "text": _text(x.get("text"), 90)}
+        o.update({e: _int(x.get(e), -100, 100) for e in EFFECTS})
+        items.append(o)
+    return {"v": 2, "items": items, "drunk": _phrases(k.get("drunk"), DEFAULT_DRUNK), "high": _phrases(k.get("high"), DEFAULT_HIGH)}
+
+
+def image_names(c):
+    """Toutes les images d'objets, de menu et de jauges que la carte peut afficher."""
+    return sorted({"i_" + x["id"] for x in c["care"]["items"]} | {n for n, _ in UI_IMAGES})
 
 
 ACTION_ON = ["menu"] + EVENT_IDS
@@ -209,7 +300,7 @@ def rgb565(h):
 
 def device_file(c, have):
     """Texte lu par la carte (une ligne par élément, champs séparés par des tabulations). `have` : sprites existants."""
-    rows = [["V", 1], ["I", c["id"], screen_text(c["name"])], ["C", rgb565(c["accent"]), rgb565(c["background"])], ["T", c["talk"]], ["W", c["view"], SIZES[c["style"]][c["view"]][1]],
+    rows = [["V", 1], ["I", c["id"], screen_text(c["name"])], ["C", rgb565(c["accent"]), rgb565(c["background"])], ["T", c["talk"]], ["W", c["view"], SIZES[c["style"]][c["view"]][1], int(c["style"] != "pixel")],
             ["G"] + [c["gauges"][g] for g in GAUGES], ["D", c["evolution"]["max_par_jour"]]]
     for n, x in c["expressions"].items():
         rows.append(["X", n, x["ms"], x["effect"], ",".join(PREFIX[c["view"]] + f for f in x["frames"] if PREFIX[c["view"]] + f in have), int(ANIMS[n]["loop"]) if n in ANIMS else 1])
@@ -220,4 +311,7 @@ def device_file(c, have):
         rows += [["P", e, p["level"], screen_text(p["text"])] for p in r["phrases"]]
     rows += [["B", p["when"], p["level"], screen_text(p["text"])] for p in c["chatter"]]
     rows += [["A", int(c["chat"]["enabled"]), screen_text(c["chat"]["persona"])]]
+    rows += [["Q", x["id"], x["cat"]] + [x[e] for e in EFFECTS] + [x["expression"], x["game"], x["boost"], screen_text(x["name"]), screen_text(x["text"])] for x in c["care"]["items"]]
+    rows += [["QI", screen_text(t)] for t in c["care"]["drunk"]]
+    rows += [["QH", screen_text(t)] for t in c["care"]["high"]]
     return "".join("\t".join(str(v) for v in r) + "\n" for r in rows)

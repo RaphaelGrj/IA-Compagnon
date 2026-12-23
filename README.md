@@ -35,9 +35,9 @@ L'envoi remplace ce qu'il y a sur la carte.
 
 ## Ce que fait le compagnon sur la carte
 
-Il n'est jamais immobile : il respire, cligne, regarde sur les côtés et sautille, même avec une seule image. Il affiche ses expressions et ses répliques, joue des sons, réagit au toucher, au mouvement, à la batterie et à l'heure (GPS : détection de la marche, rien n'est transmis). Appui long : menu (bavardage, son, lumière).
+Il n'est jamais immobile : il respire, cligne, regarde sur les côtés et sautille, même avec une seule image. Il affiche ses expressions et ses répliques, joue des sons, réagit au toucher, au mouvement, à la batterie et à l'heure (GPS : détection de la marche, rien n'est transmis). Appui long : menu caché (activités, manger, boire, fumer (compagnons privés), chacun avec son image PNG modifiable dans « Menu et soins », jauges de bonheur, humeur, faim et soif, réglages).
 
-Pas encore : conversation vocale, Wi-Fi, lien avec le téléphone, notifications.
+Il peut aussi rejoindre le Wi-Fi de la maison (Home Assistant : `docs/HOME-ASSISTANT.md`), être mis à jour depuis le téléphone et discuter avec l'IA de ton choix (`docs/IA.md`).
 
 > Le firmware compile, mais n'a pas encore été essayé sur une vraie carte.
 

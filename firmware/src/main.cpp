@@ -19,6 +19,9 @@ static SensorQMI8658 imu;
 static Preferences prefs;
 static Companion comp;
 static Mood mood;
+static Needs needs;
+static Game game;
+static std::string shownItem;          // objet qu'il est en train de consommer
 static Motion motion;
 static bool hasTouch = false, hasRtc = false, hasImu = false;
 static int volume = 2, bright = 3, talk = 1;
@@ -44,6 +47,7 @@ static void setScreen(bool on) {
 }
 
 static void say(const char *text, const std::string &expression, uint32_t now) {
+  shownItem.clear();
   shownText = text ? text : "";
   shownExpr = expression;
   shownMove = "immobile"; shownFrom = now;
@@ -67,7 +71,7 @@ static void homeActions(const char *on) {
 // user : l'événement vient de la personne (réveille l'écran et remet le compteur d'inactivité à zéro)
 static void trigger(int ev, bool user, const char *text = nullptr) {
   uint32_t now = millis();
-  if (ev < 0 || ev >= EV_COUNT || aiBusy()) return;      // une conversation en cours n'est pas interrompue
+  if (ev < 0 || ev >= EV_COUNT || aiBusy() || game.kind) return;      // une conversation en cours n'est pas interrompue
   if (user) lastActivity = now;
   moodApply(mood, comp, ev, dayNow); moodDirty = true;
   const Reaction &r = comp.react[ev];
@@ -85,6 +89,7 @@ static void trigger(int ev, bool user, const char *text = nullptr) {
 
 static void saveMood() {
   prefs.putBytes("mood", &mood, sizeof mood);
+  prefs.putBytes("needs", &needs, sizeof needs);
   moodDirty = false; lastMoodSave = millis();
 }
 
@@ -114,9 +119,9 @@ static int homeEvent(const std::string &name, const char *text) {
 }
 static std::string homeState() {
   if (!comp.home) return "{}";
-  char b[256];
-  snprintf(b, sizeof b, "{\"confiance\":%d,\"humeur\":%d,\"evasion\":%d,\"batterie\":%d,\"en_charge\":%s,\"ecran\":%s,\"evenement\":\"%s\",\"depuis\":%lu}",
-           mood.g[0], mood.g[1], mood.g[2], gPow.pct, gPow.usb ? "true" : "false", screenOn ? "true" : "false",
+  char b[320];
+  snprintf(b, sizeof b, "{\"faim\":%d,\"soif\":%d,\"bonheur\":%d,\"confiance\":%d,\"humeur\":%d,\"evasion\":%d,\"batterie\":%d,\"en_charge\":%s,\"ecran\":%s,\"evenement\":\"%s\",\"depuis\":%lu}",
+           needs.faim, needs.soif, needs.bonheur, mood.g[0], mood.g[1], mood.g[2], gPow.pct, gPow.usb ? "true" : "false", screenOn ? "true" : "false",
            lastEvent, (unsigned long)((millis() - lastEventAt) / 1000));
   return b;
 }
@@ -128,7 +133,7 @@ static void homeTime(const struct tm &t) {
 static std::string lastReply;
 static bool talkTo(const std::string &text) {
   if (!comp.chat) return false;
-  if (!aiAsk(aiSystemPrompt(comp, mood), text, volume)) return false;
+  if (!aiAsk(aiSystemPrompt(comp, mood, &needs), text, volume)) return false;
   lastReply.clear(); lastActivity = millis(); menu = false;
   if (!screenOn) setScreen(true);
   return true;
@@ -154,8 +159,85 @@ static bool longPress() {
   return released && millis() - since > 1500;
 }
 
-// ---------- menu (appui long) ----------
+// ---------- menu caché (appui long) : activités, manger, boire, fumer, jauges, réglages ----------
+enum { P_ROOT, P_LIST, P_GAUGES, P_SETTINGS };
+static int page = P_ROOT, part = 0;
+static std::string listCat;
 static bool homeMenu = false;
+struct Row { std::string label, icon, act; const Care *care; };
+static std::vector<const Care *> careList(const std::string &cat) {
+  std::vector<const Care *> v;
+  for (const Care &c : comp.care) if (c.cat == cat) v.push_back(&c);
+  return v;
+}
+static bool canTalk() { return comp.chat && aiReady(); }
+static std::vector<Row> menuList() {
+  std::vector<Row> r;
+  if (page == P_ROOT) {
+    if (canTalk()) r.push_back({"Parler", "m_parler", "parler", nullptr});
+    r.push_back({"Activités", "m_activites", "jeu", nullptr});
+    r.push_back({"Manger", "m_manger", "manger", nullptr});
+    r.push_back({"Boire", "m_boire", "boire", nullptr});
+    if (!careList("fumer").empty()) r.push_back({"Fumer", "m_fumer", "fumer", nullptr});
+    r.push_back({"Jauges", "m_jauges", "jauges", nullptr});
+    r.push_back({"Réglages", "m_reglages", "reglages", nullptr});
+    r.push_back({"Fermer", "", "fermer", nullptr});
+    return r;
+  }
+  auto list = careList(listCat);                        // quatre par page
+  if ((size_t)part * 4 >= list.size()) part = 0;
+  for (size_t i = part * 4; i < list.size() && i < (size_t)part * 4 + 4; i++) r.push_back({list[i]->name, "i_" + list[i]->id, "objet", list[i]});
+  if (list.size() > 4) r.push_back({"Suite " + std::to_string(part + 1) + "/" + std::to_string((list.size() + 3) / 4), "", "suite", nullptr});
+  r.push_back({"Retour", "", "retour", nullptr});
+  return r;
+}
+static int rowStep(int n) { return n > 0 && 392 / n < 62 ? 392 / n : 62; }
+static void drawRows(const std::vector<Row> &rows) {
+  canvas->fillScreen(RGB565_BLACK);
+  int n = rows.size(), step = rowStep(n), top = H / 2 - n * step / 2, h = step - 8;
+  for (int i = 0; i < n; i++) {
+    int y = top + i * step;
+    canvas->drawRoundRect(88, y, 290, h, h / 2, comp.accent);
+    if (!rows[i].icon.empty()) drawIcon(rows[i].icon, 118, y + h / 2, h - 8);
+    drawCentered(rows[i].label.c_str(), y + h / 2 + 7, RGB565_WHITE);
+  }
+}
+static const std::string &oneOf(const std::vector<std::string> &v, const std::string &other) { return v.empty() ? other : v[esp_random() % v.size()]; }
+static std::string stateLine() {                      // ce qu'il raconte quand il a bu ou qu'il plane
+  static const std::string hips = "Hips !", hehe = "Hé hé...";
+  return needs.high && needs.herbe >= needs.alcool ? oneOf(comp.high, hehe) : needs.drunk ? oneOf(comp.drunk, hips) : oneOf(comp.high, hehe);
+}
+static void give(const Care &c) {
+  uint32_t now = millis();
+  menu = false;
+  if (c.cat == "jeu") { int k = gameByName(c.game); if (k) { gameStart(game, k, now, esp_random()); soundPlay("chirp", volume); } return; }
+  bool was = needs.drunk || needs.high;
+  if (!needsGive(needs, mood, c)) { say(c.cat == "manger" ? "Non merci, je n'ai plus faim." : "Non merci, je n'ai pas soif.", "neutre", now); return; }
+  bool fresh = (needs.drunk || needs.high) && !was;
+  std::string line = fresh ? stateLine() : c.text;
+  say(line.c_str(), c.expression, now);
+  shownItem = c.id;
+  shownUntil = now + 5000;
+  soundPlay(fresh ? "melodie" : "ronron", volume);
+  nextChatter = now + (needs.drunk || needs.high ? 9000 : chatterDelayMs(TALKS[talk]));
+  saveMood();
+}
+static void drawGauges() {
+  canvas->fillScreen(RGB565_BLACK);
+  const char *names[] = {"Bonheur", "Humeur", "Faim", "Soif"};
+  const int v[] = {needs.bonheur, mood.g[1], needs.faim, needs.soif};
+  const char *icons[] = {"g_bonheur", "g_humeur", "g_faim", "g_soif"};
+  for (int i = 0; i < 4; i++) {
+    int y = 90 + i * 78;
+    drawCentered((std::string(names[i]) + " " + std::to_string(v[i]) + " %").c_str(), y, RGB565_WHITE);
+    drawIcon(icons[i], 62, y + 24, 40);
+    bool bad = i < 2 ? v[i] < 25 : v[i] > 75;          // faim et soif : plein = mauvais
+    canvas->drawRoundRect(93, y + 12, 280, 24, 12, comp.accent);
+    if (v[i] > 2) canvas->fillRoundRect(97, y + 16, 272 * v[i] / 100, 16, 8, bad ? RGB565(230, 70, 60) : comp.accent);
+  }
+  if (needs.high) drawCentered(needs.drunk ? "Ivre et il plane !" : "Il plane !", 420, RGB565(110, 210, 90));
+  else if (needs.alcool > 0) drawCentered(needs.drunk ? "Il a trop bu !" : "Il a bu un coup", 420, RGB565(240, 170, 20));
+}
 static std::vector<const HomeAction *> menuActions() {
   std::vector<const HomeAction *> v;
   if (comp.home) for (const HomeAction &a : comp.homeActions) if (a.on == "menu" && v.size() < 4) v.push_back(&a);
@@ -168,13 +250,15 @@ static void drawRows(const std::vector<std::string> &rows) {
     drawCentered(rows[i].c_str(), 95 + i * 62, RGB565_WHITE);
   }
 }
-static bool canTalk() { return comp.chat && aiReady(); }
 static void drawMenu() {
+  if (page == P_GAUGES) { drawGauges(); return; }
+  if (page != P_SETTINGS) { drawRows(menuList()); return; }
   if (homeMenu) {
     std::vector<std::string> rows;
     for (const HomeAction *a : menuActions()) rows.push_back(a->label);
     rows.push_back(netLabel()); rows.push_back("Retour");
-    drawRows(rows); return;
+    std::vector<Row> list; for (const std::string &t : rows) list.push_back({t, "", "", nullptr});
+    drawRows(list); return;
   }
   if (canTalk()) {
     std::vector<std::string> rows = {"Parler", std::string("Bavardage : ") + TALKS[talk], volume ? "Son : " + std::to_string(volume) : "Son : coupé",
@@ -202,6 +286,24 @@ static void drawMenu() {
 }
 static void menuTap(int y) {
   int i = (y - 62) / 62;
+  if (page == P_GAUGES) { page = P_ROOT; return; }
+  if (page != P_SETTINGS) {
+    auto rows = menuList();
+    int n = rows.size(), step = rowStep(n), top = H / 2 - n * step / 2, k = (y - top) / step;
+    if (y < top || k >= n) return;
+    const std::string act = rows[k].act;
+    if (act == "objet") give(*rows[k].care);
+    else if (act == "suite") part++;
+    else if (act == "retour") page = P_ROOT;
+    else if (act == "fermer") menu = false;
+    else if (act == "jauges") page = P_GAUGES;
+    else if (act == "reglages") page = P_SETTINGS;
+    else if (act == "parler") {
+      menu = false;
+      if (!talkTo("")) say(WiFi.status() == WL_CONNECTED ? "Mes oreilles ne sont pas réglées." : "Je n'ai pas de Wi-Fi.", "neutre", millis());
+    } else { page = P_LIST; listCat = act; part = 0; }
+    return;
+  }
   if (!homeMenu && canTalk()) {                   // une ligne de plus, en tête : « Parler »
     i = (y - 62) / 54 - 1;
     if (y < 62 || i > 5) return;
@@ -224,7 +326,7 @@ static void menuTap(int y) {
   if (i == 2) { bright = bright % 5 + 1; prefs.putUChar("bright", bright); setScreen(true); }
   if (i == 3) { if (menuActions().empty()) netToggle(); else homeMenu = true; }
   if (i == 4 && !aiBusy()) { if (moodDirty) saveMood(); netStop(); receiveMode(true, longPress, setClock); }
-  if (i == 5) menu = false;
+  if (i == 5) page = P_ROOT;
 }
 
 // ---------- tactile : tape, tapes répétées, caresse, appui long ----------
@@ -241,9 +343,17 @@ static void handleTouch(uint32_t now) {
     if (swallow) trigger(EV_reveil, true);
   }
   if (down && (abs(lx - sx) > 60 || abs(ly - sy) > 60)) moved = true;
-  if (down && !swallow && !moved && !longDone && now - since > 1200) { longDone = true; menu = !menu; homeMenu = false; }
+  if (down && !swallow && !moved && !longDone && now - since > 1200) {
+    longDone = true; homeMenu = false; page = P_ROOT;
+    if (game.kind) { game = Game(); }                  // appui long pendant un jeu : on arrête
+    else menu = !menu;
+  }
   if (!down && was && !swallow && !longDone) {
     if (menu) menuTap(ly);
+    else if (game.kind) {
+      gameTap(game, lx, ly, now, esp_random());
+      if (!game.move.empty()) { shownMove = game.move; shownExpr = "content"; shownFrom = now; shownUntil = now + 1600; shownText.clear(); game.move.clear(); soundPlay("bip", volume); }
+    }
     else if (moved) trigger(EV_caresse, true);
     else if (now - since < 600) {
       if (now - firstTap > 3000) { firstTap = now; taps = 0; }
@@ -351,6 +461,8 @@ void setup() {
   for (int i = 0; i < 3; i++) mood.g[i] = comp.start[i];
   Mood saved;
   if (prefs.getBytes("mood", &saved, sizeof saved) == sizeof saved) mood = saved;
+  Needs kept;
+  if (prefs.getBytes("needs", &kept, sizeof kept) == sizeof kept) needs = kept;
   prefs.getBytes("up", motion.up, sizeof motion.up);
   volume = prefs.getUChar("vol", 2); bright = constrain(prefs.getUChar("bright", 3), 1, 5);
   talk = prefs.getUChar("talk", comp.talk == "bavard" ? 2 : comp.talk == "discret" ? 0 : 1) % 3;
@@ -381,6 +493,9 @@ void loop() {
   handleAi(millis());
   now = millis();
 
+  static uint32_t lastNeed = 0;
+  if (now - lastNeed >= 1000) { uint32_t s = (now - lastNeed) / 1000; needsTick(needs, mood, s); lastNeed += s * 1000; moodDirty = true; }
+
   if (now - lastSlow > 2000) {
     lastSlow = now;
     powerPoll(); readClock();
@@ -400,19 +515,41 @@ void loop() {
 
   // écran : éteint après 3 min sans interaction sur batterie (15 min sur USB)
   uint32_t limit = gPow.usb ? 900000u : 180000u;
-  bool want = menu || now - lastActivity < limit || (int32_t)(screenUntil - now) > 0;
+  bool want = menu || game.kind || now - lastActivity < limit || (int32_t)(screenUntil - now) > 0;
   if (want != screenOn) setScreen(want);
   if (!screenOn) { delay(30); return; }
 
   if (menu) { if (now - lastActivity > 15000) menu = false; drawMenu(); canvas->flush(); delay(30); return; }
 
-  if (!aiBusy() && now > nextChatter && (int32_t)(now - shownUntil) > 0) {
-    nextChatter = now + chatterDelayMs(TALKS[talk]);
-    const char *t = pickChatter(comp, hourNow, mood.g[0], esp_random());
-    if (t) say(t, "neutre", now);
+  static std::string tipsy;
+  if (!aiBusy() && !game.kind && now > nextChatter && (int32_t)(now - shownUntil) > 0) {
+    if (needs.drunk || needs.high) {                    // il a trop bu ou il plane : beaucoup plus bavard
+      nextChatter = now + 6000 + esp_random() % 6000;
+      tipsy = stateLine(); say(tipsy.c_str(), restExpr(needs, now), now);
+    } else {
+      nextChatter = now + chatterDelayMs(TALKS[talk]);
+      const char *t = needs.faim >= 80 ? "J'ai une de ces faims..." : needs.soif >= 80 ? "J'ai soif !" : pickChatter(comp, hourNow, mood.g[0], esp_random());
+      if (t) say(t, "neutre", now);
+    }
+  }
+  if (game.kind) {
+    lastActivity = now;
+    gameUpdate(game, now, esp_random());
+    if (game.over) {
+      gameReward(game, needs, mood); saveMood();
+      say(game.text.c_str(), "content", now); soundPlay("melodie", volume); game = Game();
+    }
   }
   bool reacting = (int32_t)(shownUntil - now) > 0;
-  std::string e = reacting ? shownExpr : "neutre";
+  const char *state = restExpr(needs, now);
+  std::string e = reacting ? shownExpr : state ? state : "neutre";
+  stage = Stage();
+  if (!game.kind) stage.woozy = e == "rire" ? 3 : needs.high && needs.herbe >= needs.alcool ? 2 : needs.drunk ? 1 : needs.high ? 2 : 0;
+  if (game.kind) {
+    stage.on = true; stage.x = game.x; stage.y = game.y; stage.zoom = game.kind == GAME_CATCH ? 0.55f : 0.85f;
+    if (game.kind == GAME_GUESS) e = game.look ? (game.look < 0 ? "regard_gauche" : "regard_droite") : "concentres";
+    else if (!reacting) e = "content";
+  }
   if (e == "neutre") {
     Life life = lifeAt(now);
     const Expr *talking = comp.expr("parle");
@@ -422,8 +559,15 @@ void loop() {
     else if (life.glance) e = life.glance < 0 ? "regard_gauche" : "regard_droite";
   }
   canvas->fillScreen(comp.bg);
-  drawFace(comp, e, now, shownMove, now - shownFrom, reacting && !(shownExpr == "neutre" && shownMove == "immobile"));
-  if (reacting && !shownText.empty()) drawText(shownText.c_str(), RGB565_WHITE, comp.view != "visage");
+  bool hop = !reacting && !game.kind && needs.boost == BOOST_ENERGIE && now % 3000 < 900;    // surexcité : il sautille
+  drawFace(comp, e, now, hop ? "saute" : shownMove, hop ? now % 3000 : now - shownFrom, hop || (reacting && !(shownExpr == "neutre" && shownMove == "immobile")));
+  if (!game.kind) drawAmbiance(comp, e, now);
+  if (reacting && !shownItem.empty()) {               // ce qu'il consomme, qu'il porte à sa bouche
+    int lift = (int)(fabsf(sinf(now / 380.0f)) * 30);
+    drawIcon("i_" + shownItem, 345 - lift / 2, 290 - lift, 112);
+  }
+  if (game.kind) drawText(game.text.c_str(), RGB565_WHITE, comp.view != "visage");
+  else if (reacting && !shownText.empty()) drawText(shownText.c_str(), RGB565_WHITE, comp.view != "visage");
   canvas->flush();
   delay(5);
 }

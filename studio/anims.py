@@ -53,6 +53,21 @@ ANIMS = {
     "cherchent": a(130, True, "regarde à gauche | looking left", "main en visière à gauche | hand over eyes, searching left", "palpe le bord gauche | feeling the left edge of the screen", "se retourne vers le centre | turning back to center",
                    "regarde à droite | looking right", "main en visière à droite | hand over eyes, searching right", "palpe le bord droit | feeling the right edge", "hausse les épaules | shrugging"),
     "endormi": a(260, True, "dort, inspiration | sleeping, inhaling", "dort, poumons pleins | sleeping, full breath", "petite bulle au nez | small snot bubble appears", "bulle plus grosse | bubble growing", "dort, expiration | sleeping, exhaling", "bulle qui éclate | bubble popping"),
+    "mange": a(120, True, "les mains devant lui, comme s'il tenait de la nourriture | hands in front of him as if holding food", "porte les mains à la bouche | bringing hands to the mouth", "grande bouchée, bouche ouverte | big bite, mouth wide open",
+               "croque | biting down", "mâche, joues gonflées | chewing, puffed cheeks", "mâche, yeux plissés de plaisir | chewing, eyes closed with pleasure"),
+    "boit": a(130, True, "une main devant lui, comme s'il tenait un verre | one hand in front as if holding a glass", "lève la main | raising the hand", "boit, tête un peu en arrière | drinking, head slightly back",
+              "continue de boire | still drinking", "baisse la main | lowering the hand", "soupir de satisfaction | satisfied ahh"),
+    "biere": a(130, True, "une main devant lui, comme s'il tenait une bière | one hand in front as if holding a beer", "lève la main pour trinquer | raising the hand for a toast", "boit à grandes gorgées, tête en arrière | gulping, head back",
+               "continue de boire | still drinking", "moustache de mousse | foam moustache on the upper lip", "baisse la main, ravi | lowering the hand, delighted"),
+    "fume": a(160, True, "une main près de la bouche, deux doigts tendus | one hand near the mouth, two fingers extended", "porte les doigts aux lèvres | bringing the fingers to the lips", "inspire, joues creusées, yeux fermés | inhaling, cheeks drawn in, eyes closed",
+              "retient son souffle, joues gonflées | holding breath, puffed cheeks", "souffle un petit nuage de fumée | blowing out a small smoke cloud", "sourire béat, yeux rouges mi-clos | goofy smile, red half-closed eyes"),
+    "plane": a(220, True, "yeux très rouges mi-clos, sourire béat | very red half-closed eyes, goofy smile", "se balance doucement à gauche | swaying gently to the left", "paupières qui tombent, presque endormi | eyelids drooping, almost asleep",
+               "sursaute à peine, yeux rouges | barely startles, red eyes", "se balance à droite | swaying to the right", "regarde sa main, fasciné | staring at his own hand, fascinated"),
+    "rire": a(100, True, "pouffe, yeux rouges plissés | snickering, red squinting eyes", "bouche grande ouverte de rire | mouth wide open laughing", "plié en avant, mains sur le ventre | bent forward, hands on belly",
+              "tête en arrière, éclat de rire | head thrown back, bursting with laughter", "essuie une larme de rire | wiping a tear of laughter", "essaie de se retenir, joues gonflées | trying to hold it in, puffed cheeks"),
+    "ivre": a(160, True, "titube vers la gauche, joues rouges | staggering to the left, red cheeks", "au bord de tomber à gauche, bras qui compensent | about to fall left, arms flailing for balance", "se redresse, sourire béat | straightening up, goofy smile",
+              "hoquet, épaules qui sursautent | hiccup, shoulders jumping", "titube vers la droite | staggering to the right", "au bord de tomber à droite | about to fall right",
+              "paupières lourdes, un œil à moitié fermé | heavy eyelids, one eye half closed", "se ressaisit, air très sérieux | pulling himself together, overly serious face"),
 }
 
 

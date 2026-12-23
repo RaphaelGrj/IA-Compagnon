@@ -4,6 +4,7 @@
 #include <math.h>
 #include "app.h"
 
+Stage stage;
 struct Sprite { std::string name; uint16_t cw, ch, x, y, w, h; uint8_t *data; uint32_t used; size_t size; };
 static std::vector<Sprite> cache;
 static size_t cached = 0;
@@ -64,8 +65,43 @@ static void blit(const Sprite &s, int left, int top, int dw, int dh, bool mirror
   }
 }
 
+// Zone de l'écran couverte par une image, et colonne source de chaque pixel.
+struct Area { int x0, y0, w, h; uint16_t xs[900]; };
+static void place(Area &a, const Sprite &s, int left, int top, int dw, int dh, bool mirror) {
+  int ox = mirror ? s.cw - s.x - s.w : s.x;
+  a.x0 = left + ox * dw / s.cw; a.y0 = top + s.y * dh / s.ch;
+  a.w = constrain(s.w * dw / s.cw, 1, 900); a.h = max(1, s.h * dh / s.ch);
+  for (int x = 0; x < a.w; x++) { int u = (uint32_t)x * s.w / a.w; a.xs[x] = mirror ? s.w - 1 - u : u; }
+}
+static uint16_t over(const Area &a, const Sprite &s, int px, int py, uint16_t bg) {
+  int x = px - a.x0, y = py - a.y0;
+  if (x < 0 || x >= a.w || y < 0 || y >= a.h) return bg;
+  size_t i = (size_t)((uint32_t)y * s.h / a.h) * s.w + a.xs[x];
+  const uint16_t *pal = (const uint16_t *)s.data; const uint8_t *px8 = s.data + 512, *al = px8 + (size_t)s.w * s.h;
+  uint8_t v = (al[i >> 1] >> ((i & 1) * 4)) & 15;
+  return !v ? bg : v == 15 ? pal[px8[i]] : blend(bg, pal[px8[i]], v * 17);
+}
+// Deux dessins mêlés (mix : 0 = le premier, 255 = le second), dans le même cadre.
+static void blitMix(const Sprite &s, const Sprite &t, uint8_t mix, int left, int top, int dw, int dh, bool mirror) {
+  static Area a, b;
+  dw = constrain(dw, 1, 900); dh = constrain(dh, 1, 900);
+  place(a, s, left, top, dw, dh, mirror); place(b, t, left, top, dw, dh, mirror);
+  int x0 = max(0, min(a.x0, b.x0)), x1 = min((int)W, max(a.x0 + a.w, b.x0 + b.w));
+  int y0 = max(0, min(a.y0, b.y0)), y1 = min((int)H, max(a.y0 + a.h, b.y0 + b.h));
+  uint16_t *fb = canvas->getFramebuffer();
+  for (int py = y0; py < y1; py++)
+    for (int px = x0; px < x1; px++) {
+      uint16_t *d = fb + (size_t)py * W + px;
+      uint16_t c1 = over(a, s, px, py, *d), c2 = over(b, t, px, py, *d);
+      *d = c1 == c2 ? c1 : blend(c1, c2, mix);
+    }
+}
+
 // Visage de secours quand l'image manque : mêmes formes que l'aperçu du Studio.
-static void eyes(const std::string &e, int cx, int cy, uint16_t col, uint16_t bg) {
+static void eyes(const std::string &name, int cx, int cy, uint16_t col, uint16_t bg) {
+  std::string e = name;
+  if (e == "plane" || e == "rire") { col = RGB565(255, 60, 50); e = e == "plane" ? "mi_clos" : "content"; }   // yeux rouges
+  else if (e == "ivre") e = "spirales";
   for (int side = -1; side <= 1; side += 2) {
     int x = cx + side * 80, w = 74, h = 100, y = cy;
     if (e == "clignement" || e == "fermes" || e == "endormi") { canvas->fillRoundRect(x - 37, y - 8, 74, 16, 8, col); continue; }
@@ -88,12 +124,39 @@ static void eyes(const std::string &e, int cx, int cy, uint16_t col, uint16_t bg
   if (e == "parle" || e == "grands_ouverts") canvas->fillCircle(cx, cy + 108, 22, col);
 }
 
+static void font();
+void drawCentered(const char *s, int y, uint16_t color);
+bool drawIcon(const std::string &name, int cx, int cy, int size) {
+  const Sprite *s = sprite(name);
+  if (!s) return false;
+  float k = (float)size / max(s->cw, s->ch);
+  int dw = (int)lroundf(s->cw * k), dh = (int)lroundf(s->ch * k);
+  blit(*s, cx - dw / 2, cy - dh / 2, dw, dh, false);
+  return true;
+}
+void drawAmbiance(const Companion &c, const std::string &e, uint32_t now) {
+  if (e == "fume") for (int i = 0; i < 6; i++) {                    // petits nuages qui montent
+    int p = (now / 12 + i * 37) % 220;
+    canvas->fillCircle(300 + (int)(sinf(p / 25.0f + i) * 22), 270 - p, 7 + p / 14, RGB565(190 - p / 2, 200 - p / 2, 190 - p / 2));
+  }
+  const Expr *x = c.expr(e);
+  if ((e == "rire" || e == "plane") && (!x || x->frames.empty())) {   // sans dessin : on l'entend rire
+    int p = (now / 20) % 60;
+    font(); canvas->setTextColor(RGB565(255, 90, 80));
+    canvas->setCursor(96, 130 - p / 3); canvas->print(e == "rire" ? "HA HA !" : "hé hé...");
+    if (e == "rire") { canvas->setCursor(300, 170 - p / 3); canvas->print("hi hi"); }
+  }
+}
+
 static bool usable(const Expr *x) { return x && !x->frames.empty(); }
 // since : temps passé dans cette animation ; une animation sans boucle reste sur sa dernière image.
-static const Sprite *frameOf(const Expr *x, uint32_t since) {
+// next et mix : le dessin qui suit et sa part dans le fondu (0 = pas de fondu).
+static const Sprite *frameOf(const Expr *x, uint32_t since, std::string &next, float &mix) {
   if (!usable(x)) return nullptr;
-  size_t i = since / (uint32_t)max(40, x->ms), n = x->frames.size();
-  return sprite(x->frames[x->loop ? i % n : (i < n ? i : n - 1)]);
+  uint32_t ms = max(40, x->ms); size_t i = since / ms, n = x->frames.size();
+  size_t a = x->loop ? i % n : (i < n ? i : n - 1), b = x->loop ? (i + 1) % n : (i + 1 < n ? i + 1 : n - 1);
+  next = x->frames[b]; mix = x->frames[a] == next ? 0 : fadeAt(since, ms);
+  return sprite(x->frames[a]);
 }
 
 void drawFace(const Companion &c, const std::string &expression, uint32_t now, const std::string &move, uint32_t since, bool reacting) {
@@ -101,6 +164,7 @@ void drawFace(const Companion &c, const std::string &expression, uint32_t now, c
   bool face = c.view == "visage", body = c.view == "corps";
   Life life = lifeAt(now);
   Wander w = wanderAt(c.view, now);
+  if (stage.on || stage.woozy) w = {0, false, false, ""};
   Move m = moveAt(reacting ? move : (w.act == "approche" || w.act == "toque" || w.act == "saute" ? w.act : "immobile"), reacting ? since : now % 9000);
   // position : on rejoint la cible en marchant, pour ne jamais « sauter » d'un endroit à l'autre
   float target = reacting ? curX : w.x, step = min<uint32_t>(now - last, 100) * 0.09f;
@@ -128,16 +192,21 @@ void drawFace(const Companion &c, const std::string &expression, uint32_t now, c
   else if (fx == "tourne") { dx = (int)(cosf(t * 7) * 10); dy = (int)(sinf(t * 7) * 10); }
   else if (fx == "glisse") { dx = (int)(sinf(t * 1.3f) * 30); }
   dx += life.dx + (int)lroundf(m.x + curX); dy += life.dy + (int)lroundf(m.y);
-  if (walking) dy -= (int)fabsf(sinf(t * 9) * 7);
+  if (walking && !(name == "marche" && x && x->frames.size() >= 3)) dy -= (int)fabsf(sinf(t * 9) * 7);
+  if (stage.woozy == 1) { dx += (int)(sinf(t * 2.1f) * 30); dy += (int)(sinf(t * 3.3f) * 8); }
+  if (stage.woozy == 2) { dx += (int)(sinf(t * 0.8f) * 24); dy += (int)(sinf(t * 1.1f) * 6) + 6; }     // tout mou
+  if (stage.woozy == 3) dy -= (int)fabsf(sinf(t * 14) * 12);                                          // secoué de rire
+  if (stage.on) { dx = (int)stage.x + (int)lroundf(m.x); dy = (int)stage.y + (int)lroundf(m.y); }
   float sx = life.sx, sy = life.sy;
   const Expr *rest = c.expr("neutre");
   if (rest && rest->frames.size() >= 3) sx = sy = 1;       // la respiration est déjà dessinée
   int look = name == "regard_gauche" ? -1 : name == "regard_droite" ? 1 : 0;
   const std::string pose = !m.pose.empty() ? m.pose : w.act;
 
-  const Sprite *s = frameOf(x, now - from);
+  std::string next; float mix = 0;
+  const Sprite *s = frameOf(x, now - from, next, mix);
   if (!s) {                                 // image pas fournie : on anime l'image « au repos » plutôt que de changer de visage
-    s = frameOf(rest, now);
+    s = frameOf(rest, now, next, mix);
     if (s) {
       if (name == "clignement") sy *= 0.93f;
       if (name == "parle") sy *= 1.04f;
@@ -149,11 +218,15 @@ void drawFace(const Companion &c, const std::string &expression, uint32_t now, c
     if (pose == "couche") { sy *= 0.6f; sx *= 1.15f; }
   }
   if (s) {
-    float k = c.scale;
+    float k = c.scale * (stage.on ? stage.zoom : 1);
     int h0 = (int)lroundf(s->ch * k), dw = (int)lroundf(s->cw * k * sx * m.zoom), dh = (int)lroundf(h0 * sy * m.zoom);
     int foot = face ? 196 + h0 / 2 : body ? 415 : H + 8;       // le bas du cadre reste posé
-    int cy = face ? 196 - (dh - h0) / 2 : foot - dh / 2;
-    blit(*s, W / 2 + dx - dw / 2, cy + dy - dh / 2, dw, dh, walking && left);
+    int cy = stage.on ? H / 2 : face ? 196 - (dh - h0) / 2 : foot - dh / 2;
+    int lx = W / 2 + dx - dw / 2, ly = cy + dy - dh / 2; bool mirror = walking && left;
+    Sprite cur = *s;                        // copie : charger le suivant peut déplacer le cache
+    const Sprite *nx = c.fade && mix > 0 ? sprite(next) : nullptr;
+    if (nx && nx->cw == cur.cw && nx->ch == cur.ch) blitMix(cur, *nx, (uint8_t)(mix * 255), lx, ly, dw, dh, mirror);
+    else blit(cur, lx, ly, dw, dh, mirror);
   } else eyes(x ? x->name : "neutre", W / 2 + dx + look * 30, 190 + dy, c.accent, c.bg);
 }
 

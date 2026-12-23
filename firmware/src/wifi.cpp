@@ -120,7 +120,7 @@ void receiveMode(bool hasCompanion, bool (*held)(), void (*setTime)(time_t)) {
     if (!web.arg("ssid").length()) { web.send(400, "text/plain; charset=utf-8", "Nom du réseau manquant."); return; }
     netSave(web.arg("ssid"), web.arg("pass"), web.arg("ssid2"), web.arg("pass2"));
     web.send(200, "text/plain; charset=utf-8", "Enregistré.\n\nClé de la carte (à copier) :\n" + netKey() +
-             "\n\nPuis quitte par un appui long sur la carte. L'adresse de la carte s'affiche dans son menu, ligne « Maison ».");
+             "\n\nPuis quitte par un appui long sur la carte. L'adresse de la carte s'affiche dans son menu (Réglages), ligne « Maison ».");
   });
   web.on("/ia", HTTP_POST, []() { aiSaveForm(web); web.send(200, "text/plain; charset=utf-8", "IA enregistrée.\nElle sert quand la carte est sur le Wi-Fi de la maison ou le partage du téléphone."); });
   web.onNotFound([]() { web.send(404, "text/plain", "?"); });

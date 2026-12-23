@@ -90,9 +90,34 @@ int main(int argc, char **argv) {
     assert(minx < -60 && maxx > 60 && walk > 100);
     assert(wanderAt("visage", 1234).x == 0);
     assert(moveAt("saute", 120).y < -20 && moveAt("approche", 2000).zoom > 1.2f && moveAt("tombe", 10).y < -250 && moveAt("assis", 0).pose == "assis"); }
+  { Needs n; Mood m;                                             // besoins : faim, soif, bière
+    needsTick(n, m, 4 * 3600); assert(n.faim > 60 && n.soif > 90 && m.g[1] < 60);
+    Care food{"repas", "manger", "Repas", "mange", "", "Miam", -45, 0, 5, 0, 0};
+    int f = n.faim; assert(needsGive(n, m, food) && n.faim == f - 45);
+    n.faim = 0; assert(!needsGive(n, m, food));
+    Care beer{"biere", "boire", "Bière", "biere", "", "Santé", 0, -15, 10, 8, 25};
+    assert(needsGive(n, m, beer) && !n.drunk && needsGive(n, m, beer) && !n.drunk && needsGive(n, m, beer) && n.drunk);
+    needsTick(n, m, 16 * 60); assert(!n.drunk);
+    for (uint32_t t = 0; t < 40000; t += 500) assert(drunkExpr(t) && highExpr(t)); }
+  { Needs n; Mood m;                                             // joint et effets passagers
+    assert(!restExpr(n, 0));
+    Care joint{"joint", "fumer", "Joint", "fume", "", "Oh", 20, 15, 10, 10, 0, 40, ""};
+    assert(needsGive(n, m, joint) && n.high && !n.drunk && std::string(restExpr(n, 0)) == "plane");
+    needsTick(n, m, 9 * 60); assert(!n.high && !restExpr(n, 0));
+    Care coffee{"cafe", "boire", "Café", "boit", "", "Ah", 0, -15, 0, 6, 0, 0, "energie"};
+    n.soif = 50; assert(needsGive(n, m, coffee) && n.boost == BOOST_ENERGIE); needsTick(n, m, 91); assert(n.boost == BOOST_NONE); }
+  { Game g; Needs n; Mood m;                                     // jeux
+    gameStart(g, GAME_CATCH, 0, 1);
+    for (int i = 0; i < 5; i++) gameTap(g, 233 + g.x, 233 + g.y, 100 * i, i * 7);
+    assert(g.over && g.score == 5); int b = n.bonheur; gameReward(g, n, m); assert(n.bonheur > b);
+    gameStart(g, GAME_GUESS, 0, 0); uint32_t t = 0;
+    for (int i = 0; i < 5 && !g.over; i++) { gameTap(g, 100, 200, t, 8); t += 2000; gameUpdate(g, t, 0); }
+    assert(g.over && g.score == 0);
+    gameStart(g, GAME_DANCE, 0, 0); gameTap(g, 200, 200, 10, 2); assert(g.move == "salut"); gameUpdate(g, 30000, 0); assert(g.over);
+    gameStart(g, GAME_CATCH, 0, 0); for (uint32_t x = 0; x < 20000; x += 100) gameUpdate(g, x, x); assert(g.over && g.score == 0); }
   for (int i = 1; i < argc; i++) {                      // fichiers générés par le Studio
     std::ifstream f(argv[i], std::ios::binary); std::stringstream ss; ss << f.rdbuf();
-    assert(companionParse(ss.str(), c) && c.exprs.size() >= 10);
+    assert(companionParse(ss.str(), c) && c.exprs.size() >= 10 && c.care.size() >= 3 && !c.drunk.empty() && !c.high.empty() && gameByName(c.care.back().game) != GAME_NONE);
     for (int e = 0; e < EV_COUNT; e++) assert(pickLine(c, e, 0, 1) && c.expr(c.react[e].expression));
     printf("  %s : %zu expressions, lecture OK\n", c.name.c_str(), c.exprs.size());
   }

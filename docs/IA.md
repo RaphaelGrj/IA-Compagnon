@@ -4,7 +4,7 @@ La carte appelle elle-même le service d'IA, en Wi-Fi : celui de la maison, ou l
 
 ## Régler
 1. Dans le Studio, onglet **Personnalité** → « Conversation sur la carte » : activer et décrire son caractère.
-2. Sur la carte : appui long → **Recevoir (Wi-Fi)**, ouvrir la page (QR code).
+2. Sur la carte : appui long → **Réglages** → **Recevoir (Wi-Fi)**, ouvrir la page (QR code).
 3. « Wi-Fi de la maison » : le réseau, et si tu veux le partage de connexion en deuxième (2,4 GHz).
 4. « IA » : le **cerveau** (Claude, OpenAI, Mistral, Gemini, Groq, OpenRouter, Ollama sur ton PC), les **oreilles**
    (service de transcription compatible OpenAI) et la **voix** (texte seul, ElevenLabs ou compatible OpenAI).

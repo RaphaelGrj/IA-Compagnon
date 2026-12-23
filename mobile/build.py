@@ -35,7 +35,7 @@ def page():
     s = sub(s, '["carte", "Carte Waveshare"]', '["carte", "Carte"]')
     s = sub(s, "</style>", (HERE / "mobile.css").read_text(encoding="utf-8") + "</style>")
     s = sub(s, "</title>", '</title>\n<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon-192.png"><meta name="theme-color" content="#ffffff">')
-    s = sub(s, "<script>", '<script src="data.js"></script>\n<script src="backend.js"></script>\n<script>')
+    s = sub(s, "<script>", '<script src="data.js"></script>\n<script src="icons.js"></script>\n<script src="backend.js"></script>\n<script>')
     s = sub(s, 'const TOKEN = "__TOKEN__";\n', 'if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");\n')
     return s
 
@@ -67,8 +67,10 @@ def build(out=HERE / "dist"):
     shutil.rmtree(out, ignore_errors=True)
     out.mkdir(parents=True)
     data = {"events": model.EVENTS, "expressions": model.EXPRESSIONS, "fx": model.FX, "sounds": model.SOUNDS, "when": model.WHEN, "talk": model.TALK,
-            "views": model.VIEW_IMPORTANCE, "prefix": model.PREFIX, "moves": model.MOVES, "anims": anims.ANIMS, "sizes": model.SIZES, "default_move": model.DEFAULT_MOVE, "default_expr": model.DEFAULT_EXPR, "phone": True}
+            "views": model.VIEW_IMPORTANCE, "prefix": model.PREFIX, "moves": model.MOVES, "anims": anims.ANIMS, "sizes": model.SIZES, "default_move": model.DEFAULT_MOVE, "default_expr": model.DEFAULT_EXPR, "care_cats": model.CARE_CATS, "games": model.GAMES, "effects": model.EFFECTS, "default_care": model.DEFAULT_CARE, "default_drunk": model.DEFAULT_DRUNK, "boosts": model.BOOSTS, "ui_images": model.UI_IMAGES, "since_v2": model.SINCE_V2, "default_high": model.DEFAULT_HIGH, "phone": True}
     (out / "data.js").write_text("window.MODEL = %s;\n" % json.dumps(data, ensure_ascii=False), encoding="utf-8")
+    server.configure(ROOT)
+    (out / "icons.js").write_text("window.MODEL.icons = %s;\n" % json.dumps(server.icons()), encoding="utf-8")
     (out / "index.html").write_text(page(), encoding="utf-8")
     shutil.copy(HERE / "backend.js", out / "backend.js")
     public = []

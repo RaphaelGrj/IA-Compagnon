@@ -100,6 +100,13 @@ def budget(doc, sprites):
                 w, h, big = _area(p)
                 k = min(1, side / big)
                 used += int(w * k * h * k * 1.5) + 526
+    for n in model.image_names(doc):
+        p = folder / (n + ".png")
+        p = p if p.is_file() else ROOT / "studio" / "icons" / (n + ".png")
+        if p.is_file():
+            w, h, big = _area(p)
+            k = min(1, model.ICON_SIDE / big)
+            used += int(w * k * h * k * 1.5) + 526
     return {"total": int(0xCF0000 * 0.97), "used": used}
 
 
@@ -271,7 +278,7 @@ def api_import(b):
 # Liste blanche : seul ce qui fait partie du Studio est partagé (un fichier perso posé ailleurs ne part jamais).
 PUBLIC_FILES = ["README.md", "CLAUDE.md", ".gitignore", "requirements.txt", "Lancer-Studio.bat", "lancer-studio.command",
                 "lancer-studio.sh", "firmware/platformio.ini", "firmware/partitions.csv"]
-PUBLIC_DIRS = ["studio/*.py", "studio/*.html", "tools/*.py", "firmware/src/*.cpp", "firmware/src/*.h", "tests/*.py", "tests/*.cpp", "tests/*.sh", "mobile/*.py", "mobile/*.js", "mobile/*.css"]
+PUBLIC_DIRS = ["studio/*.py", "studio/*.html", "studio/icons/*.png", "tools/*.py", "firmware/src/*.cpp", "firmware/src/*.h", "tests/*.py", "tests/*.cpp", "tests/*.sh", "mobile/*.py", "mobile/*.js", "mobile/*.css"]
 
 
 def api_public(b):
@@ -503,6 +510,11 @@ def api_assistant(b):
 
 
 # ---------------------------------------------------------------- état
+def icons():
+    """Images de départ des objets, du menu et des jauges (celles du compagnon les remplacent)."""
+    return {p.stem: data_url("image/png", p.read_bytes()) for p in sorted((ROOT / "studio" / "icons").glob("*.png"))}
+
+
 def state():
     profiles = []
     for pid in ids():
@@ -519,7 +531,8 @@ def state():
     doc, sp = (load(pid), sprites_of(pid)) if pid else (None, [])
     return {"profiles": profiles, "active": pid, "doc": doc, "sprites": sp, "budget": budget(doc, sp) if doc else None,
             "model": {"events": model.EVENTS, "expressions": model.EXPRESSIONS, "fx": model.FX, "sounds": model.SOUNDS, "when": model.WHEN, "talk": model.TALK,
-                      "views": model.VIEW_IMPORTANCE, "prefix": model.PREFIX, "moves": model.MOVES, "anims": model.ANIMS, "sizes": model.SIZES},
+                      "views": model.VIEW_IMPORTANCE, "prefix": model.PREFIX, "moves": model.MOVES, "anims": model.ANIMS, "sizes": model.SIZES, "boosts": model.BOOSTS, "ui_images": model.UI_IMAGES, "icons": icons(), "default_high": model.DEFAULT_HIGH,
+                      "care_cats": model.CARE_CATS, "games": model.GAMES, "effects": model.EFFECTS, "default_care": model.DEFAULT_CARE, "default_drunk": model.DEFAULT_DRUNK},
             "tools": tools_available(), "backups": [p.name for p in sorted(BACKUPS.glob("*.zip"), key=lambda p: p.stat().st_mtime, reverse=True)] if BACKUPS.exists() else []}
 
 
