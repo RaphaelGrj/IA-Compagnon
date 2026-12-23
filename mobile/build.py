@@ -85,8 +85,11 @@ def build(out=HERE / "dist"):
     (out / "style.css").write_text(html[a + 7:b], encoding="utf-8")
     html = html[:a] + '<link rel="stylesheet" href="style.css">' + html[b + 8:]
     a, b = html.rindex("<script>"), html.rindex("</script>")
-    (out / "app.js").write_text(html[a + 8:b], encoding="utf-8")
-    (out / "index.html").write_text(html[:a] + '<script src="app.js"></script>' + html[b + 9:], encoding="utf-8")
+    js = html[a + 8:b]
+    cut = js.index("\n/* ---------- ", len(js) // 2)       # deux fichiers : chacun reste léger à mettre en ligne
+    (out / "app.js").write_text(js[:cut], encoding="utf-8")
+    (out / "app2.js").write_text(js[cut:], encoding="utf-8")
+    (out / "index.html").write_text(html[:a] + '<script src="app.js"></script>\n<script src="app2.js"></script>' + html[b + 9:], encoding="utf-8")
     for n in (192, 512):
         icon(n).save(out / ("icon-%d.png" % n))
     (out / "manifest.webmanifest").write_text(json.dumps({"name": "Studio Compagnon", "short_name": "Compagnon", "lang": "fr", "start_url": "./", "scope": "./",
