@@ -100,7 +100,7 @@ def budget(doc, sprites):
                 w, h, big = _area(p)
                 k = min(1, side / big)
                 used += int(w * k * h * k * 1.5) + 526
-    return {"total": int(0xE70000 * 0.97), "used": used}
+    return {"total": int(0xCF0000 * 0.97), "used": used}
 
 
 # ---------------------------------------------------------------- sauvegardes

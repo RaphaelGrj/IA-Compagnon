@@ -4,7 +4,7 @@
 const Backend = (() => {
 const M = window.MODEL, ID_RE = /^[a-z][a-z0-9_]{1,19}$/, NAME_RE = /^[a-z][a-z0-9_]{0,30}$/, COLOR_RE = /^#[0-9a-fA-F]{6}$/;
 const EXPR = M.expressions.map(e => e[0]), EV = M.events.map(e => e[0]), GAUGES = ["confiance", "humeur", "evasion"], MOVE_IDS = M.moves.map(m => m[0]);
-const BLOCK = 0xE70000 * 0.97;
+const BLOCK = 0xCF0000 * 0.97;
 const fail = m => { throw new Error(m); };
 
 /* ---------- modèle ---------- */
@@ -44,8 +44,11 @@ function normalize(d) {
   }
   out.expressions = ex; out.events = {};
   for (const e of EV) { const r = (d.events || {})[e] || {};
-    out.events[e] = { expression: Object.hasOwn(ex, r.expression) ? r.expression : "neutre", sound: one(M.sounds, r.sound, "none"), move: one(MOVE_IDS, r.move, M.default_move[e]), phrases: lines(r.phrases) }; }
+    out.events[e] = { expression: Object.hasOwn(ex, r.expression) ? r.expression : (Object.keys(r).length ? "neutre" : M.default_expr[e] || "neutre"), sound: one(M.sounds, r.sound, "none"), move: one(MOVE_IDS, r.move, M.default_move[e]), phrases: lines(r.phrases) }; }
   out.chatter = lines(d.chatter, true);
+  out.home = normalizeHome(d.home, ex);
+  const chat = d.chat && typeof d.chat === "object" ? d.chat : {};
+  out.chat = { enabled: !!chat.enabled, persona: Array.from(String(chat.persona || "").replace(/[\t\r\n]+/g, " ").trim()).slice(0, 600).join("") };
   return out;
 }
 const REPL = { "\u2026": "...", "\u0153": "oe", "\u0152": "OE", "\u2019": "'", "\u2018": "'", "\u2013": "-", "\u2014": "-", "\u00a0": " ", "\u202f": " " };
@@ -58,6 +61,7 @@ function deviceFile(c, have) {
   for (const [e, r] of Object.entries(c.events)) { const d = c.evolution[e] || {};
     rows.push(["E", e, ...GAUGES.map(g => d[g] || 0)], ["R", e, r.expression, r.sound, r.move], ...r.phrases.map(p => ["P", e, p.level, screenText(p.text)])); }
   rows.push(...c.chatter.map(p => ["B", p.when, p.level, screenText(p.text)]));
+  rows.push(["A", +c.chat.enabled, screenText(c.chat.persona)]);
   return rows.map(r => r.join("\t") + "\n").join("");
 }
 
@@ -283,18 +287,52 @@ function packSprite(im) {
   }
   return out;
 }
-async function devicePack(id) {
-  const c = await load(id), imgs = await images(id), side = M.sizes[c.style][c.view][0];
-  const used = [...new Set(Object.values(c.expressions).flatMap(x => x.frames.map(f => M.prefix[c.view] + f)))].filter(n => imgs[n]).sort();
-  const files = [];
-  for (const n of used) { const im = fit(await decode(imgs[n].png, 12e6, 1000), side, c.style === "pixel"); files.push(["/s/" + n + ".spr", packSprite(im)]); }
-  files.push(["/c.txt", enc(deviceFile(c, new Set(used)))]);          // en dernier : un envoi coupé ne laisse pas un compagnon à moitié
-  const total = files.reduce((t, f) => t + f[1].length, 0);
-  if (total > BLOCK) fail(`trop d'images pour la carte : ${(total / 1048576).toFixed(1)} Mo (maximum ${(BLOCK / 1048576).toFixed(1)} Mo)`);
+function cpk(files) {
   const parts = [enc("CPK1")];
   for (const [name, data] of files) { const len = new DataView(new ArrayBuffer(4)); len.setUint32(0, data.length, true); parts.push(new Uint8Array([name.length]), enc(name), len, data); }
   parts.push(new Uint8Array([0]));
-  return { name: `compagnon-${c.id}.cpk`, blob: new Blob(parts, { type: "application/octet-stream" }), images: used.length, size: total };
+  return new Blob(parts, { type: "application/octet-stream" });
+}
+function normalizeHome(h, ex) {          // même règles que studio/model.py (normalize_home)
+  h = h && typeof h === "object" ? h : {};
+  const text = (v, n) => Array.from(String(v || "").replace(/[\t\r\n]+/g, " ").trim()).slice(0, n).join("");
+  const url = String(h.url || "").trim().replace(/\/+$/, "").slice(0, 80), seen = new Set(EV);
+  const out = { enabled: !!h.enabled, url: /^http:\/\/[A-Za-z0-9.\-]+(:\d{1,5})?$/.test(url) ? url : "", reactions: [], actions: [] };
+  for (const r of (h.reactions || []).slice(0, 20)) {
+    const id = String(r.id || "");
+    if (!/^[a-z][a-z0-9_]{0,30}$/.test(id) || seen.has(id)) continue;
+    seen.add(id);
+    out.reactions.push({ id, label: text(r.label, 30) || id, expression: Object.hasOwn(ex, r.expression) ? r.expression : "neutre",
+      sound: M.sounds.includes(r.sound) ? r.sound : "none", move: MOVE_IDS.includes(r.move) ? r.move : "immobile", text: text(r.text, 90) });
+  }
+  for (const a of (h.actions || []).slice(0, 8)) {
+    const hook = String(a.webhook || "").trim();
+    out.actions.push({ on: a.on === "menu" || EV.includes(a.on) ? a.on : "menu", label: text(a.label, 24), webhook: /^[A-Za-z0-9_-]{1,64}$/.test(hook) ? hook : "" });
+  }
+  return out;
+}
+function homeFile(c) {
+  const h = c.home, rows = [["H", +h.enabled, h.url], ...h.reactions.map(r => ["HR", r.id, r.expression, r.sound, r.move, screenText(r.text)]),
+    ...h.actions.filter(a => a.webhook).map(a => ["HA", a.on, a.webhook, screenText(a.label) || a.webhook])];
+  return rows.map(r => r.join("\t") + "\n").join("");
+}
+async function devicePack(id, settings, have) {
+  const c = await load(id);
+  if (settings) return { name: `maison-${c.id}.cpk`, blob: cpk([["/h.txt", enc(homeFile(c))]]), images: 0, size: 0 };
+  const imgs = await images(id), side = M.sizes[c.style][c.view][0];
+  const used = [...new Set(Object.values(c.expressions).flatMap(x => x.frames.map(f => M.prefix[c.view] + f)))].filter(n => imgs[n]).sort();
+  const files = [];
+  for (const n of used) { const im = fit(await decode(imgs[n].png, 12e6, 1000), side, c.style === "pixel"); files.push(["/s/" + n + ".spr", packSprite(im)]); }
+  files.push(["/h.txt", enc(homeFile(c))]);
+  files.push(["/c.txt", enc(deviceFile(c, new Set(used)))]);          // en dernier : un envoi coupé ne laisse pas un compagnon à moitié
+  const total = files.reduce((t, f) => t + f[1].length, 0);
+  if (total > BLOCK) fail(`trop d'images pour la carte : ${(total / 1048576).toFixed(1)} Mo (maximum ${(BLOCK / 1048576).toFixed(1)} Mo)`);
+  if (have) {                          // mise à jour : seulement ce que la carte n'a pas, et la liste de ce qu'il faut garder
+    const changed = files.filter(([n, d]) => have[n] !== crc32(d));
+    const keep = enc(c.id + "\n" + files.map(f => f[0]).join("\n"));
+    return { name: `maj-${c.id}.cpk`, blob: cpk([["/sync.txt", keep], ...changed]), images: changed.filter(f => f[0].startsWith("/s/")).length, size: changed.reduce((t, f) => t + f[1].length, 0), changed: changed.length };
+  }
+  return { name: `compagnon-${c.id}.cpk`, blob: cpk(files), images: used.length, size: total };
 }
 
 /* ---------- état et routes ---------- */
@@ -343,7 +381,7 @@ const POST = {
   "/api/slice": sliceSheet, "/api/grid": gridSheet,
   "/api/backup": async () => ({ name: await backup("manuel") }),
   "/api/restore": async b => { const snap = await get("bk/" + b.name); if (!snap) fail("sauvegarde introuvable"); await backup("avant-restauration"); await tx("readwrite", s => { s.delete(range("doc/")); s.delete(range("img/")); for (const [k, v] of snap) s.put(v, k); }); },
-  "/api/pack": b => devicePack(b.id),
+  "/api/pack": b => devicePack(b.id, b.settings, b.have),
 };
 // Première ouverture : on installe le compagnon public livré avec l'appli.
 let ready;

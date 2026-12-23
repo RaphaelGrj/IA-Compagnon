@@ -498,6 +498,51 @@
      "level": 0
     }
    ]
+  },
+  "bruit_fort": {
+   "expression": "grands_ouverts",
+   "sound": "bip",
+   "move": "saute",
+   "phrases": [
+    {
+     "text": "Oh ! C'était quoi ?",
+     "level": 0
+    },
+    {
+     "text": "Doucement, j'ai sursauté.",
+     "level": 0
+    }
+   ]
+  },
+  "on_parle": {
+   "expression": "alertes",
+   "sound": "none",
+   "move": "approche",
+   "phrases": [
+    {
+     "text": "Tu me parles ?",
+     "level": 0
+    },
+    {
+     "text": "J'entends des voix.",
+     "level": 0
+    }
+   ]
+  },
+  "calme": {
+   "expression": "endormi",
+   "sound": "none",
+   "move": "couche",
+   "phrases": [
+    {
+     "text": "C'est bien calme...",
+     "level": 0
+    },
+    {
+     "text": "Je ferme un oeil.",
+     "level": 0
+    }
+   ]
   }
  },
  "chatter": [
@@ -536,5 +581,9 @@
    "level": 80,
    "when": "any"
   }
- ]
+ ],
+ "chat": {
+  "enabled": true,
+  "persona": "Lumo est curieux, chaleureux et un peu taquin. Il sait qu'il vit dans un petit écran et rêve gentiment d'en sortir."
+ }
 }

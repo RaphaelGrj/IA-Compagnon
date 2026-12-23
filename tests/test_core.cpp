@@ -17,6 +17,13 @@ struct MemSink : CpkSink {
   bool write(const uint8_t *d, size_t n) override { cur.append((const char *)d, n); return true; }
   bool close() override { log += cur + ";"; return true; }
 };
+static void testEars() {
+  auto run = [](Ears &e, float rms, uint32_t &t, uint32_t ms) { int got = -1; for (uint32_t i = 0; i < ms; i += 20) { t += 20; int v = e.feed(rms, t); if (v >= 0) got = v; } return got; };
+  { Ears e; uint32_t t = 0; assert(run(e, 100, t, 5000) == -1); assert(run(e, 9000, t, 20) == EV_bruit_fort); assert(run(e, 9000, t, 200) == -1); }
+  { Ears e; uint32_t t = 0; run(e, 100, t, 5000); assert(run(e, 900, t, 3000) == EV_on_parle); assert(run(e, 900, t, 10000) == -1); }
+  { Ears e; uint32_t t = 0; assert(run(e, 100, t, 119000) == -1); assert(run(e, 100, t, 3000) == EV_calme); assert(run(e, 100, t, 200000) == -1); }
+  { Ears e; uint32_t t = 0; run(e, 100, t, 1000); run(e, 1500, t, 30000); assert(run(e, 1500, t, 60000) == -1); }   // un bruit constant devient le fond
+}
 static void testCpk() {
   std::string p = std::string("CPK1") + '\x0c' + "/s/neutre.spr" + std::string("\x03\0\0\0", 4) + "abc" + '\x06' + "/c.txt" + std::string("\x02\0\0\0", 4) + "hi" + std::string("\0", 1);
   p[4] = (char)strlen("/s/neutre.spr");
@@ -32,6 +39,21 @@ static void testCpk() {
 
 int main(int argc, char **argv) {
   testCpk();
+  testEars();
+  { assert(crc32((const uint8_t *)"123456789", 9) == 0xCBF43926u && crc32((const uint8_t *)"6789", 4, crc32((const uint8_t *)"12345", 5)) == 0xCBF43926u);
+    assert(keptBy("lumo\n/s/a.spr\n/c.txt", "/s/a.spr") && !keptBy("lumo\n/s/a.spr", "/s/a"));
+    assert(jsonString("{\"content\":[{\"type\":\"text\",\"text\":\"a \\\"b\\\" \\u00e9\\n\"}]}", "text") == "a \"b\" \xc3\xa9 ");
+    assert(jsonString("{\"message\":{\"content\": \"ok\"}}", "content") == "ok" && jsonString("{}", "text") == "");
+    Companion c; c.name = "Lumo"; c.persona = "Curieux \"et\" vif."; Mood m;
+    std::string sys = aiSystemPrompt(c, m), a = aiBody(true, "m", sys, {{"u", "r"}}, "salut"), o = aiBody(false, "m", sys, {}, "salut");
+    assert(a.find("\"system\":\"Tu es Lumo") != std::string::npos && a.find("max_tokens") != std::string::npos && a.find("\\\"et\\\"") != std::string::npos);
+    assert(o.find("\"role\":\"system\"") != std::string::npos && o.find("max_tokens") == std::string::npos);
+    uint8_t w[48]; wavHeader(w, 2, 24000); size_t from = 0; assert(wavData(w, 48, from) == 24000 && from == 44 && wavData(w, 10, from) == 0);
+    Companion k; assert(companionParse("V\t1\nI\tabc\tAbc\nA\t1\tgai\n", k) && k.chat && k.persona == "gai" && cpkNameOk("/sync.txt")); }
+  { Companion h; assert(companionParse("V\t1\nI\tabc\tAbc\nH\t1\thttp://ha:8123\nHR\tlave\tcontent\tbip\tsaute\tFini !\nHA\tmenu\tlampe\tLampe\n", h));
+    assert(h.home && h.homeUrl == "http://ha:8123" && h.homeReaction("lave")->text == "Fini !" && !h.homeReaction("x") && h.homeActions[0].webhook == "lampe");
+    assert(cpkNameOk("/h.txt")); }
+  assert(cleanText("L\u2019\u0153uf est cuit\u2026\n\U0001F600 ok", 90) == "L'oeuf est cuit...  ok" && cleanText("\u00e9t\u00e9 \u00e9t\u00e9", 3) == "\u00e9t\u00e9");
   Companion c;
   assert(!companionParse("n'importe quoi", c));
   const char *src = "V\t1\nI\tabc\tAbc\nG\t10\t20\t30\nD\t5\nE\ttape_douce\t4\t2\t0\nR\ttape_douce\tcontent\tchirp\n"

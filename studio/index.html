@@ -113,12 +113,12 @@ const evName = id => (S.model.events.find(e => e[0] === id) || [id, id])[1];
 const L = n => (S.model.expressions.find(e => e[0] === n) || [0, 0, 0, n])[3];
 const slug = t => t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9_]+/g, "_").replace(/^[^a-z]+|_+$/g, "");
 const modal = on => $("#modal").style.display = on ? "flex" : "none";
-const TABS = [["compagnons", "Compagnons"], ["perso", "Personnalité"], ["images", "Images"], ["ia", "IA (prompts)"], ["expr", "Expressions"], ["react", "Réactions"], ["essai", "Essayer"], ["carte", "Carte Waveshare"], ["partage", "Partager"], ["histo", "Historique"], ["aide", "Aide"]];
+const TABS = [["compagnons", "Compagnons"], ["perso", "Personnalité"], ["images", "Images"], ["ia", "IA (prompts)"], ["expr", "Expressions"], ["react", "Réactions"], ["maison", "Maison"], ["essai", "Essayer"], ["carte", "Carte Waveshare"], ["partage", "Partager"], ["histo", "Historique"], ["aide", "Aide"]];
 function render() {
   clearInterval(timer); modal(false);
   $("#nav").innerHTML = TABS.map(([k, l]) => `<button class="${k === tab ? "on" : ""}" data-t="${k}">${l}</button>`).join("");
   $("#who").innerHTML = opts(S.profiles.map(p => [p.id, p.name + (p.private ? " 🔒" : "")]), S.active);
-  const v = { compagnons: vList, perso: vPerso, images: vImages, ia: vIA, expr: vExpr, react: vReact, essai: vEssai, carte: vCarte, partage: vPartage, histo: vHisto, aide: vAide }[tab];
+  const v = { compagnons: vList, perso: vPerso, images: vImages, ia: vIA, expr: vExpr, react: vReact, maison: vMaison, essai: vEssai, carte: vCarte, partage: vPartage, histo: vHisto, aide: vAide }[tab];
   $("#main").onclick = null; $("#main").oninput = null; $("#main").onchange = null; v();
 }
 $("#nav").onclick = e => { const t = e.target.dataset.t; if (t) { tab = t; render(); } };
@@ -165,7 +165,9 @@ function vPerso() {
       <div class="row"><label>Nom <input data-p="name" value="${esc(D.name)}" maxlength="30"></label><label><input type="checkbox" data-p="private" ${D.private ? "checked" : ""}> privé (usage personnel)</label></div>
       <div class="row"><input class="grow" data-p="description" value="${esc(D.description)}" placeholder="En une phrase" maxlength="300"></div></div>
     <div class="card"><h2>Caractère (pour l'intelligence artificielle)</h2><textarea rows="9" data-p="system_prompt" placeholder="Tu es … coincé dans un petit écran rond …">${esc(D.system_prompt)}</textarea>
-      <div class="row"><button class="b sec" id="cp">Copier le texte</button></div><p class="hint">La conversation vocale n'est pas encore dans le firmware : ce texte est prêt pour la suite. Pour juger le ton maintenant, colle-le dans une conversation avec une IA.</p></div>
+      <div class="row"><button class="b sec" id="cp">Copier le texte</button></div><p class="hint">Pour une IA sur ton ordinateur ou ton téléphone.</p></div>
+    <div class="card"><h2>Conversation sur la carte</h2><label><input type="checkbox" data-p="chat.enabled" ${D.chat.enabled ? "checked" : ""}> Activée</label><textarea rows="4" data-p="chat.persona" maxlength="600" placeholder="En quelques phrases : son caractère, sa façon de parler, ce qu'il sait de sa situation">${esc(D.chat.persona)}</textarea>
+      <p class="hint">Ce texte, avec son nom, quelques phrases de bavardage et son humeur, le garde dans son personnage. Le choix de l'IA et les clés se font sur la page de la carte.</p></div>
     <div class="card"><h2>Évolution avec le temps</h2><table>${D.levels.map((l, i) => `<tr><td style="width:150px">À partir de <input type="number" min="0" max="100" data-p="levels.${i}.from" value="${l.from}" style="width:70px"></td><td><input style="width:100%" data-p="levels.${i}.note" value="${esc(l.note)}" placeholder="Comment il se comporte à ce stade" maxlength="200"></td></tr>`).join("")}</table>
       <p class="hint">Chaque réplique peut exiger un niveau de confiance (onglet Réactions) : de nouvelles phrases apparaissent à mesure qu'il te connaît.</p></div></div>
     <div><div class="card"><h2>Tempérament</h2>${G.map(([k, l]) => `<div class="row"><span style="width:130px">${l} au départ</span><input type="number" min="0" max="100" data-p="gauges.${k}" value="${D.gauges[k]}" style="width:80px"></div>`).join("")}
@@ -491,6 +493,42 @@ function vReact() {
     if (t.add) { at(t.add).push(t.add === "chatter" ? { text: "", level: 0, when: "any" } : { text: "", level: 0 }); setDirty(); vReact(); scrollTo(0, y); }
     else if (t.rm) { const ks = t.rm.split("."), i = +ks.pop(); at(ks.join(".")).splice(i, 1); setDirty(); vReact(); scrollTo(0, y); }
     else if (t.try) { tab = "essai"; render(); fire(t.try); } };
+}
+
+/* ---------- Maison (Home Assistant) ---------- */
+const haCall = id => `action: rest_command.compagnon\ndata:\n  evenement: ${id}`;
+let homePack = null;
+function vMaison() {
+  const h = D.home, sel = (p, list, cur) => `<select data-p="${p}">${opts(list, cur)}</select>`;
+  const on = [["menu", "Bouton dans le menu de la carte"], ...S.model.events.map(e => [e[0], e[1]])];
+  const reactions = h.reactions.map((r, i) => `<div class="card"><div class="row"><input class="grow" data-p="home.reactions.${i}.label" value="${esc(r.label)}" maxlength="30" placeholder="Nom"><code>${esc(r.id)}</code><button class="b sec s" data-rm="reactions.${i}">✕ Supprimer</button></div>
+      <div class="row"><input class="grow" data-p="home.reactions.${i}.text" value="${esc(r.text)}" maxlength="90" placeholder="Phrase affichée"></div>
+      <div class="row"><label>Expression ${sel(`home.reactions.${i}.expression`, Object.keys(D.expressions).map(n => [n, L(n)]), r.expression)}</label><label>Son ${sel(`home.reactions.${i}.sound`, S.model.sounds, r.sound)}</label><label>Mouvement ${sel(`home.reactions.${i}.move`, S.model.moves, r.move)}</label></div>
+      <div class="row"><button class="b sec s" data-try="${i}">▶ Essayer</button><button class="b sec s" data-copy="${i}">Copier pour Home Assistant</button></div></div>`).join("");
+  const actions = h.actions.map((a, i) => `<div class="row"><input data-p="home.actions.${i}.label" value="${esc(a.label)}" maxlength="24" placeholder="Nom (ex. Lumière bureau)">${sel(`home.actions.${i}.on`, on, a.on)}<input class="grow" data-p="home.actions.${i}.webhook" value="${esc(a.webhook)}" maxlength="64" placeholder="identifiant du webhook"><button class="b sec s" data-rm="actions.${i}">✕</button></div>`).join("");
+  const send = S.model.phone
+    ? `<p class="hint">Carte : appui long → Recevoir (Wi-Fi). Connecte le téléphone et envoie ce petit fichier sur sa page : les images ne sont pas renvoyées.</p><button class="b" id="hp">Créer le fichier des réglages</button> <a href="http://192.168.4.1/" target="_blank" rel="noopener">Ouvrir la page de la carte</a><div id="hr"></div>`
+    : `<p class="hint">Ces réglages partent avec le compagnon (onglet Carte, en USB).</p>`;
+  $("#main").innerHTML = `<div class="card"><h2>Home Assistant</h2><label><input type="checkbox" id="hon" ${h.enabled ? "checked" : ""}> Activé pour « ${esc(D.name)} »</label><p class="hint">Désactivé, la carte refuse les messages de la maison et n'envoie rien. Les réglages ci-dessous sont gardés.</p></div>
+    <div class="card"><h2>La maison parle au compagnon</h2><p class="hint">Une réaction par chose à annoncer : lave-linge, sonnette, poubelles… Home Assistant l'appelle par son identifiant.</p>
+      <div class="row"><input id="nr" class="grow" maxlength="30" placeholder="Nouvelle réaction (ex. Lave-linge)"><button class="b sec" id="addr">＋ Ajouter</button></div></div>${reactions}
+    <div class="card"><h2>Le compagnon commande la maison</h2><p class="hint">Un geste, ou un bouton du menu (4 au plus), appelle un webhook : crée dans Home Assistant une automatisation « Webhook » avec le même identifiant.</p>
+      <div class="row"><label class="grow">Adresse de Home Assistant <input data-p="home.url" value="${esc(h.url)}" placeholder="http://192.168.1.10:8123" style="width:100%"></label></div>${actions}<div class="row"><button class="b sec" id="adda" ${h.actions.length >= 8 ? "disabled" : ""}>＋ Action</button></div></div>
+    <div class="card"><h2>Envoyer sur la carte</h2>${send}</div>`;
+  bindFields();
+  const redo = () => { const y = scrollY; setDirty(); vMaison(); scrollTo(0, y); };
+  $("#hon").onchange = e => { h.enabled = e.target.checked; setDirty(); };
+  $("#addr").onclick = () => {
+    const label = $("#nr").value.trim(), id = slug(label).slice(0, 31);
+    if (!id || h.reactions.length >= 20 || h.reactions.some(r => r.id === id) || S.model.events.some(e => e[0] === id)) return toast("Nom vide, déjà pris, ou 20 réactions atteintes", true);
+    h.reactions.push({ id, label, expression: D.expressions.alertes ? "alertes" : "neutre", sound: "chirp", move: "saute", text: label + " !" }); redo();
+  };
+  $("#adda").onclick = () => { h.actions.push({ on: "menu", label: "", webhook: "" }); redo(); };
+  $("#main").onclick = e => { const t = e.target.dataset;
+    if (t.rm) { const [k, i] = t.rm.split("."); h[k].splice(+i, 1); redo(); }
+    else if (t.copy !== undefined) navigator.clipboard.writeText(haCall(h.reactions[+t.copy].id)).then(() => toast("Copié : à coller dans une automatisation"), () => toast(haCall(h.reactions[+t.copy].id)));
+    else if (t.try !== undefined) { const r = h.reactions[+t.try]; tab = "essai"; render(); show(r.expression, r.text, r.move); if ($("#snd")?.checked) beep(r.sound); } };
+  if (S.model.phone) $("#hp").onclick = async () => { if (!await save()) return; try { homePack = await api("/api/pack", { id: D.id, settings: true }); download(homePack); $("#hr").innerHTML = `<div class="msg ok">${esc(homePack.name)} est dans Téléchargements.</div>`; } catch (e) { toast(e.message, true); } };
 }
 
 /* ---------- Essayer ---------- */

@@ -13,8 +13,11 @@ EVENTS = [
     ("tentative_evasion", "Tentative d'évasion", "Au hasard, selon la jauge d'évasion", True),
     ("batterie_faible", "Batterie faible", "15 % ou moins", True), ("en_charge", "En charge", "USB branché", True),
     ("deplacement_gps", "En balade", "Carte avec GPS : vitesse de marche détectée", True),
-    ("notification", "Notification", "Pas encore détectée par la carte : déclenchable depuis le Studio", False),
+    ("notification", "Notification", "Message envoyé par Home Assistant (Wi-Fi de la maison)", True),
     ("bonne_nuit", "Bonne nuit", "Vers 22 h 30, si la carte est à l'heure", True),
+    ("bruit_fort", "Bruit fort", "Claquement de mains, choc sonore (micro)", True),
+    ("on_parle", "On parle", "Des voix ou un son continu près de lui (micro, sans comprendre les mots)", True),
+    ("calme", "Au calme", "Deux minutes sans bruit, écran allumé (micro)", True),
 ]
 EVENT_IDS = [e[0] for e in EVENTS]
 EXPRESSIONS = [  # nom, importance, consigne de dessin, libellé affiché
@@ -59,7 +62,10 @@ MOVES = [("immobile", "Sur place"), ("saute", "Saute"), ("approche", "S'approche
 MOVE_IDS = [m[0] for m in MOVES]
 DEFAULT_MOVE = {"reveil": "salut", "tape_douce": "saute", "tapes_repetees": "secoue", "caresse": "approche", "secoue": "tombe", "incline": "immobile",
                 "face_contre_table": "cache", "pose_45": "assis", "ignore_longtemps": "assis", "tentative_evasion": "toque", "batterie_faible": "couche",
-                "en_charge": "assis", "deplacement_gps": "marche", "notification": "salut", "bonne_nuit": "couche"}
+                "en_charge": "assis", "deplacement_gps": "marche", "notification": "salut", "bonne_nuit": "couche",
+                "bruit_fort": "saute", "on_parle": "approche", "calme": "couche"}
+# Expression d'un événement absent du fichier (compagnons créés avant le micro).
+DEFAULT_EXPR = {"bruit_fort": "grands_ouverts", "on_parle": "alertes", "calme": "endormi"}
 EXPR_NAMES = [e[0] for e in EXPRESSIONS]
 # Taille des images gardées (côté du cadre) et agrandissement à l'écran, selon le style et le mode.
 SIZES = {"3d": {"visage": (320, 1.25), "portrait": (350, 1.2), "corps": (284, 1.2)},
@@ -144,11 +150,49 @@ def normalize(d):
     out["events"] = {}
     for e in EVENT_IDS:
         r = (d.get("events") or {}).get(e) or {}
-        out["events"][e] = {"expression": r.get("expression") if r.get("expression") in ex else "neutre",
+        out["events"][e] = {"expression": r.get("expression") if r.get("expression") in ex else ("neutre" if r else DEFAULT_EXPR.get(e, "neutre")),
                             "sound": r.get("sound") if r.get("sound") in SOUNDS else "none",
                             "move": r.get("move") if r.get("move") in MOVE_IDS else DEFAULT_MOVE[e], "phrases": _lines(r.get("phrases"))}
     out["chatter"] = _lines(d.get("chatter"), True)
+    out["home"] = normalize_home(d.get("home"), ex)
+    chat = d.get("chat") if isinstance(d.get("chat"), dict) else {}
+    out["chat"] = {"enabled": bool(chat.get("enabled")), "persona": _text(chat.get("persona"), 600)}
     return out
+
+
+ACTION_ON = ["menu"] + EVENT_IDS
+URL_RE = re.compile(r"^http://[A-Za-z0-9.\-]+(:\d{1,5})?$")
+HOOK_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
+
+
+def normalize_home(h, ex):
+    """Réglages Home Assistant : activés ou non, réactions ajoutées par l'utilisateur, actions vers la maison."""
+    h = h if isinstance(h, dict) else {}
+    url = str(h.get("url") or "").strip().rstrip("/")[:80]
+    out = {"enabled": bool(h.get("enabled")), "url": url if URL_RE.match(url) else "", "reactions": [], "actions": []}
+    seen = set(EVENT_IDS)
+    for r in (h.get("reactions") or [])[:20]:
+        rid = str(r.get("id", ""))
+        if not NAME_RE.match(rid) or rid in seen:
+            continue
+        seen.add(rid)
+        out["reactions"].append({"id": rid, "label": _text(r.get("label"), 30) or rid, "expression": r.get("expression") if r.get("expression") in ex else "neutre",
+                                 "sound": r.get("sound") if r.get("sound") in SOUNDS else "none", "move": r.get("move") if r.get("move") in MOVE_IDS else "immobile",
+                                 "text": _text(r.get("text"), 90)})
+    for a in (h.get("actions") or [])[:8]:
+        hook = str(a.get("webhook") or "").strip()
+        out["actions"].append({"on": a.get("on") if a.get("on") in ACTION_ON else "menu", "label": _text(a.get("label"), 24),
+                               "webhook": hook if HOOK_RE.match(hook) else ""})
+    return out
+
+
+def home_file(c):
+    """Fichier des réglages maison, à part : il peut être envoyé seul à la carte."""
+    h = c["home"]
+    rows = [["H", int(h["enabled"]), h["url"]]]
+    rows += [["HR", r["id"], r["expression"], r["sound"], r["move"], screen_text(r["text"])] for r in h["reactions"]]
+    rows += [["HA", a["on"], a["webhook"], screen_text(a["label"]) or a["webhook"]] for a in h["actions"] if a["webhook"]]
+    return "".join("\t".join(str(v) for v in r) + "\n" for r in rows)
 
 
 def screen_text(t):
@@ -175,4 +219,5 @@ def device_file(c, have):
         rows.append(["R", e, r["expression"], r["sound"], r["move"]])
         rows += [["P", e, p["level"], screen_text(p["text"])] for p in r["phrases"]]
     rows += [["B", p["when"], p["level"], screen_text(p["text"])] for p in c["chatter"]]
+    rows += [["A", int(c["chat"]["enabled"]), screen_text(c["chat"]["persona"])]]
     return "".join("\t".join(str(v) for v in r) + "\n" for r in rows)

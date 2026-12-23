@@ -23,6 +23,73 @@ static bool codecInit() {
   return true;
 }
 
+// Micros : ES7210 en I2S standard (MIC1 et MIC2), mêmes horloges que le haut-parleur. Séquence du pilote
+// espressif/es7210 (esp-bsp) pour 16 kHz avec MCLK = 4,096 MHz. Non testé sur carte.
+static bool micInit() {
+  auto w = [](uint8_t reg, uint8_t v) { Wire.beginTransmission(ADDR_MIC); Wire.write(reg); Wire.write(v); return Wire.endTransmission() == 0; };
+  if (!w(0x00, 0xFF)) return false;
+  w(0x00, 0x32); w(0x09, 0x30); w(0x0A, 0x30);
+  w(0x23, 0x2A); w(0x22, 0x0A); w(0x21, 0x2A); w(0x20, 0x0A);   // filtres passe-haut
+  w(0x11, 0x60); w(0x12, 0x00);                                 // I2S 16 bits, sans TDM
+  w(0x40, 0xC3); w(0x41, 0x70); w(0x42, 0x70);                  // alimentation et polarisation
+  for (uint8_t r = 0x43; r <= 0x46; r++) w(r, 0x1A);            // gain 30 dB
+  for (uint8_t r = 0x47; r <= 0x4A; r++) w(r, 0x08);
+  w(0x07, 0x20); w(0x02, 0xC1); w(0x04, 0x01); w(0x05, 0x00);   // horloges 16 kHz
+  w(0x06, 0x04); w(0x4B, 0x0F); w(0x4C, 0x0F);
+  w(0x00, 0x71); w(0x00, 0x41);
+  return true;
+}
+static volatile float micRms = -1;
+static volatile uint32_t playedAt = 0;
+static volatile bool playing = false;
+static int16_t *volatile rec = nullptr;
+static volatile size_t recLen = 0, recMax = 0;
+static bool hasMic = false;
+static void micTask(void *) {
+  static int16_t buf[640];
+  for (;;) {
+    size_t n = i2s.readBytes((char *)buf, sizeof buf) / 2;
+    if (n < 2) { vTaskDelay(10); continue; }
+    float mean = 0, sum = 0;
+    for (size_t i = 0; i < n; i++) mean += buf[i];
+    mean /= n;
+    for (size_t i = 0; i < n; i++) sum += (buf[i] - mean) * (buf[i] - mean);
+    micRms = sqrtf(sum / n);
+    int16_t *to = rec;
+    if (to) { size_t k = min(n, (size_t)(recMax - recLen)); memcpy(to + recLen, buf, k * 2); recLen += k; }
+  }
+}
+float micLevel() {
+  if (rec) return -2;
+  if (playing || (playedAt && millis() - playedAt < 600)) { micRms = -1; return -2; }
+  float v = micRms; micRms = -1;
+  return v;
+}
+
+// Enregistre jusqu'à un silence après la parole (8 s au plus). Renvoie 0 si personne n'a parlé.
+size_t micRecord(int16_t *out, size_t room) {
+  if (!hasMic) return 0;
+  while (playing || (playedAt && millis() - playedAt < 300)) delay(20);
+  recLen = 0; recMax = room; rec = out;
+  uint32_t start = millis(), lastVoice = 0;
+  float floor = 0; int blocks = 0; size_t seen = 0;
+  while (recLen < room && millis() - start < 9000) {
+    delay(100);
+    if (recLen <= seen) continue;
+    float sum = 0;
+    for (size_t i = seen; i < recLen; i++) sum += (float)out[i] * out[i];
+    float rms = sqrtf(sum / (recLen - seen)); seen = recLen;
+    if (++blocks <= 3) floor = blocks == 1 ? rms : min(floor, rms);
+    else if (rms > constrain(floor * 3, 250.f, 1500.f)) lastVoice = millis();
+    if (lastVoice && millis() - lastVoice > 1200) break;
+    if (!lastVoice && millis() - start > 5000) break;
+  }
+  rec = nullptr;
+  delay(60);                                    // le temps que la tâche du micro finisse son bloc
+  size_t n = recLen;
+  return lastVoice ? n : 0;
+}
+
 struct Note { uint8_t wave; float f0, f1; uint16_t at, dur; float vol; };   // 0 scie, 1 triangle, 2 ronron
 struct Sound { const char *name; uint8_t n; Note notes[3]; };
 static const Sound SOUNDS[] = {
@@ -33,7 +100,7 @@ static const Sound SOUNDS[] = {
   {"alarme", 3, {{1, 880, 660, 0, 160, .6f}, {1, 880, 660, 220, 160, .6f}, {1, 880, 660, 440, 160, .6f}}},
   {"melodie", 3, {{1, 523, 523, 0, 180, .5f}, {1, 659, 659, 200, 180, .5f}, {1, 784, 784, 400, 320, .5f}}},
 };
-struct Job { uint8_t sound, volume; };
+struct Job { uint8_t sound, volume; int16_t *pcm; size_t n; int rate; };
 
 static void play(const Sound &s, int pct) {
   static int16_t buf[256];
@@ -58,12 +125,29 @@ static void play(const Sound &s, int pct) {
   memset(buf, 0, sizeof buf); i2s.write((uint8_t *)buf, 512);
 }
 
+// voix venue du réseau : ramenée à 16 kHz
+static void playPcm(const int16_t *s, size_t n, int rate, int pct) {
+  static int16_t buf[256];
+  float step = (float)rate / FS;
+  size_t len = 0;
+  for (float at = 0; at + 1 < n; at += step) {
+    size_t i = (size_t)at; float u = at - i;
+    buf[len++] = (int16_t)((s[i] + (s[i + 1] - s[i]) * u) * pct / 100);
+    if (len == 256) { i2s.write((uint8_t *)buf, sizeof buf); len = 0; }
+  }
+  memset(buf + len, 0, (256 - len) * 2); i2s.write((uint8_t *)buf, sizeof buf);
+}
+
 static void task(void *) {
   Job j;
   for (;;) if (xQueueReceive(queue, &j, portMAX_DELAY)) {
+    playing = true;
     digitalWrite(PIN_PA_EN, HIGH);
-    play(SOUNDS[j.sound], j.volume == 1 ? 25 : j.volume == 2 ? 55 : 100);
+    int pct = j.volume == 1 ? 25 : j.volume == 2 ? 55 : 100;
+    if (j.pcm) { playPcm(j.pcm, j.n, j.rate, pct); free(j.pcm); }
+    else play(SOUNDS[j.sound], pct);
     delay(30); digitalWrite(PIN_PA_EN, LOW);
+    playedAt = millis(); playing = false;
   }
 }
 
@@ -75,12 +159,15 @@ void audioInit() {
   if (!i2s.begin(I2S_MODE_STD, FS, I2S_DATA_BIT_WIDTH_16BIT, I2S_SLOT_MODE_MONO, I2S_STD_SLOT_BOTH)) { Serial.println("audio: I2S en echec"); return; }
   queue = xQueueCreate(3, sizeof(Job));
   xTaskCreatePinnedToCore(task, "audio", 4096, nullptr, 1, nullptr, 0);
+  hasMic = micInit();
+  if (hasMic) xTaskCreatePinnedToCore(micTask, "micro", 4096, nullptr, 1, nullptr, 0);
+  else Serial.println("audio: micro absent");
 #endif
 }
 void soundPlay(const std::string &name, int volume) {
   if (!queue || volume <= 0) return;
   for (uint8_t i = 0; i < sizeof SOUNDS / sizeof *SOUNDS; i++)
-    if (name == SOUNDS[i].name) { Job j = {i, (uint8_t)volume}; xQueueSend(queue, &j, 0); return; }
+    if (name == SOUNDS[i].name) { Job j = {i, (uint8_t)volume, nullptr, 0, 0}; xQueueSend(queue, &j, 0); return; }
 }
 
 Power gPow;
@@ -110,4 +197,8 @@ void powerPoll(bool force) {
     if (mv < 2500) pct = -1;
   }
   gPow.pct = gPow.battery ? pct : -1;
+}
+void soundPcm(int16_t *pcm, size_t n, int rate, int volume) {
+  Job j = {0, (uint8_t)volume, pcm, n, rate};
+  if (!queue || volume <= 0 || xQueueSend(queue, &j, 0) != pdTRUE) free(pcm);
 }

@@ -40,6 +40,20 @@ def page():
     return s
 
 
+def light(raw):
+    """Même archive, images en palette : quatre fois moins à télécharger."""
+    src, out = zipfile.ZipFile(io.BytesIO(raw)), io.BytesIO()
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+        for n in src.namelist():
+            d = src.read(n)
+            if n.endswith(".png"):
+                b = io.BytesIO()
+                Image.open(io.BytesIO(d)).convert("RGBA").quantize(64, method=Image.Quantize.FASTOCTREE).save(b, "PNG", optimize=True)
+                d = b.getvalue()
+            z.writestr(n, d)
+    return out.getvalue()
+
+
 def icon(n):
     im = Image.new("RGB", (512, 512), "#0b1420")
     d = ImageDraw.Draw(im)
@@ -53,7 +67,7 @@ def build(out=HERE / "dist"):
     shutil.rmtree(out, ignore_errors=True)
     out.mkdir(parents=True)
     data = {"events": model.EVENTS, "expressions": model.EXPRESSIONS, "fx": model.FX, "sounds": model.SOUNDS, "when": model.WHEN, "talk": model.TALK,
-            "views": model.VIEW_IMPORTANCE, "prefix": model.PREFIX, "moves": model.MOVES, "anims": anims.ANIMS, "sizes": model.SIZES, "default_move": model.DEFAULT_MOVE}
+            "views": model.VIEW_IMPORTANCE, "prefix": model.PREFIX, "moves": model.MOVES, "anims": anims.ANIMS, "sizes": model.SIZES, "default_move": model.DEFAULT_MOVE, "default_expr": model.DEFAULT_EXPR, "phone": True}
     (out / "data.js").write_text("window.MODEL = %s;\n" % json.dumps(data, ensure_ascii=False), encoding="utf-8")
     (out / "index.html").write_text(page(), encoding="utf-8")
     shutil.copy(HERE / "backend.js", out / "backend.js")
@@ -62,10 +76,17 @@ def build(out=HERE / "dist"):
         if (d / "companion.json").is_file() and d.name == "generic":
             server.configure(ROOT)
             if not server.load(d.name)["private"]:
-                (out / "generic.zip").write_bytes(server.export_bytes(d.name))
+                (out / "generic.zip").write_bytes(light(server.export_bytes(d.name)))
                 public.append(d.name)
     if public != ["generic"]:
         raise SystemExit("le compagnon public « generic » est introuvable")
+    html = (out / "index.html").read_text(encoding="utf-8")
+    a, b = html.index("<style>"), html.index("</style>")
+    (out / "style.css").write_text(html[a + 7:b], encoding="utf-8")
+    html = html[:a] + '<link rel="stylesheet" href="style.css">' + html[b + 8:]
+    a, b = html.rindex("<script>"), html.rindex("</script>")
+    (out / "app.js").write_text(html[a + 8:b], encoding="utf-8")
+    (out / "index.html").write_text(html[:a] + '<script src="app.js"></script>' + html[b + 9:], encoding="utf-8")
     for n in (192, 512):
         icon(n).save(out / ("icon-%d.png" % n))
     (out / "manifest.webmanifest").write_text(json.dumps({"name": "Studio Compagnon", "short_name": "Compagnon", "lang": "fr", "start_url": "./", "scope": "./",

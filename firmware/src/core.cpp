@@ -1,4 +1,5 @@
 #include "core.h"
+#include <string.h>
 #include <math.h>
 #include <stdlib.h>
 
@@ -22,6 +23,10 @@ static std::vector<std::string> split(const std::string &s, char sep) {
 }
 static int num(const std::string &s) { return atoi(s.c_str()); }
 
+const HomeReaction *Companion::homeReaction(const std::string &id) const {
+  for (const HomeReaction &r : homeReactions) if (r.id == id) return &r;
+  return nullptr;
+}
 bool companionParse(const std::string &text, Companion &c) {
   c = Companion();
   bool version = false;
@@ -41,6 +46,10 @@ bool companionParse(const std::string &text, Companion &c) {
     else if (k == "E" && n >= 5) { int ev = eventByName(f[1]); if (ev >= 0) for (int i = 0; i < 3; i++) c.react[ev].d[i] = num(f[2 + i]); }
     else if (k == "R" && n >= 4) { int ev = eventByName(f[1]); if (ev >= 0) { c.react[ev].expression = f[2]; c.react[ev].sound = f[3]; if (n >= 5) c.react[ev].move = f[4]; } }
     else if (k == "P" && n >= 4) { int ev = eventByName(f[1]); if (ev >= 0) c.react[ev].lines.push_back({num(f[2]), "", f[3]}); }
+    else if (k == "A" && n >= 2) { c.chat = num(f[1]) != 0; c.persona = n >= 3 ? f[2] : ""; }
+    else if (k == "H" && n >= 2) { c.home = num(f[1]) != 0; c.homeUrl = n >= 3 ? f[2] : ""; }
+    else if (k == "HR" && n >= 5) c.homeReactions.push_back({f[1], f[2], f[3], f[4], n >= 6 ? f[5] : ""});
+    else if (k == "HA" && n >= 3) c.homeActions.push_back({f[1], f[2], n >= 4 ? f[3] : f[2]});
     else if (k == "B" && n >= 4) c.chatter.push_back({num(f[2]), f[1], f[3]});
   }
   return version;
@@ -121,6 +130,45 @@ int Motion::feed(float x, float y, float z, uint32_t now) {
   return -1;
 }
 
+void Ears::deaf(uint32_t now) { window = now; heard = blocks = 0; lastSound = now; }
+
+int Ears::feed(float rms, uint32_t now) {
+  if (!init) { init = true; floor = rms > 50 ? rms : 50; window = lastSound = now; return -1; }
+  float over = floor * 2.5f > 400 ? floor * 2.5f : 400;       // au-dessus : ce n'est plus le bruit de fond
+  float loud = floor * 8 > 4000 ? floor * 8 : 4000;
+  floor += (rms - floor) * (rms < floor ? 0.2f : 0.002f);
+  if (floor < 50) floor = 50;
+  if (rms > over) { lastSound = now; calmDone = false; heard++; }
+  blocks++;
+  if (rms > loud && (!loudAt || now - loudAt > 8000)) { loudAt = now; window = now; heard = blocks = 0; return EV_bruit_fort; }
+  if (now - window >= 1500) {                                // « on parle » : du son pendant une bonne part de 1,5 s
+    bool voice = heard * 100 >= blocks * 40 && (!voiceAt || now - voiceAt > 30000) && (!loudAt || now - loudAt > 3000);
+    window = now; heard = blocks = 0;
+    if (voice) { voiceAt = now; return EV_on_parle; }
+  }
+  if (!calmDone && now - lastSound > 120000) { calmDone = true; return EV_calme; }
+  return -1;
+}
+
+std::string cleanText(const std::string &s, size_t n) {
+  std::string out; size_t count = 0;
+  for (size_t i = 0; i < s.size() && count < n;) {
+    unsigned char c = s[i];
+    size_t len = c < 0x80 ? 1 : (c >> 5) == 6 ? 2 : (c >> 4) == 14 ? 3 : (c >> 3) == 30 ? 4 : 1;
+    if (i + len > s.size()) break;
+    std::string ch = s.substr(i, len); i += len;
+    if (ch == "\u2019" || ch == "\u2018") ch = "'";
+    else if (ch == "\u0153") ch = "oe";
+    else if (ch == "\u2026") ch = "...";
+    else if (len == 1 && (c < 32 || c >= 127)) ch = c == '\n' || c == '\t' ? " " : "";
+    else if (len == 2 && c != 0xC2 && c != 0xC3) ch = "";     // au-delà du latin-1
+    else if (len > 2) ch = "";
+    if (ch.empty()) continue;
+    out += ch; count++;
+  }
+  return out;
+}
+
 float nmeaSpeedKmh(const std::string &line) {
   if (line.size() < 10 || line[0] != '$' || line.compare(3, 3, "RMC")) return -1;
   size_t star = line.find('*'); if (star == std::string::npos || star + 2 >= line.size()) return -1;
@@ -188,7 +236,8 @@ Move moveAt(const std::string &move, uint32_t ms) {
 }
 
 bool cpkNameOk(const std::string &n) {
-  if (n == "/c.txt") return true;
+  if (n == "/h.txt") return true;
+  if (n == "/c.txt" || n == "/sync.txt") return true;
   if (n.size() < 8 || n.size() > 42 || n.compare(0, 3, "/s/") != 0 || n.compare(n.size() - 4, 4, ".spr") != 0) return false;
   for (size_t i = 3; i < n.size() - 4; i++) if (!((n[i] >= 'a' && n[i] <= 'z') || (n[i] >= '0' && n[i] <= '9') || n[i] == '_')) return false;
   return true;
@@ -217,4 +266,112 @@ bool CpkReader::feed(const uint8_t *d, size_t n, CpkSink &out) {
   }
   if (step == 5 && i < n) { /* octets en trop : ignorés */ }
   return step != 6;
+}
+
+uint32_t crc32(const uint8_t *d, size_t n, uint32_t crc) {
+  crc = ~crc;
+  for (size_t i = 0; i < n; i++) { crc ^= d[i]; for (int k = 0; k < 8; k++) crc = (crc >> 1) ^ (0xEDB88320u & (0u - (crc & 1))); }
+  return ~crc;
+}
+bool keptBy(const std::string &list, const std::string &name) {
+  return ("\n" + list + "\n").find("\n" + name + "\n") != std::string::npos;
+}
+std::string jsonEscape(const std::string &s) {
+  std::string out;
+  for (unsigned char c : s) {
+    if (c == '"' || c == '\\') { out += '\\'; out += (char)c; }
+    else if (c < 32) out += ' ';
+    else out += (char)c;
+  }
+  return out;
+}
+static void utf8(std::string &o, uint32_t u) {
+  if (u < 0x80) o += (char)u;
+  else if (u < 0x800) { o += (char)(0xC0 | u >> 6); o += (char)(0x80 | (u & 63)); }
+  else if (u < 0x10000) { o += (char)(0xE0 | u >> 12); o += (char)(0x80 | ((u >> 6) & 63)); o += (char)(0x80 | (u & 63)); }
+  else { o += (char)(0xF0 | u >> 18); o += (char)(0x80 | ((u >> 12) & 63)); o += (char)(0x80 | ((u >> 6) & 63)); o += (char)(0x80 | (u & 63)); }
+}
+static int hex4(const std::string &s, size_t i) {
+  int v = 0;
+  for (int k = 0; k < 4; k++) {
+    char c = i + k < s.size() ? s[i + k] : 'x';
+    int d = c >= '0' && c <= '9' ? c - '0' : (c | 32) >= 'a' && (c | 32) <= 'f' ? (c | 32) - 'a' + 10 : -1;
+    if (d < 0) return -1;
+    v = v * 16 + d;
+  }
+  return v;
+}
+std::string jsonString(const std::string &j, const char *key) {
+  std::string want = std::string("\"") + key + "\"";
+  for (size_t at = j.find(want); at != std::string::npos; at = j.find(want, at + 1)) {
+    size_t i = j.find_first_not_of(" \t\r\n", at + want.size());
+    if (i == std::string::npos || j[i] != ':') continue;          // c'était une valeur, pas la clé
+    i = j.find_first_not_of(" \t\r\n", i + 1);
+    if (i == std::string::npos || j[i] != '"') continue;          // valeur non textuelle
+    std::string out;
+    for (i++; i < j.size() && j[i] != '"'; i++) {
+      if (j[i] != '\\' || i + 1 >= j.size()) { out += j[i]; continue; }
+      char e = j[++i];
+      if (e == 'n' || e == 't' || e == 'r') out += ' ';
+      else if (e == 'u') {
+        int u = hex4(j, i + 1);
+        if (u < 0) continue;
+        i += 4;
+        if (u >= 0xD800 && u < 0xDC00 && i + 6 < j.size() && j[i + 1] == '\\' && j[i + 2] == 'u') {
+          int v = hex4(j, i + 3);
+          if (v >= 0xDC00 && v < 0xE000) { u = 0x10000 + ((u - 0xD800) << 10) + (v - 0xDC00); i += 6; }
+        }
+        utf8(out, u);
+      } else out += e;
+    }
+    return out;
+  }
+  return "";
+}
+// les textes de c.txt sont en UTF-8 : ils vont tels quels dans la demande
+std::string aiSystemPrompt(const Companion &c, const Mood &m) {
+  std::string s = "Tu es " + c.name + ", un petit compagnon qui vit dans un écran rond. Tu restes toujours dans ce personnage. ";
+  if (!c.persona.empty()) s += "Ton caractère : " + c.persona + " ";
+  if (!c.chatter.empty()) {
+    s += "Ta façon de parler, par exemple :";
+    for (size_t i = 0; i < c.chatter.size() && i < 4; i++) s += " \"" + c.chatter[i].text + "\"";
+    s += ". ";
+  }
+  auto level = [](int v) { return v < 34 ? "faible" : v < 67 ? "moyenne" : "forte"; };
+  s += std::string("En ce moment : confiance ") + level(m.g[0]) + ", bonne humeur " + level(m.g[1]) + ", envie de sortir de l'écran " + level(m.g[2]) + ". ";
+  s += "Réponds en français, en une ou deux phrases très courtes, 90 caractères au plus, sans émoji ni mise en forme. "
+       "Si on te demande sérieusement si tu es une vraie personne, dis que tu es un programme.";
+  return s;
+}
+std::string aiBody(bool anthropic, const std::string &model, const std::string &system,
+                   const std::vector<std::pair<std::string, std::string>> &history, const std::string &said) {
+  auto msg = [](const char *role, const std::string &t) { return std::string("{\"role\":\"") + role + "\",\"content\":\"" + jsonEscape(t) + "\"}"; };
+  std::string m;
+  if (!anthropic) m = msg("system", system) + ",";
+  for (const auto &h : history) m += msg("user", h.first) + "," + msg("assistant", h.second) + ",";
+  m += msg("user", said);
+  std::string b = "{\"model\":\"" + jsonEscape(model) + "\",";
+  if (anthropic) b += "\"max_tokens\":200,\"system\":\"" + jsonEscape(system) + "\",";
+  return b + "\"messages\":[" + m + "]}";
+}
+static void le(uint8_t *p, uint32_t v, int n) { for (int i = 0; i < n; i++) p[i] = v >> (8 * i); }
+static uint32_t rd32(const uint8_t *p) { return p[0] | p[1] << 8 | p[2] << 16 | (uint32_t)p[3] << 24; }
+void wavHeader(uint8_t *h, size_t samples, int rate) {
+  memcpy(h, "RIFF", 4); le(h + 4, 36 + samples * 2, 4); memcpy(h + 8, "WAVEfmt ", 8); le(h + 16, 16, 4);
+  le(h + 20, 1, 2); le(h + 22, 1, 2); le(h + 24, rate, 4); le(h + 28, rate * 2, 4); le(h + 32, 2, 2); le(h + 34, 16, 2);
+  memcpy(h + 36, "data", 4); le(h + 40, samples * 2, 4);
+}
+int wavData(const uint8_t *w, size_t n, size_t &from) {
+  if (n < 44 || memcmp(w, "RIFF", 4) || memcmp(w + 8, "WAVE", 4)) return 0;
+  int rate = 0;
+  for (size_t i = 12; i + 8 <= n;) {
+    uint32_t len = rd32(w + i + 4);
+    if (!memcmp(w + i, "fmt ", 4) && i + 24 <= n) {
+      if (w[i + 8] != 1 || w[i + 10] != 1 || w[i + 22] != 16) return 0;   // PCM mono 16 bits seulement
+      rate = rd32(w + i + 12);
+    } else if (!memcmp(w + i, "data", 4)) { from = i + 8; return rate >= 8000 && rate <= 48000 ? rate : 0; }
+    if (len > n) break;
+    i += 8 + len + (len & 1);
+  }
+  return 0;
 }

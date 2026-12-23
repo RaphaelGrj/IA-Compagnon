@@ -2,6 +2,7 @@
 // avec une expression, un son et une réplique. Tout son contenu vient de /c.txt et /s/*.spr (Studio).
 #include <Wire.h>
 #include <LittleFS.h>
+#include <WiFi.h>
 #include <Preferences.h>
 #include "TouchDrvCSTXXX.hpp"
 #include "SensorPCF85063.hpp"
@@ -49,17 +50,34 @@ static void say(const char *text, const std::string &expression, uint32_t now) {
   shownUntil = now + 2500 + shownText.size() * 60;
 }
 
+static const char *lastEvent = "";
+static uint32_t lastEventAt = 0;
+// appel des webhooks prévus pour ce geste (pas plus d'un toutes les 3 s par action)
+static void homeActions(const char *on) {
+  static std::vector<uint32_t> last;
+  if (!comp.home || comp.homeUrl.empty()) return;
+  last.resize(comp.homeActions.size(), 0);
+  for (size_t i = 0; i < comp.homeActions.size(); i++) {
+    const HomeAction &a = comp.homeActions[i];
+    if (a.on != on || (last[i] && millis() - last[i] < 3000)) continue;
+    last[i] = millis();
+    netAction(comp.homeUrl + "/api/webhook/" + a.webhook, std::string("{\"evenement\":\"") + on + "\"}");
+  }
+}
 // user : l'événement vient de la personne (réveille l'écran et remet le compteur d'inactivité à zéro)
-static void trigger(int ev, bool user) {
+static void trigger(int ev, bool user, const char *text = nullptr) {
   uint32_t now = millis();
-  if (ev < 0 || ev >= EV_COUNT) return;
+  if (ev < 0 || ev >= EV_COUNT || aiBusy()) return;      // une conversation en cours n'est pas interrompue
   if (user) lastActivity = now;
   moodApply(mood, comp, ev, dayNow); moodDirty = true;
   const Reaction &r = comp.react[ev];
-  say(pickLine(comp, ev, mood.g[0], esp_random()), r.expression, now);
+  const char *line = pickLine(comp, ev, mood.g[0], esp_random());
+  say(text && *text ? text : line, r.expression, now);
   shownMove = r.move;
   soundPlay(r.sound, volume);
   screenUntil = now + 12000;
+  lastEvent = EVENT_NAMES[ev]; lastEventAt = now;
+  if (!text) homeActions(EVENT_NAMES[ev]);      // pas pour ce que la maison vient d'envoyer (boucle)
   if (!screenOn) setScreen(true);
   nextChatter = now + chatterDelayMs(TALKS[talk]);
   Serial.printf("evenement %s\n", EVENT_NAMES[ev]);
@@ -76,6 +94,57 @@ static void setClock(time_t t) {
   if (hasRtc && t > 1700000000) rtc.setDateTime(u.tm_year + 1900, u.tm_mon + 1, u.tm_mday, u.tm_hour, u.tm_min, u.tm_sec);
   readClock();
 }
+// ---------- la maison : ce que Home Assistant envoie et lit ----------
+static int homeEvent(const std::string &name, const char *text) {
+  if (!comp.home) return 403;
+  if (const HomeReaction *r = comp.homeReaction(name)) {      // réaction ajoutée dans le Studio
+    uint32_t now = millis();
+    say(text ? text : r->text.c_str(), r->expression, now);
+    shownMove = r->move;
+    soundPlay(r->sound, volume);
+    screenUntil = now + 12000;
+    if (!screenOn) setScreen(true);
+    static std::string keep; keep = r->id; lastEvent = keep.c_str(); lastEventAt = now;
+    return 200;
+  }
+  int ev = eventByName(name);
+  if (ev < 0) return 400;
+  trigger(ev, false, text ? text : "");
+  return 200;
+}
+static std::string homeState() {
+  if (!comp.home) return "{}";
+  char b[256];
+  snprintf(b, sizeof b, "{\"confiance\":%d,\"humeur\":%d,\"evasion\":%d,\"batterie\":%d,\"en_charge\":%s,\"ecran\":%s,\"evenement\":\"%s\",\"depuis\":%lu}",
+           mood.g[0], mood.g[1], mood.g[2], gPow.pct, gPow.usb ? "true" : "false", screenOn ? "true" : "false",
+           lastEvent, (unsigned long)((millis() - lastEventAt) / 1000));
+  return b;
+}
+static void homeTime(const struct tm &t) {
+  if (hasRtc) rtc.setDateTime(t.tm_year + 1900, t.tm_mon + 1, t.tm_mday, t.tm_hour, t.tm_min, t.tm_sec);
+  readClock();
+}
+// ---------- conversation ----------
+static std::string lastReply;
+static bool talkTo(const std::string &text) {
+  if (!comp.chat) return false;
+  if (!aiAsk(aiSystemPrompt(comp, mood), text, volume)) return false;
+  lastReply.clear(); lastActivity = millis(); menu = false;
+  if (!screenOn) setScreen(true);
+  return true;
+}
+static std::string replyText() { return lastReply; }
+static void showStatus(const char *m) { canvas->fillScreen(RGB565_BLACK); drawCentered(m, 233, RGB565_WHITE); canvas->flush(); }
+static void handleAi(uint32_t now) {
+  int state; std::string text;
+  while (aiPoll(state, text)) {
+    lastActivity = now; screenUntil = now + 30000;
+    say(state == AI_LISTENING ? "J'écoute..." : state == AI_THINKING ? "..." : text.c_str(), state == AI_LISTENING ? "alertes" : "neutre", now);
+    if (state == AI_LISTENING || state == AI_THINKING) shownUntil = now + 45000;
+    if (state == AI_REPLY) { lastReply = text; shownUntil = now + 6000 + text.size() * 80; nextChatter = now + chatterDelayMs(TALKS[talk]); }
+  }
+}
+
 static bool longPress() {
   static uint32_t since = 0;
   static bool released = false;                   // le doigt qui a ouvert ce mode doit d'abord se lever
@@ -86,27 +155,76 @@ static bool longPress() {
 }
 
 // ---------- menu (appui long) ----------
+static bool homeMenu = false;
+static std::vector<const HomeAction *> menuActions() {
+  std::vector<const HomeAction *> v;
+  if (comp.home) for (const HomeAction &a : comp.homeActions) if (a.on == "menu" && v.size() < 4) v.push_back(&a);
+  return v;
+}
+static void drawRows(const std::vector<std::string> &rows) {
+  canvas->fillScreen(RGB565_BLACK);
+  for (size_t i = 0; i < rows.size(); i++) {
+    canvas->drawRoundRect(88, 62 + i * 62, 290, 52, 26, comp.accent);
+    drawCentered(rows[i].c_str(), 95 + i * 62, RGB565_WHITE);
+  }
+}
+static bool canTalk() { return comp.chat && aiReady(); }
 static void drawMenu() {
+  if (homeMenu) {
+    std::vector<std::string> rows;
+    for (const HomeAction *a : menuActions()) rows.push_back(a->label);
+    rows.push_back(netLabel()); rows.push_back("Retour");
+    drawRows(rows); return;
+  }
+  if (canTalk()) {
+    std::vector<std::string> rows = {"Parler", std::string("Bavardage : ") + TALKS[talk], volume ? "Son : " + std::to_string(volume) : "Son : coupé",
+                                     "Lumière : " + std::to_string(bright), netLabel(), "Recevoir (Wi-Fi)", "Retour"};
+    canvas->fillScreen(RGB565_BLACK);
+    for (int i = 0; i < 7; i++) {
+      canvas->drawRoundRect(88, 62 + i * 54, 290, 46, 23, comp.accent);
+      drawCentered(rows[i].c_str(), 92 + i * 54, RGB565_WHITE);
+    }
+    if (gPow.pct >= 0) { char p[16]; snprintf(p, sizeof p, "%d %%", gPow.pct); drawCentered(p, 45, RGB565_WHITE); }
+    return;
+  }
   char a[40], b[40], c[40];
   snprintf(a, sizeof a, "Bavardage : %s", TALKS[talk]);
   snprintf(b, sizeof b, volume ? "Son : %d" : "Son : coupé", volume);
   snprintf(c, sizeof c, "Lumière : %d", bright);
-  const char *rows[] = {a, b, c, "Recevoir (Wi-Fi)", "Retour"};
+  std::string home = netLabel();
+  const char *rows[] = {a, b, c, home.c_str(), "Recevoir (Wi-Fi)", "Retour"};
   canvas->fillScreen(RGB565_BLACK);
-  for (int i = 0; i < 5; i++) {
-    canvas->drawRoundRect(83, 68 + i * 70, 300, 58, 29, comp.accent);
-    drawCentered(rows[i], 104 + i * 70, RGB565_WHITE);
+  for (int i = 0; i < 6; i++) {
+    canvas->drawRoundRect(88, 62 + i * 62, 290, 52, 26, comp.accent);
+    drawCentered(rows[i], 95 + i * 62, RGB565_WHITE);
   }
   if (gPow.pct >= 0) { char p[16]; snprintf(p, sizeof p, "%d %%", gPow.pct); drawCentered(p, 45, RGB565_WHITE); }
 }
 static void menuTap(int y) {
-  int i = (y - 68) / 70;
-  if (y < 68 || i > 4) return;
+  int i = (y - 62) / 62;
+  if (!homeMenu && canTalk()) {                   // une ligne de plus, en tête : « Parler »
+    i = (y - 62) / 54 - 1;
+    if (y < 62 || i > 5) return;
+    if (i < 0) {
+      menu = false;
+      if (!talkTo("")) say(WiFi.status() == WL_CONNECTED ? "Mes oreilles ne sont pas réglées." : "Je n'ai pas de Wi-Fi.", "neutre", millis());
+      return;
+    }
+  } else if (y < 62 || i > 5) return;
+  if (homeMenu) {
+    auto list = menuActions();
+    if (i < (int)list.size()) {
+      if (!comp.homeUrl.empty()) { netAction(comp.homeUrl + "/api/webhook/" + list[i]->webhook, "{\"evenement\":\"menu\"}"); soundPlay("bip", volume); }
+    } else if (i == (int)list.size()) netToggle();
+    else if (i == (int)list.size() + 1) homeMenu = false;
+    return;
+  }
   if (i == 0) { talk = (talk + 1) % 3; prefs.putUChar("talk", talk); }
   if (i == 1) { volume = (volume + 1) % 4; prefs.putUChar("vol", volume); soundPlay("bip", volume); }
   if (i == 2) { bright = bright % 5 + 1; prefs.putUChar("bright", bright); setScreen(true); }
-  if (i == 3) { if (moodDirty) saveMood(); receiveMode(true, longPress, setClock); }
-  if (i == 4) menu = false;
+  if (i == 3) { if (menuActions().empty()) netToggle(); else homeMenu = true; }
+  if (i == 4 && !aiBusy()) { if (moodDirty) saveMood(); netStop(); receiveMode(true, longPress, setClock); }
+  if (i == 5) menu = false;
 }
 
 // ---------- tactile : tape, tapes répétées, caresse, appui long ----------
@@ -123,7 +241,7 @@ static void handleTouch(uint32_t now) {
     if (swallow) trigger(EV_reveil, true);
   }
   if (down && (abs(lx - sx) > 60 || abs(ly - sy) > 60)) moved = true;
-  if (down && !swallow && !moved && !longDone && now - since > 1200) { longDone = true; menu = !menu; }
+  if (down && !swallow && !moved && !longDone && now - since > 1200) { longDone = true; menu = !menu; homeMenu = false; }
   if (!down && was && !swallow && !longDone) {
     if (menu) menuTap(ly);
     else if (moved) trigger(EV_caresse, true);
@@ -146,6 +264,18 @@ static void handleMotion(uint32_t now) {
   if (ev < 0) return;
   if (!screenOn && ev == EV_secoue) ev = EV_reveil;
   trigger(ev, ev != EV_face_contre_table);
+}
+
+static void handleSound(uint32_t now) {
+  static Ears ears;
+  float level = micLevel();
+  if (level == -1) return;
+  // son de la carte, menu ou doigt sur l'écran : ce n'est pas quelqu'un d'autre qui fait du bruit
+  if (level < 0 || menu || aiBusy() || now - lastActivity < 1500) { ears.deaf(now); return; }
+  int ev = ears.feed(level, now);
+  // on ne rallume pas l'écran pour un bruit : la batterie y passerait
+  if (ev < 0 || !screenOn || (ev != EV_bruit_fort && (int32_t)(shownUntil - now) > 0)) return;
+  trigger(ev, false);
 }
 
 static void handleGps(uint32_t now) {
@@ -212,6 +342,9 @@ void setup() {
   std::string text;
   File f = LittleFS.open("/c.txt", "r");
   if (f) { text.resize(f.size()); f.read((uint8_t *)&text[0], text.size()); f.close(); }
+  File hf = LittleFS.open("/h.txt", "r");                  // réglages maison, envoyés à part
+  if (hf && !text.empty()) { std::string extra(hf.size(), 0); hf.read((uint8_t *)&extra[0], extra.size()); text += extra; }
+  if (hf) hf.close();
   if (text.empty() || !companionParse(text, comp)) { setScreen(true); receiveMode(false, longPress, setClock); }   // pas encore de compagnon
 
   prefs.begin(comp.id.substr(0, 15).c_str(), false);
@@ -226,6 +359,7 @@ void setup() {
   audioInit();
   Serial1.begin(9600, SERIAL_8N1, PIN_GPS_RX, PIN_GPS_TX);
   readClock();
+  netInit(homeEvent, homeState, homeTime, talkTo, replyText, showStatus);
   setScreen(true);
   canvas->fillScreen(RGB565_BLACK); drawCentered("...", 233, comp.accent); canvas->flush();
   preloadSprites(comp);
@@ -240,8 +374,11 @@ void loop() {
 
   handleTouch(now);
   handleMotion(now);
+  handleSound(now);
   handleGps(now);
   handleSerial();
+  netPoll();
+  handleAi(millis());
   now = millis();
 
   if (now - lastSlow > 2000) {
@@ -269,7 +406,7 @@ void loop() {
 
   if (menu) { if (now - lastActivity > 15000) menu = false; drawMenu(); canvas->flush(); delay(30); return; }
 
-  if (now > nextChatter && (int32_t)(now - shownUntil) > 0) {
+  if (!aiBusy() && now > nextChatter && (int32_t)(now - shownUntil) > 0) {
     nextChatter = now + chatterDelayMs(TALKS[talk]);
     const char *t = pickChatter(comp, hourNow, mood.g[0], esp_random());
     if (t) say(t, "neutre", now);

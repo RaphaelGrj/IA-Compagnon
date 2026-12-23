@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "studio"))
 import model  # noqa: E402
 
-FS_MAX = int(0xE70000 * 0.97)
+FS_MAX = int(0xCF0000 * 0.97)
 
 
 def pack(im):
@@ -44,6 +44,7 @@ def build(pid, root=ROOT, out=None):
         if max(im.size) > side:
             im.thumbnail((side, side), Image.NEAREST if c["style"] == "pixel" else Image.LANCZOS)
         (out / "s" / (n + ".spr")).write_bytes(pack(im))
+    (out / "h.txt").write_text(model.home_file(c), encoding="utf-8", newline="\n")
     (out / "c.txt").write_text(model.device_file(c, set(used)), encoding="utf-8", newline="\n")
     total = sum(f.stat().st_size for f in out.rglob("*") if f.is_file())
     if total > FS_MAX:

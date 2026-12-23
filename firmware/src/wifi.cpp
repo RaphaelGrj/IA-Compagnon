@@ -1,7 +1,8 @@
 // Réception d'un compagnon envoyé par le téléphone : la carte crée son réseau Wi-Fi et sert une petite page.
 #include <WiFi.h>
 #include <WebServer.h>
-#include <LittleFS.h>
+#include <Preferences.h>
+#include "qrcode.h"
 #include "app.h"
 
 static const char PAGE[] PROGMEM = R"HTML(<!doctype html><html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -9,53 +10,82 @@ static const char PAGE[] PROGMEM = R"HTML(<!doctype html><html lang="fr"><meta c
 <h2>Envoyer un compagnon</h2><p>Choisis le fichier <b>.cpk</b> créé par le Studio (dans Téléchargements).</p>
 <input type="file" id="f" style="font:inherit;width:100%"><p><button id="b" style="font:inherit;padding:12px 22px;border:0;border-radius:12px;background:#e39a5b;color:#fff">Envoyer</button></p>
 <progress id="p" max="100" value="0" style="width:100%"></progress><p id="m"></p>
-<script>b.onclick=()=>{const file=f.files[0];if(!file){m.textContent="Choisis d'abord le fichier.";return}
+<hr><h2>Wi-Fi de la maison</h2><p>Pour l'heure et Home Assistant (réseau 2,4 GHz). Reste dans la carte.</p>
+<form method="post" action="/maison"><p><input name="ssid" placeholder="Nom du réseau" maxlength="32" required style="font:inherit;width:100%"><p><input name="pass" type="password" placeholder="Mot de passe" maxlength="63" style="font:inherit;width:100%">
+<p>Deuxième réseau, facultatif (partage de connexion du téléphone) :</p>
+<p><input name="ssid2" placeholder="Nom du partage" maxlength="32" style="font:inherit;width:100%"><p><input name="pass2" type="password" placeholder="Mot de passe" maxlength="63" style="font:inherit;width:100%">
+<p><button class="g">Enregistrer</button></form>
+<p>Clé de la carte (pour l'appli et Home Assistant) : <b style="user-select:all">%CLE%</b></p>
+<hr><h2>IA (conversation)</h2><p>Les clés restent dans la carte. Une clé laissée vide est conservée tant que l'adresse ne change pas.</p>
+<form method="post" action="/ia">
+<h3>Cerveau</h3><p><select id="pre"><option value="">Choisir un service...</option></select>
+<p><select name="type" id="type"><option value="openai">API compatible OpenAI</option><option value="anthropic">API Anthropic (Claude)</option></select>
+<p><input name="url" id="url" placeholder="Adresse de l'API" value="%url%"><p><input name="mod" id="mod" placeholder="Nom du modèle" value="%mod%"><p><input name="cle" type="password" placeholder="Clé d'API">
+<h3>Oreilles (ta voix en texte)</h3><p><input name="surl" id="surl" placeholder="Adresse (compatible OpenAI)" value="%surl%"><p><input name="smod" id="smod" placeholder="Modèle" value="%smod%"><p><input name="scle" type="password" placeholder="Clé d'API">
+<h3>Voix du compagnon</h3><p><select name="voix" id="voix"><option value="0">Texte seulement</option><option value="11">ElevenLabs</option><option value="1">API compatible OpenAI</option></select>
+<p><input name="turl" id="turl" placeholder="Adresse" value="%turl%"><p><input name="tmod" id="tmod" placeholder="Modèle" value="%tmod%"><p><input name="tvoix" placeholder="Identifiant de la voix" value="%tvoix%"><p><input name="tcle" type="password" placeholder="Clé d'API">
+<p><button class="g">Enregistrer l'IA</button></form>
+<style>input,select,button.g{font:inherit;width:100%;box-sizing:border-box;padding:6px}button.g{padding:12px;border:0;border-radius:12px;background:#e39a5b;color:#fff}</style>
+<script>type.value="%type%"||"openai";voix.value="%voix%"||"0";
+const P={"Claude (Anthropic)":["anthropic","https://api.anthropic.com/v1","claude-haiku-5-5"],"OpenAI":["openai","https://api.openai.com/v1",""],"Mistral":["openai","https://api.mistral.ai/v1","mistral-small-latest"],
+"Gemini (Google)":["openai","https://generativelanguage.googleapis.com/v1beta/openai",""],"Groq":["openai","https://api.groq.com/openai/v1",""],"OpenRouter":["openai","https://openrouter.ai/api/v1",""],"Sur mon PC (Ollama)":["openai","http://192.168.1.10:11434/v1",""]};
+for(const n in P)pre.add(new Option(n));pre.onchange=()=>{const v=P[pre.value];if(v){type.value=v[0];url.value=v[1];mod.value=v[2]}};
+surl.onfocus=()=>{if(!surl.value){surl.value="https://api.groq.com/openai/v1";smod.value="whisper-large-v3-turbo"}};
+voix.onchange=()=>{if(voix.value=="11"){turl.value="https://api.elevenlabs.io/v1";tmod.value="eleven_flash_v2_5"}};
+b.onclick=()=>{const file=f.files[0];if(!file){m.textContent="Choisis d'abord le fichier.";return}
 const d=new FormData();d.append("cpk",file,"compagnon.cpk");const x=new XMLHttpRequest();
 x.open("POST","/upload?t="+Math.floor(Date.now()/1000-new Date().getTimezoneOffset()*60));b.disabled=true;m.textContent="Envoi en cours, ne ferme pas la page.";
 x.upload.onprogress=e=>{p.value=100*e.loaded/e.total};x.onload=()=>{m.textContent=x.responseText;b.disabled=x.status==200};
 x.onerror=()=>{m.textContent="Connexion perdue : vérifie le Wi-Fi puis recommence.";b.disabled=false};x.send(d)}</script></body></html>)HTML";
 
 static WebServer web(80);
-static CpkReader reader;
-static bool failed = false, started = false;
-static uint32_t received = 0;
 
-struct FsSink : CpkSink {
-  File f;
-  bool wiped = false;
-  void wipe() {                                   // l'ancien compagnon n'est effacé que si le paquet est valide
-    LittleFS.remove("/c.txt");
-    for (;;) {
-      File dir = LittleFS.open("/s");
-      if (!dir) break;
-      File e = dir.openNextFile();
-      if (!e) break;
-      String path = e.path(); e.close(); dir.close();
-      if (!LittleFS.remove(path)) break;
-    }
-    LittleFS.mkdir("/s");
-    wiped = true;
-  }
-  bool open(const std::string &name, uint32_t size) override {
-    if (!wiped) wipe();
-    if (LittleFS.totalBytes() - LittleFS.usedBytes() < size + 8192) return false;
-    f = LittleFS.open(name.c_str(), "w");
-    return (bool)f;
-  }
-  bool write(const uint8_t *d, size_t n) override { return f.write(d, n) == n; }
-  bool close() override { f.close(); return true; }
-};
-static FsSink sink;
+// QR code (bibliothèque fournie avec l'ESP32) : modules noirs sur carré blanc, centré.
+static void drawQr(esp_qrcode_handle_t qr) {
+  int n = esp_qrcode_get_size(qr), px = 240 / n, side = n * px, x = (W - side) / 2, y = 222 - side / 2;
+  canvas->fillRoundRect(x - 14, y - 14, side + 28, side + 28, 12, RGB565_WHITE);
+  for (int j = 0; j < n; j++)
+    for (int i = 0; i < n; i++)
+      if (esp_qrcode_get_module(qr, i, j)) canvas->fillRect(x + i * px, y + j * px, px, px, RGB565_BLACK);
+}
+static void qrCode(const char *text) {
+  esp_qrcode_config_t cfg = ESP_QRCODE_CONFIG_DEFAULT();
+  cfg.display_func = drawQr;
+  esp_qrcode_generate(&cfg, text);
+}
 
+static bool started = false;
+// la page avec les réglages enregistrés (jamais les clés d'API)
+static String page() {
+  String h = FPSTR(PAGE);
+  Preferences pr; pr.begin("ia", false);
+  for (const char *k : {"type", "url", "mod", "surl", "smod", "voix", "turl", "tmod", "tvoix"}) {
+    String v = pr.getString(k, ""); v.replace("&", "&amp;"); v.replace("\"", "&quot;"); v.replace("<", "&lt;");
+    h.replace(String("%") + k + "%", v);
+  }
+  pr.end();
+  h.replace("%CLE%", netKey());
+  return h;
+}
+
+// Deux temps : un QR pour rejoindre le réseau, puis, un téléphone connecté, un QR qui ouvre la page.
+static bool linked = false;
+static const char *lastState = "";
 static void screen(const char *ssid, const char *pass, const char *state) {
+  lastState = state;
   canvas->fillScreen(RGB565_BLACK);
-  drawCentered("Réseau Wi-Fi", 90, 0x8410);
-  drawCentered(ssid, 125, RGB565_WHITE);
-  drawCentered("Mot de passe", 180, 0x8410);
-  drawCentered(pass, 215, RGB565_WHITE);
-  drawCentered("Puis ouvre", 270, 0x8410);
-  drawCentered("192.168.4.1", 305, RGB565_WHITE);
-  drawCentered(state, 375, 0x47FF);
+  drawCentered(state, 55, 0x47FF);
+  if (linked) {
+    qrCode("http://192.168.4.1");
+    drawCentered("Scanne : ouvre la page", 385, RGB565_WHITE);
+    drawCentered("192.168.4.1", 417, 0x8410);
+  } else {
+    char join[64];
+    snprintf(join, sizeof join, "WIFI:T:WPA;S:%s;P:%s;;", ssid, pass);
+    qrCode(join);
+    drawCentered(ssid, 385, RGB565_WHITE);
+    drawCentered(pass, 417, 0x8410);
+  }
   canvas->flush();
 }
 
@@ -69,11 +99,11 @@ void receiveMode(bool hasCompanion, bool (*held)(), void (*setTime)(time_t)) {
   static const char *s, *p;
   static void (*clockSet)(time_t);
   s = ssid; p = pass; clockSet = setTime;
-  web.on("/", HTTP_GET, []() { web.send_P(200, "text/html; charset=utf-8", PAGE); });
+  web.on("/", HTTP_GET, []() { web.send(200, "text/html; charset=utf-8", page()); });
   web.on("/upload", HTTP_POST,
     []() {
-      bool ok = started && !failed && reader.done();
-      web.send(ok ? 200 : 400, "text/plain; charset=utf-8", ok ? "Compagnon reçu. La carte redémarre." : "Envoi refusé ou incomplet. Recrée le fichier dans le Studio et recommence.");
+      bool ok = uploadDone();
+      web.send(ok ? 200 : 400, "text/plain; charset=utf-8", ok ? "Bien reçu. La carte redémarre." : "Envoi refusé ou incomplet. Recrée le fichier dans le Studio et recommence.");
       if (!ok) { screen(s, p, "Envoi raté"); return; }
       if (web.hasArg("t")) clockSet((time_t)strtoll(web.arg("t").c_str(), nullptr, 10));
       screen(s, p, "Reçu !");
@@ -82,16 +112,27 @@ void receiveMode(bool hasCompanion, bool (*held)(), void (*setTime)(time_t)) {
     },
     []() {
       HTTPUpload &u = web.upload();
-      if (u.status == UPLOAD_FILE_START) { reader = CpkReader(); sink.wiped = false; failed = false; started = true; received = 0; screen(s, p, "Réception..."); }
-      else if (u.status == UPLOAD_FILE_WRITE && !failed) { if (!reader.feed(u.buf, u.currentSize, sink)) { failed = true; sink.close(); } }
-      else if (u.status == UPLOAD_FILE_ABORTED) { failed = true; sink.close(); }
+      if (u.status == UPLOAD_FILE_START) { started = true; screen(s, p, "Réception..."); }
+      uploadChunk(u);
     });
+  attachSync(web, [](const char *m) { screen(s, p, m); });
+  web.on("/maison", HTTP_POST, []() {
+    if (!web.arg("ssid").length()) { web.send(400, "text/plain; charset=utf-8", "Nom du réseau manquant."); return; }
+    netSave(web.arg("ssid"), web.arg("pass"), web.arg("ssid2"), web.arg("pass2"));
+    web.send(200, "text/plain; charset=utf-8", "Enregistré.\n\nClé de la carte (à copier) :\n" + netKey() +
+             "\n\nPuis quitte par un appui long sur la carte. L'adresse de la carte s'affiche dans son menu, ligne « Maison ».");
+  });
+  web.on("/ia", HTTP_POST, []() { aiSaveForm(web); web.send(200, "text/plain; charset=utf-8", "IA enregistrée.\nElle sert quand la carte est sur le Wi-Fi de la maison ou le partage du téléphone."); });
   web.onNotFound([]() { web.send(404, "text/plain", "?"); });
   web.begin();
-  screen(ssid, pass, hasCompanion ? "Appui long : quitter" : "En attente");
+  const char *waiting = hasCompanion ? "Appui long : quitter" : "Scanne-moi";
+  linked = false;
+  screen(ssid, pass, waiting);
   uint32_t idle = millis();
   while (true) {
     web.handleClient();
+    bool now = WiFi.softAPgetStationNum() > 0;
+    if (now != linked) { linked = now; screen(ssid, pass, started ? lastState : waiting); }
     if (WiFi.softAPgetStationNum()) idle = millis();
     if (hasCompanion && (held() || millis() - idle > 600000)) ESP.restart();
     delay(2);

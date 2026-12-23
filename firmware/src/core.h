@@ -6,7 +6,8 @@
 #include <vector>
 
 #define EV_LIST(X) X(reveil) X(tape_douce) X(tapes_repetees) X(caresse) X(secoue) X(incline) X(face_contre_table) \
-  X(pose_45) X(ignore_longtemps) X(tentative_evasion) X(batterie_faible) X(en_charge) X(deplacement_gps) X(notification) X(bonne_nuit)
+  X(pose_45) X(ignore_longtemps) X(tentative_evasion) X(batterie_faible) X(en_charge) X(deplacement_gps) X(notification) X(bonne_nuit) \
+  X(bruit_fort) X(on_parle) X(calme)
 enum Event {
 #define X(n) EV_##n,
   EV_LIST(X)
@@ -19,6 +20,8 @@ int eventByName(const std::string &n);
 struct Expr { std::string name, effect; int ms = 600; std::vector<std::string> frames; bool loop = true; };
 struct Line { int level; std::string when, text; };
 struct Reaction { std::string expression = "neutre", sound = "none", move = "immobile"; std::vector<Line> lines; int d[3] = {0, 0, 0}; int last = -1; };
+struct HomeReaction { std::string id, expression, sound, move, text; };
+struct HomeAction { std::string on, webhook, label; };   // on : « menu » ou un nom d'événement
 struct Companion {
   std::string id = "vide", name = "Compagnon", talk = "normal", view = "visage";
   float scale = 1;               // agrandissement des images à l'écran
@@ -28,6 +31,13 @@ struct Companion {
   std::vector<Expr> exprs;
   Reaction react[EV_COUNT];
   std::vector<Line> chatter;
+  bool chat = false;             // conversation avec une IA
+  std::string persona;
+  bool home = false;             // Home Assistant activé
+  std::string homeUrl;
+  std::vector<HomeReaction> homeReactions;
+  std::vector<HomeAction> homeActions;
+  const HomeReaction *homeReaction(const std::string &id) const;
   int lastChatter = -1;
   const Expr *expr(const std::string &n) const;
 };
@@ -61,6 +71,19 @@ struct Motion {
   int feed(float x, float y, float z, uint32_t now);   // renvoie un Event ou -1
 };
 
+// Écoute, à partir du volume seul (rien n'est enregistré). rms : niveau d'un petit bloc de son (16 bits).
+struct Ears {
+  float floor = 100;            // bruit de fond, ajusté en continu
+  uint32_t window = 0, lastSound = 0, loudAt = 0, voiceAt = 0;
+  int heard = 0, blocks = 0;
+  bool init = false, calmDone = false;
+  int feed(float rms, uint32_t now);   // renvoie un Event ou -1
+  void deaf(uint32_t now);             // la carte fait elle-même du bruit : on n'écoute pas
+};
+
+// Texte venu de la maison : on ne garde que ce que la police sait afficher (latin-1), sur une ligne, n caractères au plus.
+std::string cleanText(const std::string &utf8, size_t n);
+
 // Trame NMEA « RMC » : vitesse en km/h, ou -1 (pas de position, autre trame, somme fausse).
 float nmeaSpeedKmh(const std::string &line);
 
@@ -78,3 +101,14 @@ struct CpkReader {
   bool done() const { return step == 5; }
 };
 bool cpkNameOk(const std::string &name);
+uint32_t crc32(const uint8_t *data, size_t n, uint32_t crc = 0);
+bool keptBy(const std::string &list, const std::string &name);   // name est-il une des lignes de list ?
+
+// ---------- conversation ----------
+std::string jsonEscape(const std::string &s);                    // latin-1 déjà en UTF-8
+std::string jsonString(const std::string &json, const char *key); // première valeur texte de cette clé, ou ""
+std::string aiSystemPrompt(const Companion &c, const Mood &m);
+std::string aiBody(bool anthropic, const std::string &model, const std::string &system,
+                   const std::vector<std::pair<std::string, std::string>> &history, const std::string &said);
+void wavHeader(uint8_t *out44, size_t samples, int rate);        // mono 16 bits
+int wavData(const uint8_t *wav, size_t n, size_t &from);         // fréquence et début du son, 0 si illisible

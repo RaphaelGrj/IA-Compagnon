@@ -21,6 +21,7 @@
 #define ADDR_EXPANDER 0x20   // TCA9554
 #define ADDR_PMU 0x34        // AXP2101
 #define ADDR_CODEC 0x18      // ES8311 (haut-parleur)
+#define ADDR_MIC 0x40        // ES7210 (micros), HARDWARE_REFERENCE.md du dépôt officiel Waveshare
 #define ADDR_IMU 0x6B        // QMI8658
 #define LCD_COL_OFFSET 6     // décalage de colonne de l'AMOLED rond (exemples Waveshare)
 // Audio (codec ES8311 + ampli). À VÉRIFIER sur la vraie carte : relevés d'une source communautaire (ESPHome),

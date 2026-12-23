@@ -1,6 +1,7 @@
 #pragma once
 #include <Arduino.h>
 #include <Arduino_GFX_Library.h>
+#include <WebServer.h>
 #include "board_pins.h"
 #include "core.h"
 
@@ -16,6 +17,36 @@ void powerInit();
 void powerPoll(bool force = false);
 void audioInit();
 void soundPlay(const std::string &name, int volume);   // volume 0..3
+
+// écoute (hw.cpp) : niveau sonore du dernier bloc lu, -1 s'il n'y a rien de nouveau ; -2 pendant que la carte joue un son
+float micLevel();
+size_t micRecord(int16_t *out, size_t max);                        // bloquant : depuis la tâche de conversation
+void soundPcm(int16_t *pcm, size_t n, int rate, int volume);       // libère le tampon
+
+// conversation (ai.cpp)
+enum { AI_LISTENING, AI_THINKING, AI_REPLY, AI_ERROR };
+void aiSaveForm(WebServer &web);
+bool aiReady();
+bool aiBusy();
+bool aiAsk(const std::string &system, const std::string &text, int volume);   // text vide = écouter au micro
+bool aiPoll(int &state, std::string &text);
+
+// fichiers envoyés par le téléphone (sync.cpp)
+void uploadChunk(HTTPUpload &u);
+bool uploadDone();
+void attachSync(WebServer &web, void (*status)(const char *));
+
+// la maison (net.cpp) : Wi-Fi domestique et Home Assistant
+void netInit(int (*event)(const std::string &, const char *), std::string (*state)(), void (*setLocal)(const struct tm &),
+             bool (*talk)(const std::string &), std::string (*reply)(), void (*status)(const char *));
+bool netAllowed(WebServer &web);     // clé de la carte correcte ? (ajoute aussi l'autorisation pour l'appli)
+void netPoll();
+void netToggle();
+void netStop();
+void netSave(const String &ssid, const String &pass, const String &ssid2, const String &pass2);
+String netKey();
+std::string netLabel();
+void netAction(const std::string &url, const std::string &body);   // appel d'un webhook, sans bloquer
 
 // réception Wi-Fi (wifi.cpp)
 void receiveMode(bool hasCompanion, bool (*held)(), void (*setTime)(time_t));
