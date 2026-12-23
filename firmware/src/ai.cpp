@@ -84,7 +84,7 @@ static String trimmed(String u) { while (u.endsWith("/")) u.remove(u.length() - 
 static String bearer(const String &k) { return k.length() ? "Authorization:Bearer " + k : String(); }
 
 // ---------- une demande à la fois, dans sa propre tâche ----------
-struct Job { std::string system, text; int volume; };
+struct Job { std::string system, text; int volume; bool only; };   // only : juste dire le texte
 static QueueHandle_t jobs, results;
 struct Result { int state; char text[400]; };
 static volatile bool busy = false;
@@ -145,6 +145,7 @@ static void speak(const std::string &text, int volume) {
 static void task(void *) {
   Job *j;
   for (;;) if (xQueueReceive(jobs, &j, portMAX_DELAY)) {
+    if (j->only) { speak(j->text, j->volume); delete j; busy = false; continue; }
     std::string said = j->text;
     if (said.empty()) { report(AI_LISTENING); said = listen(); }
     else report(AI_THINKING);
@@ -169,15 +170,23 @@ static void task(void *) {
     busy = false;
   }
 }
-bool aiAsk(const std::string &system, const std::string &text, int volume) {
-  if (busy || WiFi.status() != WL_CONNECTED || !aiReady() || (text.empty() && !cfg.sttUrl.length())) return false;
+static void send(Job *j) {
   if (!jobs) {
     jobs = xQueueCreate(1, sizeof(Job *)); results = xQueueCreate(4, sizeof(Result));
     xTaskCreatePinnedToCore(task, "ia", 12288, nullptr, 1, nullptr, 0);
   }
   busy = true;
-  Job *j = new Job{system, text, volume};
   xQueueSend(jobs, &j, 0);
+}
+bool aiSpeak(const std::string &text, int volume) {
+  if (!loaded) load();
+  if (busy || volume <= 0 || text.empty() || WiFi.status() != WL_CONNECTED || !cfg.voice.length() || cfg.voice == "0" || !cfg.ttsUrl.length()) return false;
+  send(new Job{"", text, volume, true});
+  return true;
+}
+bool aiAsk(const std::string &system, const std::string &text, int volume) {
+  if (busy || WiFi.status() != WL_CONNECTED || !aiReady() || (text.empty() && !cfg.sttUrl.length())) return false;
+  send(new Job{system, text, volume, false});
   return true;
 }
 bool aiBusy() { return busy; }

@@ -17,6 +17,8 @@ static const char PAGE[] PROGMEM = R"HTML(<!doctype html><html lang="fr"><meta c
 <p>Ville pour la météo, facultatif (avec le GPS, sa position est utilisée) :</p><p><input name="ville" placeholder="Ex. : Rouen" maxlength="40" value="%ville%" style="font:inherit;width:100%">
 <p><button class="g">Enregistrer</button></form>
 <p>Clé de la carte (pour l'appli et Home Assistant) : <b style="user-select:all">%CLE%</b></p>
+<h3>Panneau « Maison » (entités)</h3><p>Colle un jeton d'accès longue durée de Home Assistant (ton profil, onglet Sécurité). Il reste dans la carte. %jeton%</p>
+<form method="post" action="/jeton"><p><input name="jeton" type="password" placeholder="Jeton (vide : effacer)" maxlength="400" style="font:inherit;width:100%"><p><button class="g">Enregistrer le jeton</button></form>
 <hr><h2>IA (conversation)</h2><p>Les clés restent dans la carte. Une clé laissée vide est conservée tant que l'adresse ne change pas.</p>
 <form method="post" action="/ia">
 <h3>Cerveau</h3><p><select id="pre"><option value="">Choisir un service...</option></select>
@@ -69,6 +71,9 @@ static String page() {
   String city = net.getString("ville", ""); city.replace("&", "&amp;"); city.replace("\"", "&quot;"); city.replace("<", "&lt;");
   net.end();
   h.replace("%ville%", city);
+  Preferences t; t.begin("net", false);
+  h.replace("%jeton%", t.getString("jeton", "").length() ? "<b>Un jeton est enregistré.</b>" : "Aucun jeton pour l'instant.");
+  t.end();
   h.replace("%CLE%", netKey());
   return h;
 }
@@ -121,6 +126,11 @@ void receiveMode(bool hasCompanion, bool (*held)(), void (*setTime)(time_t)) {
       uploadChunk(u);
     });
   attachSync(web, [](const char *m) { screen(s, p, m); });
+  web.on("/jeton", HTTP_POST, []() {
+    String t = web.arg("jeton"); t.trim();
+    netSaveToken(t);
+    web.send(200, "text/plain; charset=utf-8", t.length() ? "Jeton enregistré." : "Jeton effacé.");
+  });
   web.on("/maison", HTTP_POST, []() {
     if (!web.arg("ssid").length()) { web.send(400, "text/plain; charset=utf-8", "Nom du réseau manquant."); return; }
     netSave(web.arg("ssid"), web.arg("pass"), web.arg("ssid2"), web.arg("pass2"), web.arg("ville"));

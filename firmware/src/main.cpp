@@ -149,11 +149,24 @@ static void homeTime(const struct tm &t) {
   if (hasRtc) rtc.setDateTime(t.tm_year + 1900, t.tm_mon + 1, t.tm_mday, t.tm_hour, t.tm_min, t.tm_sec);
   readClock();
 }
+// ---------- « où en est l'impression ? » : une tape pendant qu'elle tourne ----------
+static int printing() {                                  // 1 à 99 pendant le travail, sinon -1
+  int p = comp.home && !comp.progress.id.empty() ? haPercent(netHomeProgress()) : -1;
+  return p > 0 && p < 100 ? p : -1;
+}
+static void tellProgress(int percent, uint32_t now) {
+  std::string line = comp.progress.name + " : " + std::to_string(percent) + " %";
+  say(line.c_str(), asleep ? "endormi" : "content", now);
+  shownMove = "immobile"; shownUntil = now + 5000; screenUntil = now + 8000;
+  if (!asleep && !aiSpeak(comp.progress.name + " : " + std::to_string(percent) + " pour cent.", volume)) soundPlay("bip", volume);   // il dort : texte seul
+}
 // ---------- conversation ----------
 static std::string lastReply;
 static bool talkTo(const std::string &text) {
   if (!comp.chat || asleep) return false;
-  if (!aiAsk(aiSystemPrompt(comp, mood, &needs), text, volume)) return false;
+  std::string context = aiSystemPrompt(comp, mood, &needs);
+  if (printing() >= 0) context += " Travail en cours sur l'imprimante, '" + comp.progress.name + "' : " + std::to_string(printing()) + " %.";
+  if (!aiAsk(context, text, volume)) return false;
   lastReply.clear(); lastActivity = millis(); menu = false;
   if (!screenOn) setScreen(true);
   return true;
@@ -185,29 +198,32 @@ enum { A_LIGHT, A_SOUND, A_SLEEP };
 static int page = P_ROOT, part = 0, adjusting = A_LIGHT;
 static uint32_t menuSince = 0;                              // les bulles grossissent à l'ouverture de chaque page
 static std::string listCat;
-struct Bubble { std::string label, icon, act; const Care *care; const HomeAction *home; const char *mark; };
+struct Bubble { std::string label, icon, act; const Care *care; const HomeAction *home; std::string mark; bool lit; int entity; };
 static std::vector<const Care *> careList(const std::string &cat) {
   std::vector<const Care *> v;
   for (const Care &c : comp.care) if (c.cat == cat) v.push_back(&c);
   return v;
 }
 static bool canTalk() { return comp.chat && aiReady(); }
+static bool hasHomePanel();
 static std::vector<const HomeAction *> menuActions() {
   std::vector<const HomeAction *> v;
   if (comp.home) for (const HomeAction &a : comp.homeActions) if (a.on == "menu" && v.size() < 7) v.push_back(&a);
   return v;
 }
+static bool hasHomePanel() { return comp.home && (!comp.entities.empty() || !menuActions().empty()); }
 static const char *const VOLUMES[] = {"muet", "très bas", "bas", "moyen", "fort", "très fort"};
 static std::string sleepName() { return SLEEPS[sleepIdx] ? std::to_string(SLEEPS[sleepIdx]) + " min" : "jamais"; }
 static void open(int p) { page = p; menuSince = millis(); }
 
 static std::vector<Bubble> bubbles() {
   std::vector<Bubble> r;
-  auto add = [&](const std::string &label, const std::string &icon, const std::string &act) { r.push_back({label, icon, act, nullptr, nullptr, nullptr}); };
+  auto add = [&](const std::string &label, const std::string &icon, const std::string &act) { r.push_back({label, icon, act, nullptr, nullptr, "", false, -1}); };
   if (page == P_ROOT) {                                    // ordre et noms choisis dans le Studio
     for (const auto &m : comp.menu) {
       const std::string &id = m.first;
-      if (asleep && id != "dormir" && id != "jauges" && id != "reglages") continue;
+      if (asleep && id != "dormir" && id != "jauges" && id != "reglages" && id != "maison") continue;   // éteindre la lumière reste possible
+      if (id == "maison" && !hasHomePanel()) continue;
       if (id == "parler" && !canTalk()) continue;
       if (id == "fumer" && careList("fumer").empty()) continue;
       if (id == "dormir" && asleep) add("Réveiller", "m_lumiere", "dormir");
@@ -217,21 +233,33 @@ static std::vector<Bubble> bubbles() {
     auto list = careList(listCat);
     size_t per = list.size() > 8 ? 7 : 8;
     if (part * per >= list.size()) part = 0;
-    for (size_t i = part * per; i < list.size() && i < (part + 1) * per; i++) r.push_back({list[i]->name, "i_" + list[i]->id, "objet", list[i], nullptr, nullptr});
-    if (list.size() > 8) r.push_back({"Suite " + std::to_string(part + 1) + "/" + std::to_string((list.size() + per - 1) / per), "", "suite", nullptr, nullptr, "»"});
+    for (size_t i = part * per; i < list.size() && i < (part + 1) * per; i++) r.push_back({list[i]->name, "i_" + list[i]->id, "objet", list[i], nullptr, "", false, -1});
+    if (list.size() > 8) r.push_back({"Suite " + std::to_string(part + 1) + "/" + std::to_string((list.size() + per - 1) / per), "", "suite", nullptr, nullptr, "»", false, -1});
   } else if (page == P_SETTINGS) {
     add("Lumière " + std::to_string(bright), "m_lumiere", "lumiere");
     add(std::string("Son ") + VOLUMES[volume], "m_son", "son");
     add("Veille " + sleepName(), "m_veille", "veille");
     add(TALKS[talk], "m_bavardage", "bavardage");
-    add("Maison", "m_wifi", "maison");
+    add("Wi-Fi", "m_wifi", "wifi");
     add("Recevoir", "m_recevoir", "recevoir");
   } else if (page == P_HOME) {
-    for (const HomeAction *a : menuActions()) r.push_back({a->label, "m_wifi", "action", nullptr, a, nullptr});
-    add("Wi-Fi", "m_wifi", "wifi");
+    std::vector<Bubble> all;                               // les entités, puis les boutons (webhooks) du Studio
+    for (size_t i = 0; i < comp.entities.size(); i++) {
+      const HomeEntity &e = comp.entities[i];
+      HaState s = netHomeState(i);
+      bool command = *haService(e.id);
+      std::string domain = e.id.substr(0, e.id.find('.'));
+      all.push_back({e.name, domain == "light" ? "m_lumiere" : domain == "media_player" ? "m_son" : "m_maison", "entite", nullptr, nullptr,
+                     command ? "" : haShort(s), command && haOn(s), (int)i});
+    }
+    for (const HomeAction *a : menuActions()) all.push_back({a->label, "m_maison", "action", nullptr, a, "", false, -1});
+    size_t per = all.size() > 8 ? 7 : 8;
+    if (part * per >= all.size()) part = 0;
+    for (size_t i = part * per; i < all.size() && i < (part + 1) * per; i++) r.push_back(all[i]);
+    if (all.size() > 8) r.push_back({"Suite " + std::to_string(part + 1) + "/" + std::to_string((all.size() + per - 1) / per), "", "suite", nullptr, nullptr, "»", false, -1});
   } else if (page == P_ADJUST) {
-    r.push_back({"", "", "moins", nullptr, nullptr, "-"});
-    r.push_back({"", "", "plus", nullptr, nullptr, "+"});
+    r.push_back({"", "", "moins", nullptr, nullptr, "-", false, -1});
+    r.push_back({"", "", "plus", nullptr, nullptr, "+", false, -1});
   }
   return r;
 }
@@ -296,8 +324,9 @@ static void drawMenu() {
   auto list = bubbles();
   auto spots = spotsFor(list.size());
   float grow = (millis() - menuSince) / 180.0f; if (grow > 1) grow = 1;
-  int room = list.size() == 8 ? 112 : list.size() <= 4 ? 150 : 122;
-  for (size_t i = 0; i < list.size() && i < spots.size(); i++) drawBubble(spots[i], list[i].icon, list[i].mark, list[i].label, room, comp.accent, grow);
+  int room = list.size() >= 8 ? 112 : list.size() <= 4 ? 150 : 122;
+  for (size_t i = 0; i < list.size() && i < spots.size(); i++) drawBubble(spots[i], list[i].icon, list[i].mark.c_str(), list[i].label, room, comp.accent, grow, list[i].lit);
+  if (page == P_HOME && *netHomeError() && !comp.entities.empty()) drawCentered(netHomeError(), 52, RGB565(240, 170, 20));
   if (page == P_ADJUST) drawAdjust();
   if (page == P_SETTINGS) {
     drawCentered(netLabel().c_str(), 52, 0x8410);
@@ -313,7 +342,7 @@ static void adjust(int way) {
 static void menuTap(int x, int y) {
   if (page == P_GAUGES) { open(P_ROOT); return; }
   if (y > 408 && abs(x - 233) < 75) {                     // la pastille du bas : Fermer ou Retour
-    if (page == P_ROOT) menu = false; else open(page == P_ADJUST || page == P_HOME ? P_SETTINGS : P_ROOT);
+    if (page == P_ROOT) menu = false; else open(page == P_ADJUST ? P_SETTINGS : P_ROOT);
     return;
   }
   auto list = bubbles();
@@ -336,7 +365,8 @@ static void menuTap(int x, int y) {
   else if (act == "moins") adjust(-1);
   else if (act == "plus") adjust(1);
   else if (act == "bavardage") { talk = (talk + 1) % 3; prefs.putUChar("talk", talk); }
-  else if (act == "maison") { if (menuActions().empty()) netToggle(); else open(P_HOME); }
+  else if (act == "maison") { part = 0; open(P_HOME); }
+  else if (act == "entite") { if (*haService(comp.entities[b.entity].id)) { netHomeCall(b.entity); soundPlay("bip", volume); } }
   else if (act == "wifi") netToggle();
   else if (act == "action") { if (!comp.homeUrl.empty()) { netAction(comp.homeUrl + "/api/webhook/" + b.home->webhook, "{\"evenement\":\"menu\"}"); soundPlay("bip", volume); } }
   else if (act == "recevoir" && !aiBusy()) { if (moodDirty) saveMood(); netStop(); receiveMode(true, longPress, setClock); }
@@ -367,6 +397,7 @@ static void handleTouch(uint32_t now) {
   }
   if (!down && was && !swallow && !longDone) {
     if (menu) menuTap(lx, ly);
+    else if (!game.kind && !moved && now - since < 600 && printing() >= 0) tellProgress(printing(), now);
     else if (asleep) say("Chut... je dors. Appui long pour me réveiller.", "endormi", now);
     else if (game.kind) {
       gameTap(game, lx, ly, now, esp_random());
@@ -496,6 +527,7 @@ void setup() {
   Serial1.begin(9600, SERIAL_8N1, PIN_GPS_RX, PIN_GPS_TX);
   readClock();
   netInit(homeEvent, homeState, homeTime, talkTo, replyText, showStatus);
+  if (comp.home) netHomeSetup(comp.homeUrl, comp.entities, comp.progress.id);
   setScreen(true);
   canvas->fillScreen(RGB565_BLACK); drawCentered("...", 233, comp.accent); canvas->flush();
   preloadSprites(comp);
@@ -518,6 +550,13 @@ void loop() {
   now = millis();
 
   static uint32_t lastNeed = 0;
+  static Progress job;                                  // impression 3D... : on fête la fin
+  if (comp.home && !comp.progress.id.empty() && job.feed(haPercent(netHomeProgress())) && !asleep) {
+    say((comp.progress.name + " : terminé !").c_str(), "content", now);
+    shownMove = "saute"; soundPlay("melodie", volume); screenUntil = now + 20000; shownUntil = now + 8000;
+    if (!screenOn) setScreen(true);
+    lastActivity = now;
+  }
   if (now - lastNeed >= 1000) { uint32_t s = (now - lastNeed) / 1000; needsTick(needs, mood, s); lastNeed += s * 1000; moodDirty = true; }
 
   if (now - lastSlow > 2000) {
@@ -546,6 +585,7 @@ void loop() {
   // écran : veille réglable après x minutes sans interaction ; quand il dort, il s'éteint au bout de 8 secondes
   uint32_t limit = asleep ? 8000u : SLEEPS[sleepIdx] * 60000u;
   bool want = menu || game.kind || !limit || now - lastActivity < limit || (int32_t)(screenUntil - now) > 0;
+  netHomeWatch(menu && page == P_HOME);
   if (want != screenOn) setScreen(want);
   if (!screenOn) { delay(30); return; }
 
@@ -596,6 +636,8 @@ void loop() {
   drawFace(comp, e, now, hop ? "saute" : shownMove, hop ? now % 3000 : now - shownFrom, hop || (reacting && !(shownExpr == "neutre" && shownMove == "immobile")));
   if (!game.kind && !asleep) drawAmbiance(comp, e, now);
   if (asleep) drawSleep(comp.accent, now);
+  int percent = comp.home && !game.kind && !comp.progress.id.empty() ? haPercent(netHomeProgress()) : -1;
+  if (percent > 0 && percent < 100) drawRing(percent, comp.progress.name.c_str(), comp.accent);
   if (reacting && !shownItem.empty()) {               // ce qu'il consomme, qu'il porte à sa bouche
     int lift = (int)(fabsf(sinf(now / 380.0f)) * 30);
     drawIcon("i_" + shownItem, 345 - lift / 2, 290 - lift, 112);

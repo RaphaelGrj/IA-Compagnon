@@ -41,7 +41,7 @@ Il n'est jamais immobile : il respire, cligne, regarde sur les côtés et sautil
 - **Dormir** : « ne pas déranger ». Plus de répliques, de sons ni de réactions, écran très faible, jusqu'à « Réveiller » (l'état est gardé après extinction).
 - **Heure et météo** : il salue le matin, à midi et le soir, somnole la nuit, et réagit au soleil, à la pluie, à l'orage, à la neige, au froid et au chaud. La météo vient d'[Open-Meteo](https://open-meteo.com) : il faut le Wi-Fi, et une ville saisie sur la page Wi-Fi de la carte (ou une position GPS). La ville, ou la position arrondie à environ 1 km, est envoyée à ce service.
 
-Il peut aussi rejoindre le Wi-Fi de la maison (Home Assistant : `docs/HOME-ASSISTANT.md`), être mis à jour depuis le téléphone et discuter avec l'IA de ton choix (`docs/IA.md`).
+Avec Home Assistant, un panneau « Maison » en bulles affiche et commande tes entités, et un anneau montre la progression d'une impression 3D. Il peut aussi rejoindre le Wi-Fi de la maison (Home Assistant : `docs/HOME-ASSISTANT.md`), être mis à jour depuis le téléphone et discuter avec l'IA de ton choix (`docs/IA.md`).
 
 > Le firmware compile, mais n'a pas encore été essayé sur une vraie carte.
 

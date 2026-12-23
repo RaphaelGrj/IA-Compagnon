@@ -1,3 +1,6 @@
+#include <cstdlib>
+#include <cstdio>
+#include <cmath>
 #include "core.h"
 #include <string.h>
 #include <math.h>
@@ -50,13 +53,15 @@ bool companionParse(const std::string &text, Companion &c) {
     else if (k == "H" && n >= 2) { c.home = num(f[1]) != 0; c.homeUrl = n >= 3 ? f[2] : ""; }
     else if (k == "HR" && n >= 5) c.homeReactions.push_back({f[1], f[2], f[3], f[4], n >= 6 ? f[5] : ""});
     else if (k == "HA" && n >= 3) c.homeActions.push_back({f[1], f[2], n >= 4 ? f[3] : f[2]});
+    else if (k == "HE" && n >= 3) c.entities.push_back({f[1], f[2]});
+    else if (k == "HP" && n >= 3) c.progress = {f[1], f[2]};
     else if (k == "B" && n >= 4) c.chatter.push_back({num(f[2]), f[1], f[3]});
     else if (k == "Q" && n >= 14) c.care.push_back({f[1], f[2], f[12], f[9], f[10], f[13], num(f[3]), num(f[4]), num(f[5]), num(f[6]), num(f[7]), num(f[8]), f[11]});
     else if (k == "QH" && n >= 2) c.high.push_back(f[1]);
     else if (k == "M" && n >= 3) c.menu.push_back({f[1], f[2]});
     else if (k == "QI" && n >= 2) c.drunk.push_back(f[1]);
   }
-  if (c.menu.empty()) c.menu = {{"parler", "Parler"}, {"jeu", "Activités"}, {"manger", "Manger"}, {"boire", "Boire"}, {"fumer", "Fumer"}, {"jauges", "Jauges"}, {"dormir", "Dormir"}, {"reglages", "Réglages"}};
+  if (c.menu.empty()) c.menu = {{"parler", "Parler"}, {"jeu", "Activités"}, {"manger", "Manger"}, {"boire", "Boire"}, {"fumer", "Fumer"}, {"jauges", "Jauges"}, {"dormir", "Dormir"}, {"maison", "Maison"}, {"reglages", "Réglages"}};
   return version;
 }
 
@@ -286,10 +291,10 @@ float nmeaSpeedKmh(const std::string &line) {
 }
 
 std::vector<Spot> bubbleLayout(int n) {
-  static const int ROWS[9][3] = {{0}, {1}, {2}, {1, 2}, {2, 2}, {2, 3}, {3, 3}, {2, 3, 2}, {3, 2, 3}};
+  static const int ROWS[10][3] = {{0}, {1}, {2}, {1, 2}, {2, 2}, {2, 3}, {3, 3}, {2, 3, 2}, {3, 2, 3}, {3, 3, 3}};
   std::vector<Spot> out;
   if (n < 1) return out;
-  if (n > 8) n = 8;
+  if (n > 9) n = 9;
   int rows = 0; while (rows < 3 && ROWS[n][rows]) rows++;
   for (int r = 0; r < rows; r++) {
     int k = ROWS[n][r], gap = n == 8 ? (k == 2 ? 130 : 118) : k == 3 ? 126 : n <= 4 ? 156 : 140;
@@ -313,6 +318,53 @@ bool jsonNumber(const std::string &json, const char *key, float &out, size_t fro
   float v = strtof(a, &end);
   if (end == a) return false;
   out = v; return true;
+}
+HaState haParse(const std::string &json) {
+  HaState s; s.state = jsonString(json, "state"); s.unit = jsonString(json, "unit_of_measurement"); s.known = !s.state.empty(); return s;
+}
+const char *haService(const std::string &id) {
+  std::string d = id.substr(0, id.find('.'));
+  if (d == "light" || d == "switch" || d == "input_boolean" || d == "fan") return "homeassistant/toggle";
+  if (d == "cover") return "cover/toggle";
+  if (d == "media_player") return "media_player/media_play_pause";
+  if (d == "scene") return "scene/turn_on";
+  if (d == "script") return "script/turn_on";
+  if (d == "button") return "button/press";
+  if (d == "input_button") return "input_button/press";
+  return "";                                             // capteurs, et par prudence serrures et alarmes
+}
+bool haOn(const HaState &s) { return s.state == "on" || s.state == "open" || s.state == "opening" || s.state == "playing"; }
+static bool haNumber(const std::string &t, float &v) {
+  char *end; v = strtof(t.c_str(), &end); return !t.empty() && end == t.c_str() + t.size();
+}
+std::string haShort(const HaState &s) {
+  if (!s.known || s.state == "unknown" || s.state == "unavailable") return "?";
+  float v;
+  if (haNumber(s.state, v)) {
+    char b[24];
+    if (s.unit == "%" || std::fabs(v) >= 100 || v == (float)(int)v) snprintf(b, sizeof b, "%d", (int)std::lround(v));
+    else snprintf(b, sizeof b, "%.1f", v);
+    std::string u = s.unit == "°C" ? "°" : s.unit;
+    return u.size() <= 2 ? b + u : std::string(b);
+  }
+  static const char *const WORDS[][2] = {{"on", "oui"}, {"off", "non"}, {"open", "ouvert"}, {"closed", "fermé"}, {"home", "ici"}, {"not_home", "parti"},
+    {"playing", "joue"}, {"paused", "pause"}, {"idle", "repos"}, {"printing", "imprime"}, {"finish", "fini"}, {"running", "marche"}};
+  for (const auto &w : WORDS) if (s.state == w[0]) return w[1];
+  std::string t = s.state.substr(0, 6);
+  while (!t.empty() && (t.back() & 0xC0) == 0x80) t.pop_back();
+  if (!t.empty() && (t.back() & 0xC0) == 0xC0) t.pop_back();
+  return t;
+}
+int haPercent(const HaState &s) {
+  float v;
+  if (!s.known || !haNumber(s.state, v) || v < 0 || v > 100.5f) return -1;
+  return (int)std::lround(v);
+}
+bool Progress::feed(int percent) {
+  if (percent < 0) return false;                       // injoignable : on garde la dernière valeur
+  bool done = last >= 1 && last < 100 && (percent >= 100 || (percent == 0 && last >= 98));
+  last = percent;
+  return done;
 }
 Weather weatherParse(const std::string &json) {
   Weather w;

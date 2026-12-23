@@ -47,7 +47,26 @@ sensor:
 - **Envoyer** : depuis le téléphone, « Créer le fichier des réglages », puis envoie-le sur la page de la carte
   (les images ne repartent pas). Depuis le PC, ils partent avec le compagnon.
 
-## 4. Exemples
+## 4. Panneau « Maison » : voir et commander tes entités
+1. Dans Home Assistant, crée de préférence un utilisateur **sans droits d'administrateur** pour la carte, connecte-toi avec,
+   puis profil → **Sécurité** → **Jetons d'accès longue durée** → créer. Le jeton ne s'affiche qu'une fois.
+2. Sur la carte : menu → Réglages → **Recevoir**, ouvre la page et colle le jeton dans « Panneau Maison ».
+3. Dans le Studio, onglet **Maison** : coche « Activé », mets l'adresse (`http://ADRESSE:8123`, pas `https`),
+   ajoute tes entités (`light.salon`, `switch.atelier`, `sensor.temperature_atelier`...), puis envoie sur la carte.
+4. Sur la carte : appui long → **Maison**. Une bulle teintée = allumé. Les capteurs affichent leur valeur.
+   L'état est relu toutes les 5 secondes tant que le panneau est ouvert (il se ferme après 20 s sans toucher).
+
+**Impression 3D** : indique dans « Progression » le capteur en % fourni par l'intégration de ton imprimante.
+Il est relu toutes les 20 secondes ; un anneau se remplit et le compagnon annonce la fin.
+
+**« Où en est l'impression ? »** : tant qu'elle tourne (entre 1 et 99 %), une simple tape sur le personnage lui fait
+donner le pourcentage. S'il dort, il l'affiche sans bruit. Pour qu'il le **dise à voix haute**, règle une voix sur la
+page de la carte (« Voix du compagnon » : ElevenLabs ou API compatible OpenAI, avec une clé et Internet) ; sinon,
+texte et petit son. Avec la conversation activée, tu peux aussi le lui demander avec « Parler ».
+
+Le jeton reste dans la carte, mais passe en clair sur ton réseau local (`http`). Tu peux le révoquer à tout moment dans Home Assistant.
+
+## 5. Exemples
 Action à ajouter dans une automatisation (lave-linge, sonnette...) :
 
 ```yaml

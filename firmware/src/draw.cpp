@@ -236,10 +236,10 @@ static void drawCenteredAt(const char *s, int x, int y, uint16_t color) { font()
 void drawCentered(const char *s, int y, uint16_t color) { font(); canvas->setTextColor(color); canvas->setCursor((W - width(s)) / 2, y); canvas->print(s); }
 
 // Bulle ronde du menu, avec son image et son nom dessous. grow (0 à 1) : apparition à l'ouverture.
-void drawBubble(const Spot &at, const std::string &icon, const char *mark, const std::string &label, int maxLabel, uint16_t accent, float grow) {
+void drawBubble(const Spot &at, const std::string &icon, const char *mark, const std::string &label, int maxLabel, uint16_t accent, float grow, bool lit) {
   int r = (int)(44 * (0.5f + 0.5f * grow));
-  canvas->fillCircle(at.x, at.y, r, RGB565(30, 30, 40));
-  canvas->drawCircle(at.x, at.y, r, accent); canvas->drawCircle(at.x, at.y, r - 1, accent);
+  canvas->fillCircle(at.x, at.y, r, lit ? (uint16_t)((accent >> 1) & 0x7BEF) : RGB565(30, 30, 40));   // allumé : bulle teintée
+  canvas->drawCircle(at.x, at.y, r, lit ? RGB565_WHITE : accent); canvas->drawCircle(at.x, at.y, r - 1, lit ? RGB565_WHITE : accent);
   if (mark && *mark) { canvas->setFont(u8g2_font_logisoso32_tf); canvas->setTextColor(RGB565_WHITE); canvas->setCursor(at.x - width(mark) / 2, at.y + 16); canvas->print(mark); }
   else if (icon.empty() || !drawIcon(icon, at.x, at.y, (int)(58 * grow) + 1)) {
     std::string first = label.substr(0, label.size() > 1 && (label[0] & 0x80) ? 2 : 1);
@@ -254,6 +254,14 @@ void drawBubble(const Spot &at, const std::string &icon, const char *mark, const
     t += '.';
   }
   canvas->setTextColor(RGB565_WHITE); canvas->setCursor(at.x - width(t.c_str()) / 2, at.y + 60); canvas->print(t.c_str());
+}
+void drawRing(int percent, const char *label, uint16_t accent) {
+  float end = 270 + 3.6f * percent;                       // part du haut, sens des aiguilles
+  canvas->drawCircle(233, 233, 229, RGB565(50, 50, 60));
+  canvas->fillArc(233, 233, 232, 225, 270, end > 360 ? 360 : end, accent);
+  if (end > 360) canvas->fillArc(233, 233, 232, 225, 0, end - 360, accent);
+  char t[40]; snprintf(t, sizeof t, "%s %d %%", label, percent);
+  drawCentered(t, 34, RGB565_WHITE);
 }
 void drawPill(const char *label, int y, uint16_t accent) {
   canvas->drawRoundRect(183, y - 17, 100, 34, 17, accent);

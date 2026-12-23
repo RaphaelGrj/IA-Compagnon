@@ -338,11 +338,17 @@ function normalizeHome(h, ex) {          // même règles que studio/model.py (n
     const hook = String(a.webhook || "").trim();
     out.actions.push({ on: a.on === "menu" || EV.includes(a.on) ? a.on : "menu", label: text(a.label, 24), webhook: /^[A-Za-z0-9_-]{1,64}$/.test(hook) ? hook : "" });
   }
+  const ENTITY = /^[a-z_]{1,30}\.[a-z0-9_]{1,64}$/, ent = v => { const i = String(v || "").trim().toLowerCase(); return ENTITY.test(i) ? i : ""; };
+  out.entities = (Array.isArray(h.entities) ? h.entities : []).slice(0, 14).filter(e => e && typeof e === "object").map(e => ({ id: ent(e.id), name: text(e.name, 12) }));
+  out.progress = ent(h.progress);
+  out.progress_name = text(h.progress_name, 12);
   return out;
 }
 function homeFile(c) {
   const h = c.home, rows = [["H", +h.enabled, h.url], ...h.reactions.map(r => ["HR", r.id, r.expression, r.sound, r.move, screenText(r.text)]),
     ...h.actions.filter(a => a.webhook).map(a => ["HA", a.on, a.webhook, screenText(a.label) || a.webhook])];
+  for (const e of h.entities) if (e.id) rows.push(["HE", e.id, screenText(e.name) || e.id.split(".")[1].slice(0, 12)]);
+  if (h.progress) rows.push(["HP", h.progress, screenText(h.progress_name) || "Impression"]);
   return rows.map(r => r.join("\t") + "\n").join("");
 }
 async function devicePack(id, settings, have) {

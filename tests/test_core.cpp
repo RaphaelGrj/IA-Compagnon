@@ -115,7 +115,7 @@ int main(int argc, char **argv) {
     assert(g.over && g.score == 0);
     gameStart(g, GAME_DANCE, 0, 0); gameTap(g, 200, 200, 10, 2); assert(g.move == "salut"); gameUpdate(g, 30000, 0); assert(g.over);
     gameStart(g, GAME_CATCH, 0, 0); for (uint32_t x = 0; x < 20000; x += 100) gameUpdate(g, x, x); assert(g.over && g.score == 0); }
-  { for (int n = 1; n <= 8; n++) {                      // bulles : dans l'écran rond, sans se chevaucher
+  { for (int n = 1; n <= 9; n++) {                      // bulles : dans l'écran rond, sans se chevaucher
       auto s = bubbleLayout(n); assert((int)s.size() == n);
       for (int i = 0; i < n; i++) {
         float d = sqrtf((s[i].x - 233.f) * (s[i].x - 233) + (s[i].y - 233.f) * (s[i].y - 233));
@@ -129,9 +129,19 @@ int main(int argc, char **argv) {
     w.sky = SKY_RAIN; assert(weatherEvent(w) == EV_pluie);
     assert(!weatherParse("{\"error\":true}").known);
     float la, lo; assert(nmeaPosition("$GPRMC,123519,A,4807.038,N,01131.000,E,022.4,084.4,230394,003.1,W*6A", la, lo) && fabsf(la - 48.1173f) < .001f && fabsf(lo - 11.5167f) < .001f); }
+  { Companion h; assert(companionParse("V\t1\nI\tabc\tAbc\nH\t1\thttp://ha:8123\nHE\tlight.salon\tSalon\nHP\tsensor.x_progress\tImpression\n", h));
+    assert(h.entities.size() == 1 && h.entities[0].name == "Salon" && h.progress.id == "sensor.x_progress");
+    HaState s = haParse("{\"entity_id\":\"light.salon\",\"state\":\"on\",\"attributes\":{\"friendly_name\":\"Salon\"}}");
+    assert(s.known && haOn(s) && std::string(haService("light.salon")) == "homeassistant/toggle" && haShort(s) == "oui");
+    s = haParse("{\"state\": \"21.46\", \"attributes\": {\"state_class\":\"measurement\",\"unit_of_measurement\":\"\\u00b0C\"}}");
+    assert(haShort(s) == "21.5°" && !haOn(s) && !*haService("sensor.t") && !*haService("lock.porte") && !*haService("alarm_control_panel.a"));
+    s = haParse("{\"state\":\"47.6\",\"attributes\":{\"unit_of_measurement\":\"%\"}}"); assert(haPercent(s) == 48 && haShort(s) == "48%");
+    assert(haShort(haParse("{\"state\":\"unavailable\"}")) == "?" && haPercent(haParse("{\"message\":\"Entity not found.\"}")) == -1);
+    Progress p; assert(!p.feed(100) && !p.feed(0) && !p.feed(40) && !p.feed(-1) && p.feed(100) && !p.feed(100));
+    Progress q; q.feed(99); assert(q.feed(0)); }
   for (int i = 1; i < argc; i++) {                      // fichiers générés par le Studio
     std::ifstream f(argv[i], std::ios::binary); std::stringstream ss; ss << f.rdbuf();
-    assert(companionParse(ss.str(), c) && c.exprs.size() >= 10 && c.care.size() >= 3 && !c.drunk.empty() && !c.high.empty() && c.menu.size() == 8 && gameByName(c.care.back().game) != GAME_NONE);
+    assert(companionParse(ss.str(), c) && c.exprs.size() >= 10 && c.care.size() >= 3 && !c.drunk.empty() && !c.high.empty() && c.menu.size() == 9 && gameByName(c.care.back().game) != GAME_NONE);
     for (int e = 0; e < EV_COUNT; e++) assert(pickLine(c, e, 0, 1) && c.expr(c.react[e].expression));
     printf("  %s : %zu expressions, lecture OK\n", c.name.c_str(), c.exprs.size());
   }

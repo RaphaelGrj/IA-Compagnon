@@ -92,6 +92,91 @@ static void weatherTask(void *) {
   }
 }
 
+// ---------- entités Home Assistant : états lus et commandes envoyées, sans bloquer l'écran ----------
+static SemaphoreHandle_t haLock;
+static std::string haUrl, haToken, haProgressId;
+static std::vector<std::string> haIds;
+static std::vector<HaState> haStates;
+static HaState haDone;
+static volatile bool haOpen = false, haNow = false;
+static const char *volatile haError = "";
+static QueueHandle_t haCalls;
+static int haRequest(const std::string &path, const char *body, std::string *out) {
+  HTTPClient http;
+  http.setConnectTimeout(2500); http.setTimeout(2500);
+  if (!http.begin((haUrl + path).c_str())) return -1;
+  http.addHeader("Authorization", ("Bearer " + haToken).c_str());
+  http.addHeader("Content-Type", "application/json");
+  int code = body ? http.POST((uint8_t *)body, strlen(body)) : http.GET();
+  if (code == 200 && out) *out = http.getString().c_str();
+  http.end();
+  haError = code == 401 || code == 403 ? "Jeton refusé" : code <= 0 ? "Home Assistant injoignable" : "";
+  return code;
+}
+static HaState haRead(const std::string &id) {
+  std::string json;
+  return haRequest("/api/states/" + id, nullptr, &json) == 200 ? haParse(json) : HaState();
+}
+static void haTask(void *) {
+  uint32_t lastList = 0, lastProgress = 0;
+  for (;;) {
+    int call = -1;
+    bool asked = xQueueReceive(haCalls, &call, pdMS_TO_TICKS(250)) == pdTRUE;
+    if (haToken.empty() || haUrl.empty() || WiFi.status() != WL_CONNECTED) continue;
+    if (asked && call >= 0 && call < (int)haIds.size() && *haService(haIds[call])) {
+      std::string body = "{\"entity_id\":\"" + haIds[call] + "\"}";
+      int code = haRequest("/api/services/" + std::string(haService(haIds[call])), body.c_str(), nullptr);
+      Serial.printf("maison: commande %d\n", code);
+      vTaskDelay(pdMS_TO_TICKS(400));                  // le temps que la lampe réponde
+      haNow = true;
+    }
+    if (haOpen && (haNow || millis() - lastList > 5000)) {
+      haNow = false; lastList = millis();
+      for (size_t i = 0; i < haIds.size() && haOpen && !uxQueueMessagesWaiting(haCalls); i++) {
+        HaState s = haRead(haIds[i]);
+        xSemaphoreTake(haLock, portMAX_DELAY); haStates[i] = s; xSemaphoreGive(haLock);
+        if (*haError) break;                           // inutile d'insister quand rien ne répond
+      }
+    }
+    if (haProgressId.size() && (!lastProgress || millis() - lastProgress > 20000)) {
+      lastProgress = millis();
+      HaState s = haRead(haProgressId);
+      xSemaphoreTake(haLock, portMAX_DELAY); haDone = s; xSemaphoreGive(haLock);
+    }
+  }
+}
+bool netHasToken() { return !haToken.empty(); }
+void netHomeSetup(const std::string &url, const std::vector<HomeEntity> &entities, const std::string &progressId) {
+  Preferences p; p.begin("net", false); haToken = p.getString("jeton", "").c_str(); p.end();
+  haUrl = url; haProgressId = progressId;
+  for (const HomeEntity &e : entities) haIds.push_back(e.id);
+  haStates.resize(haIds.size());
+  if (url.empty() || (haIds.empty() && progressId.empty())) return;
+  haLock = xSemaphoreCreateMutex();
+  haCalls = xQueueCreate(4, sizeof(int));
+  xTaskCreatePinnedToCore(haTask, "entites", 6144, nullptr, 1, nullptr, 0);
+}
+void netHomeWatch(bool open) { if (open && !haOpen) haNow = true; haOpen = open; }
+void netHomeCall(size_t index) { int i = (int)index; if (haCalls) xQueueSend(haCalls, &i, 0); }
+HaState netHomeState(size_t index) {
+  HaState s;
+  if (haLock) { xSemaphoreTake(haLock, portMAX_DELAY); if (index < haStates.size()) s = haStates[index]; xSemaphoreGive(haLock); }
+  return s;
+}
+HaState netHomeProgress() {
+  HaState s;
+  if (haLock) { xSemaphoreTake(haLock, portMAX_DELAY); s = haDone; xSemaphoreGive(haLock); }
+  return s;
+}
+const char *netHomeError() {
+  return haToken.empty() ? "Jeton à saisir (page Wi-Fi)" : haUrl.empty() ? "Adresse HA à régler" : WiFi.status() != WL_CONNECTED ? "Pas de Wi-Fi" : haError;
+}
+void netSaveToken(const String &token) {
+  Preferences p; p.begin("net", false);
+  if (token.length()) p.putString("jeton", token); else p.remove("jeton");
+  p.end();
+}
+
 static std::string (*onState)();
 static void (*onTime)(const struct tm &);
 

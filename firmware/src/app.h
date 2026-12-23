@@ -30,6 +30,7 @@ bool aiReady();
 bool aiBusy();
 bool aiAsk(const std::string &system, const std::string &text, int volume);   // text vide = écouter au micro
 bool aiPoll(int &state, std::string &text);
+bool aiSpeak(const std::string &text, int volume);   // dit ce texte avec la voix réglée ; false sans voix ni Wi-Fi
 
 // fichiers envoyés par le téléphone (sync.cpp)
 void uploadChunk(HTTPUpload &u);
@@ -44,6 +45,15 @@ void netPoll();
 void netToggle();
 void netStop();
 void netSave(const String &ssid, const String &pass, const String &ssid2, const String &pass2, const String &city);
+void netSaveToken(const String &token);      // jeton d'accès Home Assistant (reste dans la carte)
+bool netHasToken();
+// entités Home Assistant : lues en tâche de fond, toutes les 5 s quand le panneau est ouvert
+void netHomeSetup(const std::string &url, const std::vector<HomeEntity> &entities, const std::string &progressId);
+void netHomeWatch(bool open);
+void netHomeCall(size_t index);              // touche une entité (allumer, éteindre...)
+HaState netHomeState(size_t index);
+HaState netHomeProgress();
+const char *netHomeError();                  // "" si tout va bien
 void netSetPosition(float lat, float lon);   // position du GPS, pour la météo
 Weather netWeather();                        // dernière météo reçue (Open-Meteo), known = false tant qu'il n'y en a pas
 String netKey();
@@ -63,7 +73,8 @@ void preloadSprites(const Companion &c);
 void drawFace(const Companion &c, const std::string &expression, uint32_t now, const std::string &move, uint32_t since, bool reacting);
 void drawText(const char *s, uint16_t color, bool boxed);
 void drawCentered(const char *s, int y, uint16_t color);
-void drawBubble(const Spot &at, const std::string &icon, const char *mark, const std::string &label, int maxLabel, uint16_t accent, float grow);
+void drawBubble(const Spot &at, const std::string &icon, const char *mark, const std::string &label, int maxLabel, uint16_t accent, float grow, bool lit = false);
+void drawRing(int percent, const char *label, uint16_t accent);   // progression autour de l'écran
 void drawPill(const char *label, int y, uint16_t accent);
 void drawSky(int sky, uint32_t now);                  // pluie, neige, orage, soleil ou nuage derrière lui
 void drawSleep(uint16_t color, uint32_t now);         // « Zzz » quand il dort

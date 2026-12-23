@@ -202,9 +202,9 @@ MAX_CAT, MAX_CARE = 15, 48
 # Images du menu et des jauges ; chaque objet a en plus la sienne : i_<identifiant>.
 UI_IMAGES = [("m_parler", "Menu : Parler"), ("m_activites", "Menu : Activités"), ("m_manger", "Menu : Manger"), ("m_boire", "Menu : Boire"), ("m_fumer", "Menu : Fumer"),
              ("m_jauges", "Menu : Jauges"), ("m_reglages", "Menu : Réglages"), ("m_dormir", "Menu : Dormir"), ("m_lumiere", "Menu : Lumière"), ("m_son", "Menu : Son"), ("m_veille", "Menu : Veille"), ("m_bavardage", "Menu : Bavardage"),
-             ("m_wifi", "Menu : Maison"), ("m_recevoir", "Menu : Recevoir"), ("g_bonheur", "Jauge : Bonheur"), ("g_humeur", "Jauge : Humeur"), ("g_faim", "Jauge : Faim"), ("g_soif", "Jauge : Soif")]
+             ("m_maison", "Menu : Maison"), ("m_wifi", "Menu : Wi-Fi"), ("m_recevoir", "Menu : Recevoir"), ("g_bonheur", "Jauge : Bonheur"), ("g_humeur", "Jauge : Humeur"), ("g_faim", "Jauge : Faim"), ("g_soif", "Jauge : Soif")]
 # Bulles du menu principal, dans l'ordre d'origine. L'ordre et les noms se changent dans le Studio.
-MENU = [("parler", "Parler"), ("jeu", "Activités"), ("manger", "Manger"), ("boire", "Boire"), ("fumer", "Fumer"), ("jauges", "Jauges"), ("dormir", "Dormir"), ("reglages", "Réglages")]
+MENU = [("parler", "Parler"), ("jeu", "Activités"), ("manger", "Manger"), ("boire", "Boire"), ("fumer", "Fumer"), ("jauges", "Jauges"), ("dormir", "Dormir"), ("maison", "Maison"), ("reglages", "Réglages")]
 
 
 def normalize_menu(m):
@@ -293,6 +293,7 @@ def image_names(c):
 ACTION_ON = ["menu"] + EVENT_IDS
 URL_RE = re.compile(r"^http://[A-Za-z0-9.\-]+(:\d{1,5})?$")
 HOOK_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
+ENTITY_RE = re.compile(r"^[a-z_]{1,30}\.[a-z0-9_]{1,64}$")
 
 
 def normalize_home(h, ex):
@@ -313,6 +314,14 @@ def normalize_home(h, ex):
         hook = str(a.get("webhook") or "").strip()
         out["actions"].append({"on": a.get("on") if a.get("on") in ACTION_ON else "menu", "label": _text(a.get("label"), 24),
                                "webhook": hook if HOOK_RE.match(hook) else ""})
+    out["entities"] = []
+    for e in (h.get("entities") if isinstance(h.get("entities"), list) else [])[:14]:
+        eid = str((e or {}).get("id") or "").strip().lower() if isinstance(e, dict) else ""
+        if isinstance(e, dict):
+            out["entities"].append({"id": eid if ENTITY_RE.match(eid) else "", "name": _text(e.get("name"), 12)})
+    pid = str(h.get("progress") or "").strip().lower()
+    out["progress"] = pid if ENTITY_RE.match(pid) else ""
+    out["progress_name"] = _text(h.get("progress_name"), 12)
     return out
 
 
@@ -322,6 +331,9 @@ def home_file(c):
     rows = [["H", int(h["enabled"]), h["url"]]]
     rows += [["HR", r["id"], r["expression"], r["sound"], r["move"], screen_text(r["text"])] for r in h["reactions"]]
     rows += [["HA", a["on"], a["webhook"], screen_text(a["label"]) or a["webhook"]] for a in h["actions"] if a["webhook"]]
+    rows += [["HE", e["id"], screen_text(e["name"]) or e["id"].split(".")[1][:12]] for e in h["entities"] if e["id"]]
+    if h["progress"]:
+        rows.append(["HP", h["progress"], screen_text(h["progress_name"]) or "Impression"])
     return "".join("\t".join(str(v) for v in r) + "\n" for r in rows)
 
 

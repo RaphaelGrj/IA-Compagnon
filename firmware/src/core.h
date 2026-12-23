@@ -23,6 +23,7 @@ struct Line { int level; std::string when, text; };
 struct Reaction { std::string expression = "neutre", sound = "none", move = "immobile"; std::vector<Line> lines; int d[3] = {0, 0, 0}; int last = -1; };
 struct HomeReaction { std::string id, expression, sound, move, text; };
 struct HomeAction { std::string on, webhook, label; };   // on : « menu » ou un nom d'événement
+struct HomeEntity { std::string id, name; };               // entité Home Assistant du panneau « Maison »
 // Ce qu'on peut lui donner ou faire avec lui. cat : manger, boire, jeu. Les effets s'ajoutent aux jauges.
 struct Care { std::string id, cat, name, expression, game, text; int faim, soif, bonheur, humeur, alcool, herbe; std::string boost; };
 struct Companion {
@@ -41,6 +42,8 @@ struct Companion {
   std::string homeUrl;
   std::vector<HomeReaction> homeReactions;
   std::vector<HomeAction> homeActions;
+  std::vector<HomeEntity> entities;
+  HomeEntity progress;           // capteur en % (impression 3D...) affiché en anneau ; id vide = aucun
   const HomeReaction *homeReaction(const std::string &id) const;
   std::vector<Care> care;
   std::vector<std::string> drunk;   // ce qu'il dit quand il a trop bu
@@ -139,8 +142,17 @@ bool keptBy(const std::string &list, const std::string &name);   // name est-il 
 
 // ---------- menu en bulles. Même calcul dans studio/index.html (bubbleLayout). ----------
 struct Spot { int x, y; };                                   // centre, en pixels de l'écran (466 x 466)
-std::vector<Spot> bubbleLayout(int n);                       // 1 à 8 bulles, en nid d'abeille
+std::vector<Spot> bubbleLayout(int n);                       // 1 à 9 bulles, en nid d'abeille
 int bubbleHit(const std::vector<Spot> &spots, int x, int y); // bulle touchée, ou -1
+
+// ---------- entités Home Assistant ----------
+struct HaState { bool known = false; std::string state, unit; };
+HaState haParse(const std::string &json);                    // réponse de GET /api/states/<entité>
+const char *haService(const std::string &id);                // « domaine/service » à appeler au toucher, "" = lecture seule
+bool haOn(const HaState &s);                                 // allumé, ouvert, en lecture...
+std::string haShort(const HaState &s);                       // valeur courte à écrire dans la bulle
+int haPercent(const HaState &s);                             // 0 à 100, ou -1
+struct Progress { int last = -1; bool feed(int percent); };  // true quand le travail suivi vient de finir
 
 // ---------- heure et météo ----------
 int periodEvent(int hour);                                   // EV_bonjour, EV_midi, EV_bonsoir ou -1

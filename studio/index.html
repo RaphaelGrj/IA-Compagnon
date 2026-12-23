@@ -548,7 +548,7 @@ const haCall = id => `action: rest_command.compagnon\ndata:\n  evenement: ${id}`
 let homePack = null;
 function vMaison() {
   const h = D.home, sel = (p, list, cur) => `<select data-p="${p}">${opts(list, cur)}</select>`;
-  const on = [["menu", "Bouton dans le menu de la carte"], ...S.model.events.map(e => [e[0], e[1]])];
+  const on = [["menu", "Bouton du panneau Maison"], ...S.model.events.map(e => [e[0], e[1]])];
   const reactions = h.reactions.map((r, i) => `<div class="card"><div class="row"><input class="grow" data-p="home.reactions.${i}.label" value="${esc(r.label)}" maxlength="30" placeholder="Nom"><code>${esc(r.id)}</code><button class="b sec s" data-rm="reactions.${i}">✕ Supprimer</button></div>
       <div class="row"><input class="grow" data-p="home.reactions.${i}.text" value="${esc(r.text)}" maxlength="90" placeholder="Phrase affichée"></div>
       <div class="row"><label>Expression ${sel(`home.reactions.${i}.expression`, Object.keys(D.expressions).map(n => [n, L(n)]), r.expression)}</label><label>Son ${sel(`home.reactions.${i}.sound`, S.model.sounds, r.sound)}</label><label>Mouvement ${sel(`home.reactions.${i}.move`, S.model.moves, r.move)}</label></div>
@@ -557,10 +557,17 @@ function vMaison() {
   const send = S.model.phone
     ? `<p class="hint">Carte : appui long → Réglages → Recevoir (Wi-Fi). Connecte le téléphone et envoie ce petit fichier sur sa page : les images ne sont pas renvoyées.</p><button class="b" id="hp">Créer le fichier des réglages</button> <a href="http://192.168.4.1/" target="_blank" rel="noopener">Ouvrir la page de la carte</a><div id="hr"></div>`
     : `<p class="hint">Ces réglages partent avec le compagnon (onglet Carte, en USB).</p>`;
+  h.entities = h.entities || [];
+  const entities = h.entities.map((e, i) => `<div class="row"><input data-p="home.entities.${i}.name" value="${esc(e.name)}" maxlength="12" placeholder="Nom court" style="width:130px"><input class="grow" data-p="home.entities.${i}.id" value="${esc(e.id)}" maxlength="96" placeholder="light.salon" autocapitalize="off" autocomplete="off" spellcheck="false"><button class="b sec s" data-rm="entities.${i}">✕</button></div>`).join("");
   $("#main").innerHTML = `<div class="card"><h2>Home Assistant</h2><label><input type="checkbox" id="hon" ${h.enabled ? "checked" : ""}> Activé pour « ${esc(D.name)} »</label><p class="hint">Désactivé, la carte refuse les messages de la maison et n'envoie rien. Les réglages ci-dessous sont gardés.</p></div>
+    <div class="card"><h2>Panneau « Maison » : tes entités</h2><p class="hint">Chaque entité devient une bulle dans le menu de la carte : <b>lumières, prises, ventilateurs, volets, scènes, scripts et lecteurs</b> se commandent au toucher ; les <b>capteurs</b> affichent leur valeur. Les identifiants sont dans Home Assistant : Outils de développement → États. 14 au plus. Serrures et alarmes restent en lecture seule.</p>
+      ${entities}<div class="row"><button class="b sec" id="adde" ${h.entities.length >= 14 ? "disabled" : ""}>＋ Entité</button></div></div>
+    <div class="card"><h2>Progression (impression 3D…)</h2><p class="hint">Un capteur qui va de 0 à 100 % : un anneau se remplit autour de l'écran, et le compagnon fête la fin. <b>Une tape sur lui</b> pendant l'impression : il donne le pourcentage, à voix haute si une voix est réglée sur la page de la carte (rubrique « Voix du compagnon »).</p>
+      <div class="row"><label>Nom <input data-p="home.progress_name" value="${esc(h.progress_name || "")}" maxlength="12" placeholder="Impression" style="width:130px"></label><input class="grow" data-p="home.progress" value="${esc(h.progress || "")}" maxlength="96" placeholder="sensor.imprimante_progression" autocapitalize="off" autocomplete="off" spellcheck="false"></div></div>
+    <div class="card"><h2>Jeton d'accès (à saisir sur la carte)</h2><p class="hint">Pour lire et commander tes entités, la carte a besoin d'un <b>jeton d'accès longue durée</b> (Home Assistant : ton profil → Sécurité). Colle-le sur la page Wi-Fi de la carte (menu → Réglages → Recevoir). Il n'est jamais enregistré dans le Studio. Il donne les droits du compte : crée de préférence un utilisateur sans droits d'administrateur pour la carte.</p></div>
     <div class="card"><h2>La maison parle au compagnon</h2><p class="hint">Une réaction par chose à annoncer : lave-linge, sonnette, poubelles… Home Assistant l'appelle par son identifiant.</p>
       <div class="row"><input id="nr" class="grow" maxlength="30" placeholder="Nouvelle réaction (ex. Lave-linge)"><button class="b sec" id="addr">＋ Ajouter</button></div></div>${reactions}
-    <div class="card"><h2>Le compagnon commande la maison</h2><p class="hint">Un geste, ou un bouton du menu (4 au plus), appelle un webhook : crée dans Home Assistant une automatisation « Webhook » avec le même identifiant.</p>
+    <div class="card"><h2>Le compagnon commande la maison</h2><p class="hint">Un geste, ou un bouton du panneau « Maison » (7 au plus), appelle un webhook : crée dans Home Assistant une automatisation « Webhook » avec le même identifiant.</p>
       <div class="row"><label class="grow">Adresse de Home Assistant <input data-p="home.url" value="${esc(h.url)}" placeholder="http://192.168.1.10:8123" style="width:100%"></label></div>${actions}<div class="row"><button class="b sec" id="adda" ${h.actions.length >= 8 ? "disabled" : ""}>＋ Action</button></div></div>
     <div class="card"><h2>Envoyer sur la carte</h2>${send}</div>`;
   bindFields();
@@ -571,6 +578,7 @@ function vMaison() {
     if (!id || h.reactions.length >= 20 || h.reactions.some(r => r.id === id) || S.model.events.some(e => e[0] === id)) return toast("Nom vide, déjà pris, ou 20 réactions atteintes", true);
     h.reactions.push({ id, label, expression: D.expressions.alertes ? "alertes" : "neutre", sound: "chirp", move: "saute", text: label + " !" }); redo();
   };
+  $("#adde").onclick = () => { h.entities.push({ id: "", name: "" }); redo(); };
   $("#adda").onclick = () => { h.actions.push({ on: "menu", label: "", webhook: "" }); redo(); };
   $("#main").onclick = e => { const t = e.target.dataset;
     if (t.rm) { const [k, i] = t.rm.split("."); h[k].splice(+i, 1); redo(); }
@@ -628,7 +636,7 @@ let sim = null, actx = null;
 const SND = { bip: [["triangle", 900, 900, 0, 90]], chirp: [["triangle", 900, 1500, 0, 120], ["triangle", 1300, 1800, 130, 100]], grogne: [["sawtooth", 180, 110, 0, 320]], ronron: [["sawtooth", 70, 70, 0, 1400]],
   alarme: [["triangle", 880, 660, 0, 160], ["triangle", 880, 660, 220, 160], ["triangle", 880, 660, 440, 160]], melodie: [["triangle", 523, 523, 0, 180], ["triangle", 659, 659, 200, 180], ["triangle", 784, 784, 400, 320]] };
 function beep(name) { try { actx ||= new AudioContext(); for (const [w, a, b, at, d] of SND[name] || []) { const o = actx.createOscillator(), g = actx.createGain(), t = actx.currentTime + at / 1000; o.type = w; o.frequency.setValueAtTime(a, t); o.frequency.linearRampToValueAtTime(b, t + d / 1000); g.gain.setValueAtTime(.08, t); g.gain.exponentialRampToValueAtTime(.001, t + d / 1000); o.connect(g).connect(actx.destination); o.start(t); o.stop(t + d / 1000); } } catch (e) {} }
-function newSim() { sim = { id: D.id, g: { ...D.gauges }, gain: 0, expr: "neutre", text: "", until: 0, last: {}, n: { faim: 20, soif: 20, bonheur: 70, alcool: 0, herbe: 0, drunk: false, high: false, boost: "", boostLeft: 0, seconds: 0 }, menu: false, page: "root", part: 0, item: "", game: null, next: 0, asleep: false, hour: new Date().getHours(), sky: "", adjust: "bright" }; }
+function newSim() { sim = { id: D.id, g: { ...D.gauges }, gain: 0, expr: "neutre", text: "", until: 0, last: {}, n: { faim: 20, soif: 20, bonheur: 70, alcool: 0, herbe: 0, drunk: false, high: false, boost: "", boostLeft: 0, seconds: 0 }, menu: false, page: "root", part: 0, item: "", game: null, next: 0, asleep: false, hour: new Date().getHours(), sky: "", adjust: "bright", lit: {}, progress: 0 }; }
 const pct = v => Math.max(0, Math.min(100, v)), DRUNK = ["ivre", "spirales", "ivre", "mi_clos"];
 const drunkExpr = ms => DRUNK[Math.floor(ms / 4000) % 4];
 function needsTick(sec) {
@@ -684,29 +692,38 @@ function gameUpdate(ms) {
 }
 const careList = cat => D.care.items.filter(x => x.cat === cat);
 // Disposition des bulles : même calcul que bubbleLayout dans firmware/src/core.cpp.
-const ROWS = [[], [1], [2], [1, 2], [2, 2], [2, 3], [3, 3], [2, 3, 2], [3, 2, 3]];
+const ROWS = [[], [1], [2], [1, 2], [2, 2], [2, 3], [3, 3], [2, 3, 2], [3, 2, 3], [3, 3, 3]];
 function bubbleLayout(n) {
-  const rows = ROWS[Math.max(0, Math.min(8, n))];
+  const rows = ROWS[Math.max(0, Math.min(9, n))];
   return rows.flatMap((k, r) => { const gap = n === 8 ? (k === 2 ? 130 : 118) : k === 3 ? 126 : n <= 4 ? 156 : 140;
     return Array.from({ length: k }, (_, i) => [233 + Math.trunc((2 * i - (k - 1)) * gap / 2), 222 + Math.trunc((2 * r - (rows.length - 1)) * (rows.length === 3 ? 112 : 124) / 2)]); });
 }
 const menuIcon = id => id === "jeu" ? "m_activites" : "m_" + id;
+const panel = () => [...(D.home.entities || []).filter(e => e.id), ...D.home.actions.filter(a => a.on === "menu" && a.webhook).slice(0, 7)];
+const domain = id => id.split(".")[0];
+const commands = id => ["light", "switch", "input_boolean", "fan", "cover", "media_player", "scene", "script", "button", "input_button"].includes(domain(id));
+const fakeValue = id => /temp/.test(id) ? "21.5°" : /humid|batt|progress/.test(id) ? "47%" : "12";     // valeurs d'exemple
 const VOLUMES = ["muet", "très bas", "bas", "moyen", "fort", "très fort"], SLEEPS = [0, 1, 2, 3, 5, 10, 15, 30, 60], TALKS = ["discret", "normal", "bavard"];
 const opt = { bright: 6, volume: 3, sleep: 3, talk: 1 };      // réglages de la carte, simulés ici
 const sleepName = () => SLEEPS[opt.sleep] ? SLEEPS[opt.sleep] + " min" : "jamais";
 function openPage(p) { sim.page = p; sim.since = performance.now(); }
 function bubbles() {                                           // [nom, image, action, objet, signe]
-  if (sim.page === "root") return D.menu.filter(m => !(sim.asleep && !["dormir", "jauges", "reglages"].includes(m.id)) && !(m.id === "parler" && !D.chat.enabled) && !(m.id === "fumer" && !careList("fumer").length))
+  if (sim.page === "root") return D.menu.filter(m => !(sim.asleep && !["dormir", "jauges", "reglages", "maison"].includes(m.id)) && !(m.id === "maison" && !(D.home.enabled && panel().length)) && !(m.id === "parler" && !D.chat.enabled) && !(m.id === "fumer" && !careList("fumer").length))
     .map(m => m.id === "dormir" && sim.asleep ? ["Réveiller", "m_lumiere", "dormir"] : [m.name, menuIcon(m.id), m.id]);
-  if (sim.page === "reglages") return [["Lumière " + opt.bright, "m_lumiere", "lumiere"], ["Son " + VOLUMES[opt.volume], "m_son", "son"], ["Veille " + sleepName(), "m_veille", "veille"], [TALKS[opt.talk], "m_bavardage", "bavardage"], ["Maison", "m_wifi", "info"], ["Recevoir", "m_recevoir", "info"]];
+  if (sim.page === "reglages") return [["Lumière " + opt.bright, "m_lumiere", "lumiere"], ["Son " + VOLUMES[opt.volume], "m_son", "son"], ["Veille " + sleepName(), "m_veille", "veille"], [TALKS[opt.talk], "m_bavardage", "bavardage"], ["Wi-Fi", "m_wifi", "info"], ["Recevoir", "m_recevoir", "info"]];
+  if (sim.page === "maison") {
+    const all = panel().map((e, i) => e.webhook ? [e.label || e.webhook, "m_maison", "action"] : [e.name || e.id.split(".")[1], domain(e.id) === "light" ? "m_lumiere" : domain(e.id) === "media_player" ? "m_son" : "m_maison", "entite", e, commands(e.id) ? "" : fakeValue(e.id), commands(e.id) && !!sim.lit[e.id]]);
+    const per = all.length > 8 ? 7 : 8; if (sim.part * per >= all.length) sim.part = 0;
+    return [...all.slice(sim.part * per, (sim.part + 1) * per), ...(all.length > 8 ? [[`Suite ${sim.part + 1}/${Math.ceil(all.length / per)}`, "", "suite", null, "»"]] : [])];
+  }
   if (sim.page === "regler") return [["", "", "moins", null, "−"], ["", "", "plus", null, "+"]];
   const list = careList(sim.page), per = list.length > 8 ? 7 : 8; if (sim.part * per >= list.length) sim.part = 0;
   return [...list.slice(sim.part * per, (sim.part + 1) * per).map(x => [x.name, "i_" + x.id, "objet", x]), ...(list.length > 8 ? [[`Suite ${sim.part + 1}/${Math.ceil(list.length / per)}`, "", "suite", null, "»"]] : [])];
 }
 const spotsFor = n => sim.page === "regler" ? [[90, 250], [376, 250]] : bubbleLayout(n);
-function drawBubble(c, [x, y], [label, icon, , , mark], room, grow) {
+function drawBubble(c, [x, y], [label, icon, , , mark, lit], room, grow) {
   const r = 44 * (0.5 + 0.5 * grow);
-  c.fillStyle = "#1e1e28"; c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); c.strokeStyle = D.accent; c.lineWidth = 2; c.stroke();
+  c.fillStyle = "#1e1e28"; c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); if (lit) { c.globalAlpha = .5; c.fillStyle = D.accent; c.fill(); c.globalAlpha = 1; } c.strokeStyle = lit ? "#fff" : D.accent; c.lineWidth = 2; c.stroke();
   c.fillStyle = "#fff"; c.textAlign = "center";
   if (mark) { c.font = "32px Helvetica,Arial"; c.fillText(mark, x, y + 12); }
   else if (icon && iconUrl(icon)) drawIcon(c, icon, x, y, 58 * grow + 1);
@@ -727,7 +744,7 @@ function drawMenu(c) {
     else if (sim.n.alcool > 0) { c.fillStyle = "#f0aa14"; c.fillText(sim.n.drunk ? "Il a trop bu !" : "Il a bu un coup", 233, 420); }
     return;
   }
-  const list = bubbles(), spots = spotsFor(list.length), grow = Math.min(1, (performance.now() - (sim.since || 0)) / 180), room = list.length === 8 ? 112 : list.length <= 4 ? 150 : 122;
+  const list = bubbles(), spots = spotsFor(list.length), grow = Math.min(1, (performance.now() - (sim.since || 0)) / 180), room = list.length >= 8 ? 112 : list.length <= 4 ? 150 : 122;
   list.forEach((b, i) => drawBubble(c, spots[i], b, room, grow));
   c.textAlign = "center"; c.font = "bold 22px Helvetica,Arial";
   if (sim.page === "reglages") { c.fillStyle = "#888"; c.fillText("Maison : sur la carte", 233, 52); }
@@ -756,6 +773,9 @@ function menuTap(x, y) {
   else if (act === "info") toast("Sur la carte uniquement");
   else if (act === "parler") { sim.menu = false; show("alertes", "J'écoute..."); }
   else if (act === "jauges" || act === "reglages") openPage(act);
+  else if (act === "maison") { sim.part = 0; openPage("maison"); }
+  else if (act === "entite") { if (commands(item.id)) { sim.lit[item.id] = !sim.lit[item.id]; beep("bip"); } }
+  else if (act === "action") toast("Sur la carte : appelle le webhook");
   else { sim.page = act; sim.part = 0; sim.since = performance.now(); }
 }
 // Heure et météo, comme sur la carte.
@@ -770,6 +790,11 @@ function drawSky(c, sky, ms) {
     for (let i = 0; i < 8; i++) { const a = ms / 4000 + i * .785; c.beginPath(); c.moveTo(360 + Math.cos(a) * 29, 92 + Math.sin(a) * 29); c.lineTo(360 + Math.cos(a) * 40, 92 + Math.sin(a) * 40); c.stroke(); } }
   else if (sky === "nuages") { const x = 340 + Math.sin(ms / 5000) * 18; c.fillStyle = "#6e7382"; for (const [a, b, r] of [[0, 92, 20], [24, 84, 26], [48, 94, 18]]) { c.beginPath(); c.arc(x + a, b, r, 0, 7); c.fill(); } c.fillRect(x, 92, 48, 21); }
 }
+function drawRing(c, percent, label) {
+  c.lineWidth = 1; c.strokeStyle = "#32323c"; c.beginPath(); c.arc(233, 233, 229, 0, 7); c.stroke();
+  c.lineWidth = 7; c.strokeStyle = D.accent; c.beginPath(); c.arc(233, 233, 228.5, -Math.PI / 2, -Math.PI / 2 + percent / 100 * 2 * Math.PI); c.stroke();
+  c.fillStyle = "#fff"; c.textAlign = "center"; c.font = "bold 20px Helvetica,Arial"; c.fillText(`${label} ${percent} %`, 233, 34);
+}
 function drawSleep(c, ms) { c.fillStyle = D.accent; c.font = "bold 30px Helvetica,Arial"; c.textAlign = "left";
   for (let i = 0; i < 3; i++) { const p = Math.floor(ms / 25 + i * 33) % 100; c.fillText(i === 2 ? "Z" : "z", 300 + i * 22 + p / 6, 150 - i * 26 - p / 5); } }
 function say(list, key) { const ok = list.map((p, i) => i).filter(i => list[i].text && list[i].level <= sim.g.confiance); if (!ok.length) return ""; let i = ok[Math.floor(Math.random() * ok.length)]; if (ok.length > 1 && i === sim.last[key]) i = ok[(ok.indexOf(i) + 1) % ok.length]; sim.last[key] = i; return list[i].text; }
@@ -783,10 +808,12 @@ function gauges() { const e = $("#gg"); if (e) e.innerHTML = G.map(([k, l]) => `
 function vEssai() {
   if (!sim || sim.id !== D.id) newSim();
   $("#main").innerHTML = `<div class="split"><div class="card"><canvas id="cv" width="466" height="466"></canvas><p class="hint" style="text-align:center">Clique = tape · cinq clics = tapes répétées · glisse = caresse · <b>reste appuyé</b> = menu caché</p></div>
-    <div><div class="card"><h2>Événements</h2><div class="row">${S.model.events.map(([id, l]) => `<button class="b sec s" data-ev="${id}">${l}</button>`).join("")}<button class="b s" data-ev="bavarde">Bavardage</button></div><div class="row"><label><input type="checkbox" id="snd" checked> sons</label><label>Heure <input type="number" id="heure" min="0" max="23" value="${sim.hour}" style="width:62px"></label><label>Météo <select id="ciel">${opts([["", "inconnue"], ["soleil", "soleil"], ["nuages", "nuages"], ["pluie", "pluie"], ["orage", "orage"], ["neige", "neige"]], sim.sky)}</select></label></div></div>
+    <div><div class="card"><h2>Événements</h2><div class="row">${S.model.events.map(([id, l]) => `<button class="b sec s" data-ev="${id}">${l}</button>`).join("")}<button class="b s" data-ev="bavarde">Bavardage</button></div><div class="row"><label><input type="checkbox" id="snd" checked> sons</label><label>Heure <input type="number" id="heure" min="0" max="23" value="${sim.hour}" style="width:62px"></label><label>Météo <select id="ciel">${opts([["", "inconnue"], ["soleil", "soleil"], ["nuages", "nuages"], ["pluie", "pluie"], ["orage", "orage"], ["neige", "neige"]], sim.sky)}</select></label>${D.home.progress ? `<label>${esc(D.home.progress_name || "Impression")} <input type="range" id="prog" min="0" max="100" value="${sim.progress}" style="width:110px"></label>` : ""}</div></div>
     <div class="card"><h2>Jauges (essai, non enregistrées)</h2><div id="gg"></div><div class="row"><button class="b sec s" id="rz">Remettre à zéro</button><button class="b sec s" id="hr1">Avancer d'1 heure</button></div></div></div></div>`;
   gauges();
   $("#main").onclick = e => { const id = e.target.dataset.ev; if (!id) return; if (id === "bavarde") { const h = new Date().getHours(), now = h < 6 ? "nuit" : h < 12 ? "matin" : h < 18 ? "apresmidi" : h < 22 ? "soir" : "nuit"; show("neutre", say(D.chatter.filter(p => p.when === "any" || p.when === now), "chat")); } else fire(id); };
+  if ($("#prog")) $("#prog").onchange = e => { const before = sim.progress; sim.progress = +e.target.value;
+    if (D.home.enabled && !sim.asleep && before > 0 && before < 100 && sim.progress === 100) show("content", (D.home.progress_name || "Impression") + " : terminé !", "saute"); };
   $("#heure").onchange = e => { sim.hour = Math.max(0, Math.min(23, +e.target.value || 0)); const p = periodEvent(sim.hour); if (p && !sim.asleep) fire(p); };
   $("#ciel").onchange = e => { sim.sky = e.target.value; const ev = { soleil: "soleil", pluie: "pluie", orage: "orage", neige: "neige" }[sim.sky]; if (ev && !sim.asleep) fire(ev); };
   $("#main").oninput = e => { const g = e.target.dataset.g; if (g) { sim.g[g] = +e.target.value; e.target.nextElementSibling.textContent = e.target.value; } };
@@ -798,7 +825,9 @@ function vEssai() {
   cv.onpointerdown = e => { start = [e.clientX, e.clientY]; clearTimeout(timerLong); timerLong = setTimeout(() => { start = null; openPage("root"); if (sim.game) sim.game = null; else sim.menu = !sim.menu; }, 1200); };
   cv.onpointermove = e => { if (start && Math.hypot(e.clientX - start[0], e.clientY - start[1]) > 40) clearTimeout(timerLong); };
   cv.onpointerup = e => { clearTimeout(timerLong); if (!start) return; const far = Math.hypot(e.clientX - start[0], e.clientY - start[1]) > 40; start = null; const [px, py] = at(e);
-    if (sim.menu) return menuTap(px, py); if (sim.asleep) return show("endormi", "Chut... je dors. Appui long pour me réveiller."); if (sim.game) return gameTap(px, py, performance.now());
+    if (sim.menu) return menuTap(px, py);
+    if (!far && !sim.game && D.home.enabled && D.home.progress && sim.progress > 0 && sim.progress < 100) { show(sim.asleep ? "endormi" : "content", `${D.home.progress_name || "Impression"} : ${sim.progress} %`); if (!sim.asleep && $("#snd")?.checked) beep("bip"); return; }
+    if (sim.asleep) return show("endormi", "Chut... je dors. Appui long pour me réveiller."); if (sim.game) return gameTap(px, py, performance.now());
     if (far) return fire("caresse"); const now = Date.now(); taps = [...taps.filter(t => now - t < 3000), now]; if (taps.length >= 5) { taps = []; fire("tapes_repetees"); } else fire("tape_douce"); };
   animate(cv, () => { const ms = performance.now();
     const sec = Math.floor((ms - last) / 1000); if (sec > 0) { needsTick(sec); last += sec * 1000; }
@@ -815,6 +844,7 @@ function vEssai() {
     screenFrame(c, e, g ? g.text : talking ? sim.text : "", ms, hop ? "saute" : talking ? sim.move : "immobile", hop ? ms % 3000 : ms - (sim.from || 0), hop || !!g || (talking && !(sim.expr === "neutre" && sim.move === "immobile")));
     stage = null;
     if (sim.asleep) drawSleep(c, ms); else if (!g) { drawSky(c, sim.sky, ms); drawAmbiance(c, e, ms); }
+    if (!g && D.home.enabled && D.home.progress && sim.progress > 0 && sim.progress < 100) drawRing(c, sim.progress, D.home.progress_name || "Impression");
     if (talking && sim.item) { const lift = Math.abs(Math.sin(ms / 380)) * 30; drawIcon(c, "i_" + sim.item, 345 - lift / 2, 290 - lift, 112); } });
 }
 
