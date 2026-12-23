@@ -115,9 +115,23 @@ int main(int argc, char **argv) {
     assert(g.over && g.score == 0);
     gameStart(g, GAME_DANCE, 0, 0); gameTap(g, 200, 200, 10, 2); assert(g.move == "salut"); gameUpdate(g, 30000, 0); assert(g.over);
     gameStart(g, GAME_CATCH, 0, 0); for (uint32_t x = 0; x < 20000; x += 100) gameUpdate(g, x, x); assert(g.over && g.score == 0); }
+  { for (int n = 1; n <= 8; n++) {                      // bulles : dans l'écran rond, sans se chevaucher
+      auto s = bubbleLayout(n); assert((int)s.size() == n);
+      for (int i = 0; i < n; i++) {
+        float d = sqrtf((s[i].x - 233.f) * (s[i].x - 233) + (s[i].y - 233.f) * (s[i].y - 233));
+        assert(d + 44 <= 233 && bubbleHit(s, s[i].x, s[i].y) == i);
+        for (int j = i + 1; j < n; j++) assert((s[i].x - s[j].x) * (s[i].x - s[j].x) + (s[i].y - s[j].y) * (s[i].y - s[j].y) >= 100 * 100);
+      }
+    }
+    assert(periodEvent(7) == EV_bonjour && periodEvent(12) == EV_midi && periodEvent(19) == EV_bonsoir && periodEvent(3) == -1);
+    Weather w = weatherParse("{\"current_units\":{\"temperature_2m\":\"C\",\"weather_code\":\"wmo\"},\"current\":{\"temperature_2m\":1.5,\"weather_code\":3}}");
+    assert(w.known && w.sky == SKY_CLOUD && weatherEvent(w) == EV_froid);
+    w.sky = SKY_RAIN; assert(weatherEvent(w) == EV_pluie);
+    assert(!weatherParse("{\"error\":true}").known);
+    float la, lo; assert(nmeaPosition("$GPRMC,123519,A,4807.038,N,01131.000,E,022.4,084.4,230394,003.1,W*6A", la, lo) && fabsf(la - 48.1173f) < .001f && fabsf(lo - 11.5167f) < .001f); }
   for (int i = 1; i < argc; i++) {                      // fichiers générés par le Studio
     std::ifstream f(argv[i], std::ios::binary); std::stringstream ss; ss << f.rdbuf();
-    assert(companionParse(ss.str(), c) && c.exprs.size() >= 10 && c.care.size() >= 3 && !c.drunk.empty() && !c.high.empty() && gameByName(c.care.back().game) != GAME_NONE);
+    assert(companionParse(ss.str(), c) && c.exprs.size() >= 10 && c.care.size() >= 3 && !c.drunk.empty() && !c.high.empty() && c.menu.size() == 8 && gameByName(c.care.back().game) != GAME_NONE);
     for (int e = 0; e < EV_COUNT; e++) assert(pickLine(c, e, 0, 1) && c.expr(c.react[e].expression));
     printf("  %s : %zu expressions, lecture OK\n", c.name.c_str(), c.exprs.size());
   }

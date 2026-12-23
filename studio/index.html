@@ -64,6 +64,7 @@ details{border:1px solid var(--line);border-radius:12px;padding:8px 12px;margin-
 .fr .thumb{height:74px;border:2px dashed transparent}.fr .thumb img{max-height:70px}.fr.over .thumb{border-color:var(--acc)}
 .fr small{display:block;font-size:11px;line-height:1.2;min-height:40px;max-height:40px;overflow:hidden}
 .fr .x{position:absolute;top:2px;right:2px;border:0;border-radius:6px;background:#fffd;cursor:pointer}
+#main select{max-width:100%}#main .row{flex-wrap:wrap}#main .grow{min-width:0}#main label{max-width:100%}
 </style>
 </head>
 <body>
@@ -581,16 +582,26 @@ function vMaison() {
 /* ---------- Menu et soins ---------- */
 const FX_LABEL = { faim: "Faim", soif: "Soif", bonheur: "Bonheur", humeur: "Humeur", alcool: "Alcool", herbe: "Herbe" };
 const slot = (name, label) => `<div class="tile" style="width:104px;text-align:center"><div class="drop" data-img="${name}" title="Choisir un PNG" style="padding:4px;height:88px;display:flex;align-items:center;justify-content:center;background:#181820">${iconUrl(name) ? `<img src="${iconUrl(name)}" style="max-width:76px;max-height:76px">` : "＋"}</div><small class="hint">${label}</small>${own(name) ? `<button class="b sec s" data-reset="${name}">d'origine</button>` : ""}</div>`;
+let picked = 0;                                             // bulle choisie dans « Organisation du menu »
+function menuCard() {
+  const m = D.menu, spots = bubbleLayout(m.length), x = m[picked] || m[0];
+  return `<div class="card"><h2>Organisation du menu</h2><p class="hint">Clique une bulle pour la choisir, puis une autre pour <b>échanger leurs places</b>. Change son nom et son logo à droite. « Parler » n'apparaît que si la conversation est activée, « Fumer » que s'il y a quelque chose à fumer.</p>
+    <div class="row" style="align-items:center;flex-wrap:wrap;justify-content:center"><div id="round" style="position:relative;width:300px;height:300px;border-radius:50%;background:#000;flex:none">
+    ${m.map((b, i) => `<div data-bubble="${i}" style="position:absolute;left:${spots[i][0] * 300 / 466 - 36}px;top:${spots[i][1] * 300 / 466 - 30}px;width:72px;text-align:center;cursor:pointer;color:#fff;font:bold 11px sans-serif">
+      <div style="width:52px;height:52px;margin:0 auto;border-radius:50%;background:#1e1e28;border:${i === picked ? "4px solid #fff" : "2px solid " + D.accent};box-sizing:border-box;display:flex;align-items:center;justify-content:center;pointer-events:none"><img src="${iconUrl(menuIcon(b.id))}" style="max-width:34px;max-height:34px"></div><span style="pointer-events:none">${esc(b.name)}</span></div>`).join("")}</div>
+    <div>${slot(menuIcon(x.id), "son logo")}<div class="row"><label>Nom <input data-p="menu.${m.indexOf(x)}.name" value="${esc(x.name)}" maxlength="12" style="width:130px"></label></div></div></div></div>`;
+}
 function vSoins() {
   const items = D.care.items;
   const row = (x, i) => `<div class="card"><div class="row" style="align-items:flex-start">${slot("i_" + x.id, "son image")}<div class="grow">
-    <div class="row"><input class="grow" data-p="care.items.${i}.name" value="${esc(x.name)}" maxlength="18" placeholder="Nom dans le menu"><button class="b sec s" data-rm="${i}">✕ Supprimer</button></div>
+    <div class="row"><input class="grow" data-p="care.items.${i}.name" value="${esc(x.name)}" maxlength="18" placeholder="Nom dans le menu"><button class="b sec s" data-move="${i}:-1" title="Avancer">◀</button><button class="b sec s" data-move="${i}:1" title="Reculer">▶</button><button class="b sec s" data-rm="${i}">✕ Supprimer</button></div>
     ${x.cat === "jeu" ? `<div class="row"><label>Jeu <select data-p="care.items.${i}.game">${opts(S.model.games, x.game)}</select></label></div>`
       : `<div class="row"><input class="grow" data-p="care.items.${i}.text" value="${esc(x.text)}" maxlength="90" placeholder="Ce qu'il dit"></div>
          <div class="row"><label>Sur lui : animation <select data-p="care.items.${i}.expression">${opts(Object.keys(D.expressions).map(n => [n, L(n)]), x.expression)}</select></label><label>puis pendant 90 s <select data-p="care.items.${i}.boost">${opts(S.model.boosts, x.boost)}</select></label></div>
          <div class="row">Jauges : ${S.model.effects.map(k => `<label>${FX_LABEL[k]} <input type="number" min="-100" max="100" data-p="care.items.${i}.${k}" value="${x[k]}" style="width:62px"></label>`).join("")}</div>`}</div></div></div>`;
   const text = (id, key, title, hint) => `<div class="card"><h2>${title}</h2><p class="hint">${hint}</p><textarea id="${id}" rows="8">${esc(D.care[key].join("\n"))}</textarea></div>`;
-  $("#main").innerHTML = `<div class="card"><h2>Menu caché</h2><p class="hint">Aucun bouton à l'écran : un appui long ouvre le menu. 15 choix au plus par liste (4 par page sur l'écran). Essaie-le dans l'onglet « Essayer ».<br>Chaque objet a sa case image : clique dessus pour mettre ton PNG (fond transparent conseillé).<br>Faim et soif : + les augmente, − les calme. Alcool : éméché à partir de 60. Herbe : il plane dès 30 (yeux rouges, somnolent, fous rires). Les deux redescendent seuls.</p></div>
+  $("#main").innerHTML = `<div class="card"><h2>Menu caché</h2><p class="hint">Aucun bouton à l'écran : un appui long ouvre le menu. 15 choix au plus par liste (8 bulles par page sur l'écran), ◀ ▶ changent leur place. Essaie-le dans l'onglet « Essayer ».<br>Chaque objet a sa case image : clique dessus pour mettre ton PNG (fond transparent conseillé).<br>Faim et soif : + les augmente, − les calme. Alcool : éméché à partir de 60. Herbe : il plane dès 30 (yeux rouges, somnolent, fous rires). Les deux redescendent seuls.</p></div>
+    ${menuCard()}
     ${S.model.care_cats.map(([cat, label]) => `<div class="card"><div class="row"><h2 style="margin:0;flex:1">${label}</h2><button class="b sec" data-add="${cat}" ${items.filter(x => x.cat === cat).length >= 15 || items.length >= 48 ? "disabled" : ""}>＋ Ajouter</button></div>${cat === "fumer" && !D.private ? `<p class="hint">Vide par défaut sur un compagnon partagé : présenter le cannabis sous un jour favorable est puni en France, à garder pour un usage privé.</p>` : ""}${items.map((x, i) => x.cat === cat ? row(x, i) : "").join("")}</div>`).join("")}
     <div class="card"><h2>Images du menu et des jauges</h2><div class="row" style="flex-wrap:wrap">${S.model.ui_images.map(([n, l]) => slot(n, l.replace("Menu : ", "").replace("Jauge : ", "Jauge "))).join("")}</div></div>
     ${text("dk", "drunk", "Quand il a trop bu", "Une phrase par ligne, dans le style du personnage (90 caractères au plus).")}
@@ -601,6 +612,11 @@ function vSoins() {
   const after = async fn => { const y = scrollY; await act(fn, "Image mise à jour"); aid++; render(); scrollTo(0, y); };
   $$("[data-img]").forEach(el => picker(el, "image/*", false, async ([f]) => { const image = await readFile(f); after(() => api("/api/sprites", { id: D.id, files: [{ name: el.dataset.img, image }], trim: true, rmbg: true, max_side: 160 })); }));
   $("#main").onclick = e => { const t = e.target.dataset;
+    if (t.bubble !== undefined) { const i = +t.bubble, y = scrollY;
+      if (i !== picked && D.menu[picked]) { [D.menu[picked], D.menu[i]] = [D.menu[i], D.menu[picked]]; picked = -1; setDirty(); } else picked = i;
+      vSoins(); scrollTo(0, y); return; }
+    if (t.move) { const [i, d] = t.move.split(":").map(Number); let j = i + d; while (items[j] && items[j].cat !== items[i].cat) j += d;
+      if (items[j]) { [items[i], items[j]] = [items[j], items[i]]; redo(); } return; }
     if (t.reset) after(() => api("/api/sprite/delete", { id: D.id, name: t.reset }));
     else if (t.rm !== undefined) { items.splice(+t.rm, 1); redo(); }
     else if (t.add) { let k = 1; while (items.some(x => x.id === t.add + "_" + k)) k++;
@@ -612,7 +628,7 @@ let sim = null, actx = null;
 const SND = { bip: [["triangle", 900, 900, 0, 90]], chirp: [["triangle", 900, 1500, 0, 120], ["triangle", 1300, 1800, 130, 100]], grogne: [["sawtooth", 180, 110, 0, 320]], ronron: [["sawtooth", 70, 70, 0, 1400]],
   alarme: [["triangle", 880, 660, 0, 160], ["triangle", 880, 660, 220, 160], ["triangle", 880, 660, 440, 160]], melodie: [["triangle", 523, 523, 0, 180], ["triangle", 659, 659, 200, 180], ["triangle", 784, 784, 400, 320]] };
 function beep(name) { try { actx ||= new AudioContext(); for (const [w, a, b, at, d] of SND[name] || []) { const o = actx.createOscillator(), g = actx.createGain(), t = actx.currentTime + at / 1000; o.type = w; o.frequency.setValueAtTime(a, t); o.frequency.linearRampToValueAtTime(b, t + d / 1000); g.gain.setValueAtTime(.08, t); g.gain.exponentialRampToValueAtTime(.001, t + d / 1000); o.connect(g).connect(actx.destination); o.start(t); o.stop(t + d / 1000); } } catch (e) {} }
-function newSim() { sim = { id: D.id, g: { ...D.gauges }, gain: 0, expr: "neutre", text: "", until: 0, last: {}, n: { faim: 20, soif: 20, bonheur: 70, alcool: 0, herbe: 0, drunk: false, high: false, boost: "", boostLeft: 0, seconds: 0 }, menu: false, page: "root", part: 0, item: "", game: null, next: 0 }; }
+function newSim() { sim = { id: D.id, g: { ...D.gauges }, gain: 0, expr: "neutre", text: "", until: 0, last: {}, n: { faim: 20, soif: 20, bonheur: 70, alcool: 0, herbe: 0, drunk: false, high: false, boost: "", boostLeft: 0, seconds: 0 }, menu: false, page: "root", part: 0, item: "", game: null, next: 0, asleep: false, hour: new Date().getHours(), sky: "", adjust: "bright" }; }
 const pct = v => Math.max(0, Math.min(100, v)), DRUNK = ["ivre", "spirales", "ivre", "mi_clos"];
 const drunkExpr = ms => DRUNK[Math.floor(ms / 4000) % 4];
 function needsTick(sec) {
@@ -667,16 +683,43 @@ function gameUpdate(ms) {
     sim.game = null; show("content", g.text); if ($("#snd")?.checked) beep("melodie"); gauges(); }
 }
 const careList = cat => D.care.items.filter(x => x.cat === cat);
-function menuRows() {
-  if (sim.page === "root") return [["Activités", "m_activites", "jeu"], ["Manger", "m_manger", "manger"], ["Boire", "m_boire", "boire"], ...(careList("fumer").length ? [["Fumer", "m_fumer", "fumer"]] : []), ["Jauges", "m_jauges", "jauges"], ["Réglages", "m_reglages", "reglages"], ["Fermer", "", "fermer"]];
-  if (sim.page === "reglages") return [["(sur la carte)", "", ""], ["Bavardage, son,", "", ""], ["lumière, Wi-Fi", "", ""], ["Retour", "", "retour"]];
-  const list = careList(sim.page); if (sim.part * 4 >= list.length) sim.part = 0;
-  return [...list.slice(sim.part * 4, sim.part * 4 + 4).map(x => [x.name, "i_" + x.id, "objet", x]), ...(list.length > 4 ? [[`Suite ${sim.part + 1}/${Math.ceil(list.length / 4)}`, "", "suite"]] : []), ["Retour", "", "retour"]];
+// Disposition des bulles : même calcul que bubbleLayout dans firmware/src/core.cpp.
+const ROWS = [[], [1], [2], [1, 2], [2, 2], [2, 3], [3, 3], [2, 3, 2], [3, 2, 3]];
+function bubbleLayout(n) {
+  const rows = ROWS[Math.max(0, Math.min(8, n))];
+  return rows.flatMap((k, r) => { const gap = n === 8 ? (k === 2 ? 130 : 118) : k === 3 ? 126 : n <= 4 ? 156 : 140;
+    return Array.from({ length: k }, (_, i) => [233 + Math.trunc((2 * i - (k - 1)) * gap / 2), 222 + Math.trunc((2 * r - (rows.length - 1)) * (rows.length === 3 ? 112 : 124) / 2)]); });
 }
-const rowStep = n => n > 0 && Math.floor(392 / n) < 62 ? Math.floor(392 / n) : 62;
+const menuIcon = id => id === "jeu" ? "m_activites" : "m_" + id;
+const VOLUMES = ["muet", "très bas", "bas", "moyen", "fort", "très fort"], SLEEPS = [0, 1, 2, 3, 5, 10, 15, 30, 60], TALKS = ["discret", "normal", "bavard"];
+const opt = { bright: 6, volume: 3, sleep: 3, talk: 1 };      // réglages de la carte, simulés ici
+const sleepName = () => SLEEPS[opt.sleep] ? SLEEPS[opt.sleep] + " min" : "jamais";
+function openPage(p) { sim.page = p; sim.since = performance.now(); }
+function bubbles() {                                           // [nom, image, action, objet, signe]
+  if (sim.page === "root") return D.menu.filter(m => !(sim.asleep && !["dormir", "jauges", "reglages"].includes(m.id)) && !(m.id === "parler" && !D.chat.enabled) && !(m.id === "fumer" && !careList("fumer").length))
+    .map(m => m.id === "dormir" && sim.asleep ? ["Réveiller", "m_lumiere", "dormir"] : [m.name, menuIcon(m.id), m.id]);
+  if (sim.page === "reglages") return [["Lumière " + opt.bright, "m_lumiere", "lumiere"], ["Son " + VOLUMES[opt.volume], "m_son", "son"], ["Veille " + sleepName(), "m_veille", "veille"], [TALKS[opt.talk], "m_bavardage", "bavardage"], ["Maison", "m_wifi", "info"], ["Recevoir", "m_recevoir", "info"]];
+  if (sim.page === "regler") return [["", "", "moins", null, "−"], ["", "", "plus", null, "+"]];
+  const list = careList(sim.page), per = list.length > 8 ? 7 : 8; if (sim.part * per >= list.length) sim.part = 0;
+  return [...list.slice(sim.part * per, (sim.part + 1) * per).map(x => [x.name, "i_" + x.id, "objet", x]), ...(list.length > 8 ? [[`Suite ${sim.part + 1}/${Math.ceil(list.length / per)}`, "", "suite", null, "»"]] : [])];
+}
+const spotsFor = n => sim.page === "regler" ? [[90, 250], [376, 250]] : bubbleLayout(n);
+function drawBubble(c, [x, y], [label, icon, , , mark], room, grow) {
+  const r = 44 * (0.5 + 0.5 * grow);
+  c.fillStyle = "#1e1e28"; c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); c.strokeStyle = D.accent; c.lineWidth = 2; c.stroke();
+  c.fillStyle = "#fff"; c.textAlign = "center";
+  if (mark) { c.font = "32px Helvetica,Arial"; c.fillText(mark, x, y + 12); }
+  else if (icon && iconUrl(icon)) drawIcon(c, icon, x, y, 58 * grow + 1);
+  else { c.font = "bold 22px Helvetica,Arial"; c.fillText(label.slice(0, 1), x, y + 8); }
+  c.font = "bold 17px Helvetica,Arial"; let t = label;
+  while (t.length > 3 && c.measureText(t).width > room) t = t.replace(/\.$/, "").slice(0, -1) + ".";
+  c.fillText(t, x, y + 60);
+}
 function drawMenu(c) {
-  c.fillStyle = "#000"; c.fillRect(0, 0, 466, 466); c.font = "bold 22px Helvetica,Arial"; c.textAlign = "center"; c.strokeStyle = D.accent; c.lineWidth = 2;
+  c.fillStyle = "#000"; c.fillRect(0, 0, 466, 466); c.textAlign = "center"; c.strokeStyle = D.accent; c.lineWidth = 2;
+  const pill = l => { c.strokeStyle = D.accent; c.beginPath(); c.roundRect(183, 419, 100, 34, 17); c.stroke(); c.fillStyle = "#fff"; c.font = "bold 17px Helvetica,Arial"; c.fillText(l, 233, 442); };
   if (sim.page === "jauges") {
+    c.font = "bold 22px Helvetica,Arial"; c.fillStyle = D.accent; c.fillText(String(sim.hour).padStart(2, "0") + ":00  " + sim.sky, 233, 46);
     [["Bonheur", sim.n.bonheur, v => v < 25, "g_bonheur"], ["Humeur", sim.g.humeur, v => v < 25, "g_humeur"], ["Faim", sim.n.faim, v => v > 75, "g_faim"], ["Soif", sim.n.soif, v => v > 75, "g_soif"]].forEach(([l, v, bad, icon], i) => {
       const y = 90 + i * 78; c.fillStyle = "#fff"; c.fillText(l + " " + v + " %", 233, y + 6); c.beginPath(); c.roundRect(93, y + 12, 280, 24, 12); c.stroke(); drawIcon(c, icon, 62, y + 24, 40);
       if (v > 2) { c.fillStyle = bad(v) ? "#e6463c" : D.accent; c.beginPath(); c.roundRect(97, y + 16, 272 * v / 100, 16, 8); c.fill(); } });
@@ -684,16 +727,51 @@ function drawMenu(c) {
     else if (sim.n.alcool > 0) { c.fillStyle = "#f0aa14"; c.fillText(sim.n.drunk ? "Il a trop bu !" : "Il a bu un coup", 233, 420); }
     return;
   }
-  const rows = menuRows(), step = rowStep(rows.length), top = 233 - Math.floor(rows.length * step / 2), h = step - 8;
-  rows.forEach(([l, icon], i) => { const y = top + i * step; c.beginPath(); c.roundRect(88, y, 290, h, h / 2); c.stroke(); if (icon) drawIcon(c, icon, 118, y + h / 2, h - 8); c.fillStyle = "#fff"; c.fillText(l, 233, y + h / 2 + 7); });
+  const list = bubbles(), spots = spotsFor(list.length), grow = Math.min(1, (performance.now() - (sim.since || 0)) / 180), room = list.length === 8 ? 112 : list.length <= 4 ? 150 : 122;
+  list.forEach((b, i) => drawBubble(c, spots[i], b, room, grow));
+  c.textAlign = "center"; c.font = "bold 22px Helvetica,Arial";
+  if (sim.page === "reglages") { c.fillStyle = "#888"; c.fillText("Maison : sur la carte", 233, 52); }
+  if (sim.page === "regler") {
+    const w = sim.adjust, levels = w === "bright" ? 10 : w === "volume" ? 6 : SLEEPS.length, level = w === "bright" ? opt.bright - 1 : opt[w];
+    c.fillStyle = D.accent; c.fillText({ bright: "Luminosité", volume: "Son", sleep: "Mise en veille" }[w], 233, 100);
+    c.fillStyle = "#fff"; c.fillText(w === "bright" ? opt.bright * 10 + " %" : w === "volume" ? VOLUMES[opt.volume] : sleepName(), 233, 258);
+    if (w === "sleep") { c.fillStyle = "#888"; c.fillText(SLEEPS[opt.sleep] ? "sans le toucher" : "écran toujours allumé", 233, 290); }
+    for (let i = 0; i < levels; i++) { c.beginPath(); c.arc(233 + (2 * i - (levels - 1)) * 11, 340, 8, 0, 7); if (i <= level) { c.fillStyle = D.accent; c.fill(); } else c.stroke(); }
+  }
+  pill(sim.page === "root" ? "Fermer" : "Retour");
 }
-function menuTap(y) {
-  if (sim.page === "jauges") { sim.page = "root"; return; }
-  const rows = menuRows(), step = rowStep(rows.length), top = 233 - Math.floor(rows.length * step / 2), k = Math.floor((y - top) / step);
-  if (y < top || k >= rows.length) return;
-  const [, , act, item] = rows[k];
-  if (act === "objet") give(item); else if (act === "suite") sim.part++; else if (act === "retour") sim.page = "root"; else if (act === "fermer") sim.menu = false; else if (act) { sim.page = act; sim.part = 0; }
+function menuTap(x, y) {
+  if (sim.page === "jauges") return openPage("root");
+  if (y > 408 && Math.abs(x - 233) < 75) { if (sim.page === "root") sim.menu = false; else openPage(sim.page === "regler" ? "reglages" : "root"); return; }
+  const list = bubbles(), k = spotsFor(list.length).findIndex(([a, b]) => (x - a) ** 2 + (y - b - 8) ** 2 <= 3600);
+  if (k < 0) return;
+  const [, , act, item] = list[k];
+  if (act === "objet") give(item);
+  else if (act === "suite") { sim.part++; sim.since = performance.now(); }
+  else if (act === "dormir") { sim.menu = false; sim.asleep = !sim.asleep; if (sim.asleep) { sim.game = null; show("endormi", "Bonne nuit... ne me dérange pas."); if ($("#snd")?.checked) beep("ronron"); } else { sim.until = 0; fire("reveil"); } }
+  else if (act === "lumiere" || act === "son" || act === "veille") { sim.adjust = { lumiere: "bright", son: "volume", veille: "sleep" }[act]; openPage("regler"); }
+  else if (act === "moins" || act === "plus") { const d = act === "plus" ? 1 : -1, w = sim.adjust;
+    opt[w] = w === "bright" ? Math.max(1, Math.min(10, opt[w] + d)) : Math.max(0, Math.min(w === "volume" ? 5 : SLEEPS.length - 1, opt[w] + d)); if (w === "volume") beep("bip"); }
+  else if (act === "bavardage") opt.talk = (opt.talk + 1) % 3;
+  else if (act === "info") toast("Sur la carte uniquement");
+  else if (act === "parler") { sim.menu = false; show("alertes", "J'écoute..."); }
+  else if (act === "jauges" || act === "reglages") openPage(act);
+  else { sim.page = act; sim.part = 0; sim.since = performance.now(); }
 }
+// Heure et météo, comme sur la carte.
+const periodEvent = h => h >= 6 && h < 11 ? "bonjour" : h >= 12 && h < 14 ? "midi" : h >= 18 && h < 22 ? "bonsoir" : "";
+function drawSky(c, sky, ms) {
+  if (sky === "pluie" || sky === "orage" || sky === "neige") {
+    const snow = sky === "neige"; c.strokeStyle = "#4682dc"; c.lineWidth = 2;
+    for (let i = 0; i < 26; i++) { const x = 40 + (i * 149) % 390, y = 30 + Math.floor(ms / (snow ? 26 : 5) + i * 97) % 400;
+      c.beginPath(); if (snow) { c.fillStyle = "#c8d2e6"; c.arc(x + Math.sin(ms / 600 + i) * 8, y, 2 + i % 2, 0, 7); c.fill(); } else { c.moveTo(x, y); c.lineTo(x - 3, y + 13); c.stroke(); } }
+    if (sky === "orage" && ms % 5000 < 140) { c.strokeStyle = "#ffe000"; c.beginPath(); c.moveTo(350, 40); c.lineTo(325, 90); c.lineTo(345, 90); c.lineTo(318, 145); c.stroke(); }
+  } else if (sky === "soleil") { c.fillStyle = c.strokeStyle = "#fac828"; c.lineWidth = 2; c.beginPath(); c.arc(360, 92, 22, 0, 7); c.fill();
+    for (let i = 0; i < 8; i++) { const a = ms / 4000 + i * .785; c.beginPath(); c.moveTo(360 + Math.cos(a) * 29, 92 + Math.sin(a) * 29); c.lineTo(360 + Math.cos(a) * 40, 92 + Math.sin(a) * 40); c.stroke(); } }
+  else if (sky === "nuages") { const x = 340 + Math.sin(ms / 5000) * 18; c.fillStyle = "#6e7382"; for (const [a, b, r] of [[0, 92, 20], [24, 84, 26], [48, 94, 18]]) { c.beginPath(); c.arc(x + a, b, r, 0, 7); c.fill(); } c.fillRect(x, 92, 48, 21); }
+}
+function drawSleep(c, ms) { c.fillStyle = D.accent; c.font = "bold 30px Helvetica,Arial"; c.textAlign = "left";
+  for (let i = 0; i < 3; i++) { const p = Math.floor(ms / 25 + i * 33) % 100; c.fillText(i === 2 ? "Z" : "z", 300 + i * 22 + p / 6, 150 - i * 26 - p / 5); } }
 function say(list, key) { const ok = list.map((p, i) => i).filter(i => list[i].text && list[i].level <= sim.g.confiance); if (!ok.length) return ""; let i = ok[Math.floor(Math.random() * ok.length)]; if (ok.length > 1 && i === sim.last[key]) i = ok[(ok.indexOf(i) + 1) % ok.length]; sim.last[key] = i; return list[i].text; }
 function show(expr, text, move = "immobile") { sim.item = ""; sim.expr = expr; sim.text = text; sim.move = move; sim.from = performance.now(); sim.until = performance.now() + 2500 + text.length * 60; }
 function fire(id) {
@@ -705,20 +783,22 @@ function gauges() { const e = $("#gg"); if (e) e.innerHTML = G.map(([k, l]) => `
 function vEssai() {
   if (!sim || sim.id !== D.id) newSim();
   $("#main").innerHTML = `<div class="split"><div class="card"><canvas id="cv" width="466" height="466"></canvas><p class="hint" style="text-align:center">Clique = tape · cinq clics = tapes répétées · glisse = caresse · <b>reste appuyé</b> = menu caché</p></div>
-    <div><div class="card"><h2>Événements</h2><div class="row">${S.model.events.map(([id, l]) => `<button class="b sec s" data-ev="${id}">${l}</button>`).join("")}<button class="b s" data-ev="bavarde">Bavardage</button></div><div class="row"><label><input type="checkbox" id="snd" checked> sons</label></div></div>
+    <div><div class="card"><h2>Événements</h2><div class="row">${S.model.events.map(([id, l]) => `<button class="b sec s" data-ev="${id}">${l}</button>`).join("")}<button class="b s" data-ev="bavarde">Bavardage</button></div><div class="row"><label><input type="checkbox" id="snd" checked> sons</label><label>Heure <input type="number" id="heure" min="0" max="23" value="${sim.hour}" style="width:62px"></label><label>Météo <select id="ciel">${opts([["", "inconnue"], ["soleil", "soleil"], ["nuages", "nuages"], ["pluie", "pluie"], ["orage", "orage"], ["neige", "neige"]], sim.sky)}</select></label></div></div>
     <div class="card"><h2>Jauges (essai, non enregistrées)</h2><div id="gg"></div><div class="row"><button class="b sec s" id="rz">Remettre à zéro</button><button class="b sec s" id="hr1">Avancer d'1 heure</button></div></div></div></div>`;
   gauges();
   $("#main").onclick = e => { const id = e.target.dataset.ev; if (!id) return; if (id === "bavarde") { const h = new Date().getHours(), now = h < 6 ? "nuit" : h < 12 ? "matin" : h < 18 ? "apresmidi" : h < 22 ? "soir" : "nuit"; show("neutre", say(D.chatter.filter(p => p.when === "any" || p.when === now), "chat")); } else fire(id); };
+  $("#heure").onchange = e => { sim.hour = Math.max(0, Math.min(23, +e.target.value || 0)); const p = periodEvent(sim.hour); if (p && !sim.asleep) fire(p); };
+  $("#ciel").onchange = e => { sim.sky = e.target.value; const ev = { soleil: "soleil", pluie: "pluie", orage: "orage", neige: "neige" }[sim.sky]; if (ev && !sim.asleep) fire(ev); };
   $("#main").oninput = e => { const g = e.target.dataset.g; if (g) { sim.g[g] = +e.target.value; e.target.nextElementSibling.textContent = e.target.value; } };
   $("#rz").onclick = () => { newSim(); gauges(); };
   $("#hr1").onclick = () => { needsTick(3600); gauges(); };
   const cv = $("#cv"), c = cv.getContext("2d"); let start = null, taps = [], timerLong = 0, last = performance.now();
   const at = e => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) * 466 / r.width, (e.clientY - r.top) * 466 / r.height]; };
   cv.style.touchAction = "none"; cv.oncontextmenu = e => e.preventDefault();
-  cv.onpointerdown = e => { start = [e.clientX, e.clientY]; clearTimeout(timerLong); timerLong = setTimeout(() => { start = null; sim.page = "root"; if (sim.game) sim.game = null; else sim.menu = !sim.menu; }, 1200); };
+  cv.onpointerdown = e => { start = [e.clientX, e.clientY]; clearTimeout(timerLong); timerLong = setTimeout(() => { start = null; openPage("root"); if (sim.game) sim.game = null; else sim.menu = !sim.menu; }, 1200); };
   cv.onpointermove = e => { if (start && Math.hypot(e.clientX - start[0], e.clientY - start[1]) > 40) clearTimeout(timerLong); };
   cv.onpointerup = e => { clearTimeout(timerLong); if (!start) return; const far = Math.hypot(e.clientX - start[0], e.clientY - start[1]) > 40; start = null; const [px, py] = at(e);
-    if (sim.menu) return menuTap(py); if (sim.game) return gameTap(px, py, performance.now());
+    if (sim.menu) return menuTap(px, py); if (sim.asleep) return show("endormi", "Chut... je dors. Appui long pour me réveiller."); if (sim.game) return gameTap(px, py, performance.now());
     if (far) return fire("caresse"); const now = Date.now(); taps = [...taps.filter(t => now - t < 3000), now]; if (taps.length >= 5) { taps = []; fire("tapes_repetees"); } else fire("tape_douce"); };
   animate(cv, () => { const ms = performance.now();
     const sec = Math.floor((ms - last) / 1000); if (sec > 0) { needsTick(sec); last += sec * 1000; }
@@ -726,14 +806,15 @@ function vEssai() {
     gameUpdate(ms);
     const talking = ms < sim.until, g = sim.game;
     const n = sim.n;
-    if ((n.drunk || n.high) && !g && !talking && ms > sim.next) { sim.next = ms + 6000 + Math.random() * 6000; show(restExpr(ms), stateLine()); return; }
-    let e = talking ? sim.expr : restExpr(ms) || "neutre";
-    stage = { on: !!g, x: g ? g.x : 0, y: g ? g.y : 0, zoom: g && g.kind === "attrape" ? .55 : .85, woozy: g ? 0 : e === "rire" ? 3 : n.high && n.herbe >= n.alcool ? 2 : n.drunk ? 1 : n.high ? 2 : 0 };
+    if ((n.drunk || n.high) && !sim.asleep && !g && !talking && ms > sim.next) { sim.next = ms + 6000 + Math.random() * 6000; show(restExpr(ms), stateLine()); return; }
+    let e = sim.asleep ? "endormi" : talking ? sim.expr : restExpr(ms) || "neutre";
+    if (e === "neutre" && !talking && (sim.hour >= 23 || sim.hour < 6) && Math.floor(ms / 7000) % 3 === 0) e = "mi_clos";
+    stage = sim.asleep ? null : { on: !!g, x: g ? g.x : 0, y: g ? g.y : 0, zoom: g && g.kind === "attrape" ? .55 : .85, woozy: g ? 0 : e === "rire" ? 3 : n.high && n.herbe >= n.alcool ? 2 : n.drunk ? 1 : n.high ? 2 : 0 };
     if (g) e = g.kind === "devine" ? (g.look ? (g.look < 0 ? "regard_gauche" : "regard_droite") : "concentres") : talking ? sim.expr : "content";
-    const hop = !talking && !g && n.boost === "energie" && ms % 3000 < 900;
+    const hop = !sim.asleep && !talking && !g && n.boost === "energie" && ms % 3000 < 900;
     screenFrame(c, e, g ? g.text : talking ? sim.text : "", ms, hop ? "saute" : talking ? sim.move : "immobile", hop ? ms % 3000 : ms - (sim.from || 0), hop || !!g || (talking && !(sim.expr === "neutre" && sim.move === "immobile")));
     stage = null;
-    if (!g) drawAmbiance(c, e, ms);
+    if (sim.asleep) drawSleep(c, ms); else if (!g) { drawSky(c, sim.sky, ms); drawAmbiance(c, e, ms); }
     if (talking && sim.item) { const lift = Math.abs(Math.sin(ms / 380)) * 30; drawIcon(c, "i_" + sim.item, 345 - lift / 2, 290 - lift, 112); } });
 }
 

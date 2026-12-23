@@ -14,6 +14,7 @@ static const char PAGE[] PROGMEM = R"HTML(<!doctype html><html lang="fr"><meta c
 <form method="post" action="/maison"><p><input name="ssid" placeholder="Nom du réseau" maxlength="32" required style="font:inherit;width:100%"><p><input name="pass" type="password" placeholder="Mot de passe" maxlength="63" style="font:inherit;width:100%">
 <p>Deuxième réseau, facultatif (partage de connexion du téléphone) :</p>
 <p><input name="ssid2" placeholder="Nom du partage" maxlength="32" style="font:inherit;width:100%"><p><input name="pass2" type="password" placeholder="Mot de passe" maxlength="63" style="font:inherit;width:100%">
+<p>Ville pour la météo, facultatif (avec le GPS, sa position est utilisée) :</p><p><input name="ville" placeholder="Ex. : Rouen" maxlength="40" value="%ville%" style="font:inherit;width:100%">
 <p><button class="g">Enregistrer</button></form>
 <p>Clé de la carte (pour l'appli et Home Assistant) : <b style="user-select:all">%CLE%</b></p>
 <hr><h2>IA (conversation)</h2><p>Les clés restent dans la carte. Une clé laissée vide est conservée tant que l'adresse ne change pas.</p>
@@ -64,6 +65,10 @@ static String page() {
     h.replace(String("%") + k + "%", v);
   }
   pr.end();
+  Preferences net; net.begin("net", false);
+  String city = net.getString("ville", ""); city.replace("&", "&amp;"); city.replace("\"", "&quot;"); city.replace("<", "&lt;");
+  net.end();
+  h.replace("%ville%", city);
   h.replace("%CLE%", netKey());
   return h;
 }
@@ -118,7 +123,7 @@ void receiveMode(bool hasCompanion, bool (*held)(), void (*setTime)(time_t)) {
   attachSync(web, [](const char *m) { screen(s, p, m); });
   web.on("/maison", HTTP_POST, []() {
     if (!web.arg("ssid").length()) { web.send(400, "text/plain; charset=utf-8", "Nom du réseau manquant."); return; }
-    netSave(web.arg("ssid"), web.arg("pass"), web.arg("ssid2"), web.arg("pass2"));
+    netSave(web.arg("ssid"), web.arg("pass"), web.arg("ssid2"), web.arg("pass2"), web.arg("ville"));
     web.send(200, "text/plain; charset=utf-8", "Enregistré.\n\nClé de la carte (à copier) :\n" + netKey() +
              "\n\nPuis quitte par un appui long sur la carte. L'adresse de la carte s'affiche dans son menu (Réglages), ligne « Maison ».");
   });

@@ -67,7 +67,7 @@ def build(out=HERE / "dist"):
     shutil.rmtree(out, ignore_errors=True)
     out.mkdir(parents=True)
     data = {"events": model.EVENTS, "expressions": model.EXPRESSIONS, "fx": model.FX, "sounds": model.SOUNDS, "when": model.WHEN, "talk": model.TALK,
-            "views": model.VIEW_IMPORTANCE, "prefix": model.PREFIX, "moves": model.MOVES, "anims": anims.ANIMS, "sizes": model.SIZES, "default_move": model.DEFAULT_MOVE, "default_expr": model.DEFAULT_EXPR, "care_cats": model.CARE_CATS, "games": model.GAMES, "effects": model.EFFECTS, "default_care": model.DEFAULT_CARE, "default_drunk": model.DEFAULT_DRUNK, "boosts": model.BOOSTS, "ui_images": model.UI_IMAGES, "since_v2": model.SINCE_V2, "default_high": model.DEFAULT_HIGH, "phone": True}
+            "views": model.VIEW_IMPORTANCE, "prefix": model.PREFIX, "moves": model.MOVES, "anims": anims.ANIMS, "sizes": model.SIZES, "default_move": model.DEFAULT_MOVE, "default_expr": model.DEFAULT_EXPR, "care_cats": model.CARE_CATS, "games": model.GAMES, "effects": model.EFFECTS, "default_care": model.DEFAULT_CARE, "default_drunk": model.DEFAULT_DRUNK, "boosts": model.BOOSTS, "ui_images": model.UI_IMAGES, "since_v2": model.SINCE_V2, "default_high": model.DEFAULT_HIGH, "menu": model.MENU, "default_phrases": model.DEFAULT_PHRASES, "phone": True}
     (out / "data.js").write_text("window.MODEL = %s;\n" % json.dumps(data, ensure_ascii=False), encoding="utf-8")
     server.configure(ROOT)
     shutil.copy(HERE / "icons.js", out / "icons.js")

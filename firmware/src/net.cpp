@@ -5,6 +5,7 @@
 #include <WiFi.h>
 #include <WebServer.h>
 #include <HTTPClient.h>
+#include <NetworkClientSecure.h>
 #include <Preferences.h>
 #include <time.h>
 #include "app.h"
@@ -37,6 +38,60 @@ void netAction(const std::string &url, const std::string &body) {
   Call c; snprintf(c.url, sizeof c.url, "%s", url.c_str()); snprintf(c.body, sizeof c.body, "%s", body.c_str());
   xQueueSend(calls, &c, 0);
 }
+// ---------- météo : Open-Meteo (sans clé), toutes les 30 minutes ----------
+extern const uint8_t caStart[] asm("_binary_x509_crt_bundle_start");
+extern const uint8_t caEnd[] asm("_binary_x509_crt_bundle_end");
+static portMUX_TYPE lock = portMUX_INITIALIZER_UNLOCKED;
+static Weather weather;
+static float gpsLat = 0, gpsLon = 0;
+static volatile bool hasGps = false, refresh = true;
+void netSetPosition(float lat, float lon) {
+  portENTER_CRITICAL(&lock); gpsLat = lat; gpsLon = lon; portEXIT_CRITICAL(&lock);
+  if (!hasGps) { hasGps = true; refresh = true; }
+}
+Weather netWeather() { portENTER_CRITICAL(&lock); Weather w = weather; portEXIT_CRITICAL(&lock); return w; }
+static std::string fetch(const String &url) {
+  NetworkClientSecure tls; tls.setCACertBundle(caStart, caEnd - caStart);
+  HTTPClient http;
+  http.setConnectTimeout(8000); http.setTimeout(8000);
+  if (!http.begin(tls, url)) return "";
+  std::string out;
+  if (http.GET() == 200) out = http.getString().c_str();
+  http.end();
+  return out;
+}
+static String encoded(const String &s) {
+  String out;
+  for (size_t i = 0; i < s.length(); i++) {
+    uint8_t c = s[i];
+    if (isalnum(c) || c == '-') out += (char)c; else { char h[4]; snprintf(h, sizeof h, "%%%02X", c); out += h; }
+  }
+  return out;
+}
+static void weatherTask(void *) {
+  uint32_t last = 0;
+  for (;;) {
+    vTaskDelay(pdMS_TO_TICKS(5000));
+    if (WiFi.status() != WL_CONNECTED || (!refresh && millis() - last < 1800000u)) continue;
+    refresh = false; last = millis();
+    Preferences p; p.begin("net", false);
+    float lat = p.getFloat("lat", 999), lon = p.getFloat("lon", 999);
+    String city = p.getString("ville", "");
+    p.end();
+    if (hasGps) { portENTER_CRITICAL(&lock); lat = gpsLat; lon = gpsLon; portEXIT_CRITICAL(&lock); }
+    else if (lat > 900 && city.length()) {              // ville -> position, une fois
+      std::string r = fetch("https://geocoding-api.open-meteo.com/v1/search?count=1&language=fr&name=" + encoded(city));
+      if (!jsonNumber(r, "latitude", lat) || !jsonNumber(r, "longitude", lon)) continue;
+      p.begin("net", false); p.putFloat("lat", lat); p.putFloat("lon", lon); p.end();
+    }
+    if (lat > 900) continue;                            // ni GPS ni ville : pas de météo
+    char url[200];                                      // position arrondie (environ 1 km)
+    snprintf(url, sizeof url, "https://api.open-meteo.com/v1/forecast?latitude=%.2f&longitude=%.2f&current=temperature_2m,weather_code", lat, lon);
+    Weather w = weatherParse(fetch(url));
+    if (w.known) { portENTER_CRITICAL(&lock); weather = w; portEXIT_CRITICAL(&lock); Serial.printf("meteo: %s %.0f\n", weatherName(w.sky), w.temp); }
+  }
+}
+
 static std::string (*onState)();
 static void (*onTime)(const struct tm &);
 
@@ -50,8 +105,10 @@ static void load() {
   p.end();
 }
 String netKey() { load(); return key; }
-void netSave(const String &s, const String &w, const String &s2, const String &w2) {
-  Preferences p; p.begin("net", false); p.putString("ssid", s); p.putString("pass", w); p.putString("ssid2", s2); p.putString("pass2", w2); p.putBool("on", true); p.end();
+void netSave(const String &s, const String &w, const String &s2, const String &w2, const String &city) {
+  Preferences p; p.begin("net", false);
+  if (city != p.getString("ville", "")) { p.putString("ville", city); p.remove("lat"); p.remove("lon"); }
+  p.putString("ssid", s); p.putString("pass", w); p.putString("ssid2", s2); p.putString("pass2", w2); p.putBool("on", true); p.end();
 }
 bool netAllowed(WebServer &w) {
   load();
@@ -76,12 +133,13 @@ void netInit(int (*event)(const std::string &, const char *), std::string (*stat
   load();
   calls = xQueueCreate(4, sizeof(Call));
   xTaskCreatePinnedToCore(callTask, "maison", 6144, nullptr, 1, nullptr, 0);
+  xTaskCreatePinnedToCore(weatherTask, "meteo", 10240, nullptr, 1, nullptr, 0);
   web.on("/evenement", HTTP_POST, []() {
     if (!netAllowed(web)) return;
     String e = web.hasArg("e") && web.arg("e").length() ? web.arg("e") : String("notification");
     std::string text = cleanText(web.arg("texte").c_str(), 90);
     int code = onEvent(e.c_str(), text.empty() ? nullptr : text.c_str());
-    web.send(code, "text/plain; charset=utf-8", code == 200 ? "ok" : code == 403 ? "Home Assistant desactive dans le Studio" : "reaction inconnue");
+    web.send(code, "text/plain; charset=utf-8", code == 200 ? "ok" : code == 403 ? "Home Assistant desactive dans le Studio" : code == 423 ? "il dort (ne pas deranger)" : "reaction inconnue");
   });
   web.on("/etat", HTTP_GET, []() { if (netAllowed(web)) web.send(200, "application/json", onState().c_str()); });
   web.on("/parler", HTTP_POST, []() {

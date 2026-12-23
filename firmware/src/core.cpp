@@ -53,8 +53,10 @@ bool companionParse(const std::string &text, Companion &c) {
     else if (k == "B" && n >= 4) c.chatter.push_back({num(f[2]), f[1], f[3]});
     else if (k == "Q" && n >= 14) c.care.push_back({f[1], f[2], f[12], f[9], f[10], f[13], num(f[3]), num(f[4]), num(f[5]), num(f[6]), num(f[7]), num(f[8]), f[11]});
     else if (k == "QH" && n >= 2) c.high.push_back(f[1]);
+    else if (k == "M" && n >= 3) c.menu.push_back({f[1], f[2]});
     else if (k == "QI" && n >= 2) c.drunk.push_back(f[1]);
   }
+  if (c.menu.empty()) c.menu = {{"parler", "Parler"}, {"jeu", "Activités"}, {"manger", "Manger"}, {"boire", "Boire"}, {"fumer", "Fumer"}, {"jauges", "Jauges"}, {"dormir", "Dormir"}, {"reglages", "Réglages"}};
   return version;
 }
 
@@ -263,14 +265,77 @@ std::string cleanText(const std::string &s, size_t n) {
   return out;
 }
 
-float nmeaSpeedKmh(const std::string &line) {
-  if (line.size() < 10 || line[0] != '$' || line.compare(3, 3, "RMC")) return -1;
-  size_t star = line.find('*'); if (star == std::string::npos || star + 2 >= line.size()) return -1;
+static std::vector<std::string> rmc(const std::string &line) {       // champs d'une trame RMC valide, ou rien
+  if (line.size() < 10 || line[0] != '$' || line.compare(3, 3, "RMC")) return {};
+  size_t star = line.find('*'); if (star == std::string::npos || star + 2 >= line.size()) return {};
   uint8_t sum = 0; for (size_t i = 1; i < star; i++) sum ^= (uint8_t)line[i];
-  if (sum != (uint8_t)strtol(line.substr(star + 1, 2).c_str(), nullptr, 16)) return -1;
-  std::vector<std::string> f = split(line.substr(0, star), ',');
+  if (sum != (uint8_t)strtol(line.substr(star + 1, 2).c_str(), nullptr, 16)) return {};
+  return split(line.substr(0, star), ',');
+}
+bool nmeaPosition(const std::string &line, float &lat, float &lon) {
+  std::vector<std::string> f = rmc(line);
+  if (f.size() < 8 || f[2] != "A" || f[3].size() < 4 || f[5].size() < 5) return false;
+  auto deg = [](const std::string &v) { double x = atof(v.c_str()); int d = (int)(x / 100); return (float)(d + (x - d * 100) / 60); };
+  lat = deg(f[3]) * (f[4] == "S" ? -1 : 1); lon = deg(f[5]) * (f[6] == "W" ? -1 : 1);
+  return true;
+}
+float nmeaSpeedKmh(const std::string &line) {
+  std::vector<std::string> f = rmc(line);
   if (f.size() < 8 || f[2] != "A" || f[7].empty()) return -1;
   return (float)atof(f[7].c_str()) * 1.852f;
+}
+
+std::vector<Spot> bubbleLayout(int n) {
+  static const int ROWS[9][3] = {{0}, {1}, {2}, {1, 2}, {2, 2}, {2, 3}, {3, 3}, {2, 3, 2}, {3, 2, 3}};
+  std::vector<Spot> out;
+  if (n < 1) return out;
+  if (n > 8) n = 8;
+  int rows = 0; while (rows < 3 && ROWS[n][rows]) rows++;
+  for (int r = 0; r < rows; r++) {
+    int k = ROWS[n][r], gap = n == 8 ? (k == 2 ? 130 : 118) : k == 3 ? 126 : n <= 4 ? 156 : 140;
+    for (int i = 0; i < k; i++) out.push_back({233 + (2 * i - (k - 1)) * gap / 2, 222 + (2 * r - (rows - 1)) * (rows == 3 ? 112 : 124) / 2});
+  }
+  return out;
+}
+int bubbleHit(const std::vector<Spot> &spots, int x, int y) {
+  for (size_t i = 0; i < spots.size(); i++) {
+    int dx = x - spots[i].x, dy = y - spots[i].y - 8;            // le nom sous la bulle compte aussi
+    if (dx * dx + dy * dy <= 60 * 60) return (int)i;
+  }
+  return -1;
+}
+int periodEvent(int hour) { return hour >= 6 && hour < 11 ? EV_bonjour : hour >= 12 && hour < 14 ? EV_midi : hour >= 18 && hour < 22 ? EV_bonsoir : -1; }
+bool jsonNumber(const std::string &json, const char *key, float &out, size_t from) {
+  size_t p = json.find(std::string("\"") + key + "\"", from);
+  if (p == std::string::npos) return false;
+  p = json.find(':', p); if (p == std::string::npos) return false;
+  const char *a = json.c_str() + p + 1; char *end;
+  float v = strtof(a, &end);
+  if (end == a) return false;
+  out = v; return true;
+}
+Weather weatherParse(const std::string &json) {
+  Weather w;
+  size_t from = json.find("\"current\":");                      // « current_units » a les mêmes clés, avec du texte
+  float t, code;
+  if (from == std::string::npos || !jsonNumber(json, "temperature_2m", t, from) || !jsonNumber(json, "weather_code", code, from)) return w;
+  int c = (int)code;
+  w.known = true; w.temp = t;
+  w.sky = c <= 1 ? SKY_SUN : c >= 95 ? SKY_STORM : (c >= 71 && c <= 77) || c == 85 || c == 86 ? SKY_SNOW : c >= 51 ? SKY_RAIN : SKY_CLOUD;
+  return w;
+}
+int weatherEvent(const Weather &w) {
+  if (!w.known) return -1;
+  if (w.sky == SKY_STORM) return EV_orage;
+  if (w.sky == SKY_SNOW) return EV_neige;
+  if (w.sky == SKY_RAIN) return EV_pluie;
+  if (w.temp >= 28) return EV_chaud;
+  if (w.temp <= 3) return EV_froid;
+  return w.sky == SKY_SUN ? EV_soleil : -1;
+}
+const char *weatherName(int sky) {
+  static const char *const N[] = {"", "soleil", "nuages", "pluie", "neige", "orage"};
+  return sky >= 0 && sky <= SKY_STORM ? N[sky] : "";
 }
 
 static uint32_t mix(uint32_t k) { uint32_t h = k * 2654435761u; h ^= h >> 15; h *= 2246822519u; return h ^ (h >> 13); }

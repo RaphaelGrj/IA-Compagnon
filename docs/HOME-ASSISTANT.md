@@ -56,7 +56,8 @@ data:
   texte: "La lessive est finie !"
 ```
 
-`evenement` peut prendre tout nom d'événement du Studio : `bonne_nuit`, `reveil`, `bruit_fort`...
+`evenement` peut prendre tout nom d'événement du Studio : `bonne_nuit`, `reveil`, `bruit_fort`, `bonjour`, `midi`, `bonsoir`, `soleil`, `pluie`, `orage`, `neige`, `froid`, `chaud`...
+Quand le compagnon dort (bouton « Dormir »), la carte répond `423` et ne réagit pas.
 
 Dans l'autre sens (tu caresses le compagnon, la maison réagit) : déclenche sur l'attribut `evenement`
 de `sensor.compagnon_humeur` (valeur `caresse`). Comme il est relu toutes les 10 secondes,

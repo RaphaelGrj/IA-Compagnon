@@ -531,7 +531,7 @@ def state():
     doc, sp = (load(pid), sprites_of(pid)) if pid else (None, [])
     return {"profiles": profiles, "active": pid, "doc": doc, "sprites": sp, "budget": budget(doc, sp) if doc else None,
             "model": {"events": model.EVENTS, "expressions": model.EXPRESSIONS, "fx": model.FX, "sounds": model.SOUNDS, "when": model.WHEN, "talk": model.TALK,
-                      "views": model.VIEW_IMPORTANCE, "prefix": model.PREFIX, "moves": model.MOVES, "anims": model.ANIMS, "sizes": model.SIZES, "boosts": model.BOOSTS, "ui_images": model.UI_IMAGES, "icons": icons(), "default_high": model.DEFAULT_HIGH,
+                      "views": model.VIEW_IMPORTANCE, "prefix": model.PREFIX, "moves": model.MOVES, "anims": model.ANIMS, "sizes": model.SIZES, "boosts": model.BOOSTS, "ui_images": model.UI_IMAGES, "menu": model.MENU, "icons": icons(), "default_high": model.DEFAULT_HIGH,
                       "care_cats": model.CARE_CATS, "games": model.GAMES, "effects": model.EFFECTS, "default_care": model.DEFAULT_CARE, "default_drunk": model.DEFAULT_DRUNK},
             "tools": tools_available(), "backups": [p.name for p in sorted(BACKUPS.glob("*.zip"), key=lambda p: p.stat().st_mtime, reverse=True)] if BACKUPS.exists() else []}
 

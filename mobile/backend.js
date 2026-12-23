@@ -44,13 +44,19 @@ function normalize(d) {
   }
   out.expressions = ex; out.events = {};
   for (const e of EV) { const r = (d.events || {})[e] || {};
-    out.events[e] = { expression: Object.hasOwn(ex, r.expression) ? r.expression : (Object.keys(r).length ? "neutre" : M.default_expr[e] || "neutre"), sound: one(M.sounds, r.sound, "none"), move: one(MOVE_IDS, r.move, M.default_move[e]), phrases: lines(r.phrases) }; }
+    out.events[e] = { expression: Object.hasOwn(ex, r.expression) ? r.expression : (Object.keys(r).length ? "neutre" : M.default_expr[e] || "neutre"), sound: one(M.sounds, r.sound, "none"), move: one(MOVE_IDS, r.move, M.default_move[e]), phrases: lines(!("phrases" in r) ? M.default_phrases[e] : r.phrases) }; }
   out.chatter = lines(d.chatter, true);
   out.home = normalizeHome(d.home, ex);
   out.care = normalizeCare(d.care, ex, out.private);
+  out.menu = normalizeMenu(d.menu);
   const chat = d.chat && typeof d.chat === "object" ? d.chat : {};
   out.chat = { enabled: !!chat.enabled, persona: Array.from(String(chat.persona || "").replace(/[\t\r\n]+/g, " ").trim()).slice(0, 600).join("") };
   return out;
+}
+function normalizeMenu(m) {                  // mêmes règles que studio/model.py (normalize_menu)
+  const names = new Map(M.menu), out = [], seen = new Set();
+  for (const x of (Array.isArray(m) ? m : []).slice(0, 16)) if (x && names.has(x.id) && !seen.has(x.id)) { seen.add(x.id); out.push({ id: x.id, name: text(x.name, 12) || names.get(x.id) }); }
+  return [...out, ...M.menu.filter(([i]) => !seen.has(i)).map(([id, name]) => ({ id, name }))];
 }
 const defaultCare = priv => M.default_care.filter(x => priv || x.cat !== "fumer").map(x => ({ ...x }));
 function normalizeCare(k, ex, priv) {          // mêmes règles que studio/model.py (normalize_care)
@@ -81,6 +87,7 @@ function deviceFile(c, have) {
     rows.push(["E", e, ...GAUGES.map(g => d[g] || 0)], ["R", e, r.expression, r.sound, r.move], ...r.phrases.map(p => ["P", e, p.level, screenText(p.text)])); }
   rows.push(...c.chatter.map(p => ["B", p.when, p.level, screenText(p.text)]));
   rows.push(["A", +c.chat.enabled, screenText(c.chat.persona)]);
+  rows.push(...c.menu.map(x => ["M", x.id, screenText(x.name)]));
   rows.push(...c.care.items.map(x => ["Q", x.id, x.cat, ...M.effects.map(e => x[e]), x.expression, x.game, x.boost, screenText(x.name), screenText(x.text)]));
   rows.push(...c.care.drunk.map(t => ["QI", screenText(t)]));
   rows.push(...c.care.high.map(t => ["QH", screenText(t)]));

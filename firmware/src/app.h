@@ -16,7 +16,7 @@ extern Power gPow;
 void powerInit();
 void powerPoll(bool force = false);
 void audioInit();
-void soundPlay(const std::string &name, int volume);   // volume 0..3
+void soundPlay(const std::string &name, int volume);   // volume 0 (muet) à 5 (très fort)
 
 // écoute (hw.cpp) : niveau sonore du dernier bloc lu, -1 s'il n'y a rien de nouveau ; -2 pendant que la carte joue un son
 float micLevel();
@@ -43,7 +43,9 @@ bool netAllowed(WebServer &web);     // clé de la carte correcte ? (ajoute auss
 void netPoll();
 void netToggle();
 void netStop();
-void netSave(const String &ssid, const String &pass, const String &ssid2, const String &pass2);
+void netSave(const String &ssid, const String &pass, const String &ssid2, const String &pass2, const String &city);
+void netSetPosition(float lat, float lon);   // position du GPS, pour la météo
+Weather netWeather();                        // dernière météo reçue (Open-Meteo), known = false tant qu'il n'y en a pas
 String netKey();
 std::string netLabel();
 void netAction(const std::string &url, const std::string &body);   // appel d'un webhook, sans bloquer
@@ -61,3 +63,7 @@ void preloadSprites(const Companion &c);
 void drawFace(const Companion &c, const std::string &expression, uint32_t now, const std::string &move, uint32_t since, bool reacting);
 void drawText(const char *s, uint16_t color, bool boxed);
 void drawCentered(const char *s, int y, uint16_t color);
+void drawBubble(const Spot &at, const std::string &icon, const char *mark, const std::string &label, int maxLabel, uint16_t accent, float grow);
+void drawPill(const char *label, int y, uint16_t accent);
+void drawSky(int sky, uint32_t now);                  // pluie, neige, orage, soleil ou nuage derrière lui
+void drawSleep(uint16_t color, uint32_t now);         // « Zzz » quand il dort

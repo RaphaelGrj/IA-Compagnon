@@ -18,6 +18,15 @@ EVENTS = [
     ("bruit_fort", "Bruit fort", "Claquement de mains, choc sonore (micro)", True),
     ("on_parle", "On parle", "Des voix ou un son continu près de lui (micro, sans comprendre les mots)", True),
     ("calme", "Au calme", "Deux minutes sans bruit, écran allumé (micro)", True),
+    ("bonjour", "Bonjour", "Entre 6 h et 11 h, une fois par jour", True),
+    ("midi", "Midi", "Entre 12 h et 14 h, une fois par jour", True),
+    ("bonsoir", "Bonsoir", "Entre 18 h et 22 h, une fois par jour", True),
+    ("soleil", "Beau temps", "Météo (Wi-Fi) : ciel dégagé", True),
+    ("pluie", "Pluie", "Météo (Wi-Fi) : il pleut", True),
+    ("orage", "Orage", "Météo (Wi-Fi) : orage", True),
+    ("neige", "Neige", "Météo (Wi-Fi) : il neige", True),
+    ("froid", "Froid", "Météo (Wi-Fi) : 3 °C ou moins", True),
+    ("chaud", "Forte chaleur", "Météo (Wi-Fi) : 28 °C ou plus", True),
 ]
 EVENT_IDS = [e[0] for e in EVENTS]
 EXPRESSIONS = [  # nom, importance, consigne de dessin, libellé affiché
@@ -71,9 +80,23 @@ MOVE_IDS = [m[0] for m in MOVES]
 DEFAULT_MOVE = {"reveil": "salut", "tape_douce": "saute", "tapes_repetees": "secoue", "caresse": "approche", "secoue": "tombe", "incline": "immobile",
                 "face_contre_table": "cache", "pose_45": "assis", "ignore_longtemps": "assis", "tentative_evasion": "toque", "batterie_faible": "couche",
                 "en_charge": "assis", "deplacement_gps": "marche", "notification": "salut", "bonne_nuit": "couche",
-                "bruit_fort": "saute", "on_parle": "approche", "calme": "couche"}
+                "bruit_fort": "saute", "on_parle": "approche", "calme": "couche",
+                "bonjour": "salut", "midi": "approche", "bonsoir": "salut", "soleil": "saute", "pluie": "immobile", "orage": "secoue", "neige": "saute", "froid": "secoue", "chaud": "assis"}
 # Expression d'un événement absent du fichier (compagnons créés avant le micro).
-DEFAULT_EXPR = {"bruit_fort": "grands_ouverts", "on_parle": "alertes", "calme": "endormi"}
+DEFAULT_EXPR = {"bruit_fort": "grands_ouverts", "on_parle": "alertes", "calme": "endormi", "bonjour": "content", "midi": "content", "bonsoir": "content",
+                "soleil": "fermes_souriants", "pluie": "tristes", "orage": "grands_ouverts", "neige": "grands_ouverts", "froid": "fronces", "chaud": "mi_clos"}
+# Répliques des événements qu'un compagnon plus ancien ne connaît pas encore (heure et météo).
+DEFAULT_PHRASES = {
+    "bonjour": ["Bonjour ! Bien dormi ?", "Salut ! Nouvelle journée dans ma boîte."],
+    "midi": ["C'est l'heure de manger, non ?", "Midi ! Mon ventre le sait."],
+    "bonsoir": ["Bonsoir ! Alors, cette journée ?", "La soirée commence !"],
+    "soleil": ["Grand soleil dehors ! Tu m'emmènes ?", "Il fait beau. Moi je suis sous verre."],
+    "pluie": ["Il pleut... prends un parapluie.", "Plic, ploc. Je reste au sec."],
+    "orage": ["Oh ! Un orage !", "Ça gronde dehors..."],
+    "neige": ["Il neige ! Il neige !", "Tout blanc dehors !"],
+    "froid": ["Brrr... couvre-toi bien.", "Même mes pixels grelottent."],
+    "chaud": ["Quelle chaleur... pense à boire !", "Je fonds. Littéralement."],
+}
 EXPR_NAMES = [e[0] for e in EXPRESSIONS]
 # Taille des images gardées (côté du cadre) et agrandissement à l'écran, selon le style et le mode.
 SIZES = {"3d": {"visage": (320, 1.25), "portrait": (350, 1.2), "corps": (284, 1.2)},
@@ -160,10 +183,12 @@ def normalize(d):
         r = (d.get("events") or {}).get(e) or {}
         out["events"][e] = {"expression": r.get("expression") if r.get("expression") in ex else ("neutre" if r else DEFAULT_EXPR.get(e, "neutre")),
                             "sound": r.get("sound") if r.get("sound") in SOUNDS else "none",
-                            "move": r.get("move") if r.get("move") in MOVE_IDS else DEFAULT_MOVE[e], "phrases": _lines(r.get("phrases"))}
+                            "move": r.get("move") if r.get("move") in MOVE_IDS else DEFAULT_MOVE[e],
+                            "phrases": _lines(r.get("phrases") if "phrases" in r else DEFAULT_PHRASES.get(e))}
     out["chatter"] = _lines(d.get("chatter"), True)
     out["home"] = normalize_home(d.get("home"), ex)
     out["care"] = normalize_care(d.get("care"), ex, out["private"])
+    out["menu"] = normalize_menu(d.get("menu"))
     chat = d.get("chat") if isinstance(d.get("chat"), dict) else {}
     out["chat"] = {"enabled": bool(chat.get("enabled")), "persona": _text(chat.get("persona"), 600)}
     return out
@@ -176,7 +201,21 @@ BOOSTS = [("", "Aucun"), ("rire", "Fou rire"), ("dodo", "Somnolent"), ("energie"
 MAX_CAT, MAX_CARE = 15, 48
 # Images du menu et des jauges ; chaque objet a en plus la sienne : i_<identifiant>.
 UI_IMAGES = [("m_parler", "Menu : Parler"), ("m_activites", "Menu : Activités"), ("m_manger", "Menu : Manger"), ("m_boire", "Menu : Boire"), ("m_fumer", "Menu : Fumer"),
-             ("m_jauges", "Menu : Jauges"), ("m_reglages", "Menu : Réglages"), ("g_bonheur", "Jauge : Bonheur"), ("g_humeur", "Jauge : Humeur"), ("g_faim", "Jauge : Faim"), ("g_soif", "Jauge : Soif")]
+             ("m_jauges", "Menu : Jauges"), ("m_reglages", "Menu : Réglages"), ("m_dormir", "Menu : Dormir"), ("m_lumiere", "Menu : Lumière"), ("m_son", "Menu : Son"), ("m_veille", "Menu : Veille"), ("m_bavardage", "Menu : Bavardage"),
+             ("m_wifi", "Menu : Maison"), ("m_recevoir", "Menu : Recevoir"), ("g_bonheur", "Jauge : Bonheur"), ("g_humeur", "Jauge : Humeur"), ("g_faim", "Jauge : Faim"), ("g_soif", "Jauge : Soif")]
+# Bulles du menu principal, dans l'ordre d'origine. L'ordre et les noms se changent dans le Studio.
+MENU = [("parler", "Parler"), ("jeu", "Activités"), ("manger", "Manger"), ("boire", "Boire"), ("fumer", "Fumer"), ("jauges", "Jauges"), ("dormir", "Dormir"), ("reglages", "Réglages")]
+
+
+def normalize_menu(m):
+    names, out = dict(MENU), []
+    for x in (m if isinstance(m, list) else [])[:16]:
+        i = x.get("id") if isinstance(x, dict) else None
+        if i in names and i not in [o["id"] for o in out]:
+            out.append({"id": i, "name": _text(x.get("name"), 12) or names[i]})
+    return out + [{"id": i, "name": n} for i, n in MENU if i not in [o["id"] for o in out]]
+
+
 ICON_SIDE = 128                                                        # taille gardée sur la carte
 
 
@@ -311,6 +350,7 @@ def device_file(c, have):
         rows += [["P", e, p["level"], screen_text(p["text"])] for p in r["phrases"]]
     rows += [["B", p["when"], p["level"], screen_text(p["text"])] for p in c["chatter"]]
     rows += [["A", int(c["chat"]["enabled"]), screen_text(c["chat"]["persona"])]]
+    rows += [["M", x["id"], screen_text(x["name"])] for x in c["menu"]]
     rows += [["Q", x["id"], x["cat"]] + [x[e] for e in EFFECTS] + [x["expression"], x["game"], x["boost"], screen_text(x["name"]), screen_text(x["text"])] for x in c["care"]["items"]]
     rows += [["QI", screen_text(t)] for t in c["care"]["drunk"]]
     rows += [["QH", screen_text(t)] for t in c["care"]["high"]]

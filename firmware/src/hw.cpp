@@ -143,7 +143,8 @@ static void task(void *) {
   for (;;) if (xQueueReceive(queue, &j, portMAX_DELAY)) {
     playing = true;
     digitalWrite(PIN_PA_EN, HIGH);
-    int pct = j.volume == 1 ? 25 : j.volume == 2 ? 55 : 100;
+    static const int LEVELS[] = {0, 12, 25, 45, 70, 100};
+    int pct = LEVELS[j.volume > 5 ? 5 : j.volume];
     if (j.pcm) { playPcm(j.pcm, j.n, j.rate, pct); free(j.pcm); }
     else play(SOUNDS[j.sound], pct);
     delay(30); digitalWrite(PIN_PA_EN, LOW);

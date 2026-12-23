@@ -7,7 +7,8 @@
 
 #define EV_LIST(X) X(reveil) X(tape_douce) X(tapes_repetees) X(caresse) X(secoue) X(incline) X(face_contre_table) \
   X(pose_45) X(ignore_longtemps) X(tentative_evasion) X(batterie_faible) X(en_charge) X(deplacement_gps) X(notification) X(bonne_nuit) \
-  X(bruit_fort) X(on_parle) X(calme)
+  X(bruit_fort) X(on_parle) X(calme) \
+  X(bonjour) X(midi) X(bonsoir) X(soleil) X(pluie) X(orage) X(neige) X(froid) X(chaud)
 enum Event {
 #define X(n) EV_##n,
   EV_LIST(X)
@@ -44,6 +45,7 @@ struct Companion {
   std::vector<Care> care;
   std::vector<std::string> drunk;   // ce qu'il dit quand il a trop bu
   std::vector<std::string> high;    // ce qu'il dit quand il plane
+  std::vector<std::pair<std::string, std::string>> menu;   // bulles du menu principal (identifiant, nom), dans l'ordre
   int lastChatter = -1;
   const Expr *expr(const std::string &n) const;
 };
@@ -134,6 +136,21 @@ struct CpkReader {
 bool cpkNameOk(const std::string &name);
 uint32_t crc32(const uint8_t *data, size_t n, uint32_t crc = 0);
 bool keptBy(const std::string &list, const std::string &name);   // name est-il une des lignes de list ?
+
+// ---------- menu en bulles. Même calcul dans studio/index.html (bubbleLayout). ----------
+struct Spot { int x, y; };                                   // centre, en pixels de l'écran (466 x 466)
+std::vector<Spot> bubbleLayout(int n);                       // 1 à 8 bulles, en nid d'abeille
+int bubbleHit(const std::vector<Spot> &spots, int x, int y); // bulle touchée, ou -1
+
+// ---------- heure et météo ----------
+int periodEvent(int hour);                                   // EV_bonjour, EV_midi, EV_bonsoir ou -1
+enum { SKY_NONE, SKY_SUN, SKY_CLOUD, SKY_RAIN, SKY_SNOW, SKY_STORM };
+struct Weather { bool known = false; int sky = SKY_NONE; float temp = 0; };
+Weather weatherParse(const std::string &json);               // réponse « current » d'Open-Meteo
+int weatherEvent(const Weather &w);                          // événement à jouer, ou -1
+const char *weatherName(int sky);
+bool jsonNumber(const std::string &json, const char *key, float &out, size_t from = 0);
+bool nmeaPosition(const std::string &line, float &lat, float &lon);   // trame « RMC » avec position
 
 // ---------- conversation ----------
 std::string jsonEscape(const std::string &s);                    // latin-1 déjà en UTF-8

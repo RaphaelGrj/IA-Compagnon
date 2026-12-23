@@ -232,7 +232,59 @@ void drawFace(const Companion &c, const std::string &expression, uint32_t now, c
 
 static void font() { canvas->setFont(u8g2_font_helvB18_tf); canvas->setUTF8Print(true); }
 static int width(const char *s) { int16_t x, y; uint16_t w, h; canvas->getTextBounds(s, 0, 0, &x, &y, &w, &h); return w; }
+static void drawCenteredAt(const char *s, int x, int y, uint16_t color) { font(); canvas->setTextColor(color); canvas->setCursor(x - width(s) / 2, y); canvas->print(s); }
 void drawCentered(const char *s, int y, uint16_t color) { font(); canvas->setTextColor(color); canvas->setCursor((W - width(s)) / 2, y); canvas->print(s); }
+
+// Bulle ronde du menu, avec son image et son nom dessous. grow (0 à 1) : apparition à l'ouverture.
+void drawBubble(const Spot &at, const std::string &icon, const char *mark, const std::string &label, int maxLabel, uint16_t accent, float grow) {
+  int r = (int)(44 * (0.5f + 0.5f * grow));
+  canvas->fillCircle(at.x, at.y, r, RGB565(30, 30, 40));
+  canvas->drawCircle(at.x, at.y, r, accent); canvas->drawCircle(at.x, at.y, r - 1, accent);
+  if (mark && *mark) { canvas->setFont(u8g2_font_logisoso32_tf); canvas->setTextColor(RGB565_WHITE); canvas->setCursor(at.x - width(mark) / 2, at.y + 16); canvas->print(mark); }
+  else if (icon.empty() || !drawIcon(icon, at.x, at.y, (int)(58 * grow) + 1)) {
+    std::string first = label.substr(0, label.size() > 1 && (label[0] & 0x80) ? 2 : 1);
+    drawCenteredAt(first.c_str(), at.x, at.y + 9, RGB565_WHITE);
+  }
+  std::string t = label;
+  canvas->setFont(u8g2_font_helvB14_tf); canvas->setUTF8Print(true);
+  while (t.size() > 3 && width(t.c_str()) > maxLabel) {          // nom trop long : on le coupe proprement
+    bool dot = !t.empty() && t.back() == '.'; if (dot) t.pop_back();
+    while (!t.empty() && (t.back() & 0xC0) == 0x80) t.pop_back();
+    if (!t.empty()) t.pop_back();
+    t += '.';
+  }
+  canvas->setTextColor(RGB565_WHITE); canvas->setCursor(at.x - width(t.c_str()) / 2, at.y + 60); canvas->print(t.c_str());
+}
+void drawPill(const char *label, int y, uint16_t accent) {
+  canvas->drawRoundRect(183, y - 17, 100, 34, 17, accent);
+  canvas->setFont(u8g2_font_helvB14_tf); canvas->setUTF8Print(true); canvas->setTextColor(RGB565_WHITE);
+  canvas->setCursor(233 - width(label) / 2, y + 6); canvas->print(label);
+}
+void drawSky(int sky, uint32_t now) {
+  if (sky == SKY_RAIN || sky == SKY_STORM || sky == SKY_SNOW) {
+    bool snow = sky == SKY_SNOW;
+    for (int i = 0; i < 26; i++) {
+      int x = 40 + (i * 149) % 390, y = 30 + (int)((now / (snow ? 26 : 5) + i * 97) % 400);
+      if (snow) canvas->fillCircle(x + (int)(sinf(now / 600.0f + i) * 8), y, 2 + i % 2, RGB565(200, 210, 230));
+      else canvas->drawLine(x, y, x - 3, y + 13, RGB565(70, 130, 220));
+    }
+    if (sky == SKY_STORM && now % 5000 < 140) { canvas->drawLine(350, 40, 325, 90, RGB565_YELLOW); canvas->drawLine(325, 90, 345, 90, RGB565_YELLOW); canvas->drawLine(345, 90, 318, 145, RGB565_YELLOW); }
+  } else if (sky == SKY_SUN) {
+    canvas->fillCircle(360, 92, 22, RGB565(250, 200, 40));
+    for (int i = 0; i < 8; i++) { float a = now / 4000.0f + i * 0.785f; canvas->drawLine(360 + cosf(a) * 29, 92 + sinf(a) * 29, 360 + cosf(a) * 40, 92 + sinf(a) * 40, RGB565(250, 200, 40)); }
+  } else if (sky == SKY_CLOUD) {
+    int x = 340 + (int)(sinf(now / 5000.0f) * 18);
+    uint16_t g = RGB565(110, 115, 130);
+    canvas->fillCircle(x, 92, 20, g); canvas->fillCircle(x + 24, 84, 26, g); canvas->fillCircle(x + 48, 94, 18, g); canvas->fillRect(x, 92, 48, 21, g);
+  }
+}
+void drawSleep(uint16_t color, uint32_t now) {
+  canvas->setFont(u8g2_font_helvB24_tf); canvas->setTextColor(color);
+  for (int i = 0; i < 3; i++) {
+    int p = (int)((now / 25 + i * 33) % 100);
+    canvas->setCursor(300 + i * 22 + p / 6, 150 - i * 26 - p / 5); canvas->print(i == 2 ? "Z" : "z");
+  }
+}
 
 // Réplique en bas de l'écran rond, découpée en lignes (4 au maximum).
 void drawText(const char *s, uint16_t color, bool boxed) {

@@ -35,7 +35,11 @@ L'envoi remplace ce qu'il y a sur la carte.
 
 ## Ce que fait le compagnon sur la carte
 
-Il n'est jamais immobile : il respire, cligne, regarde sur les côtés et sautille, même avec une seule image. Il affiche ses expressions et ses répliques, joue des sons, réagit au toucher, au mouvement, à la batterie et à l'heure (GPS : détection de la marche, rien n'est transmis). Appui long : menu caché (activités, manger, boire, fumer (compagnons privés), chacun avec son image PNG modifiable dans « Menu et soins », jauges de bonheur, humeur, faim et soif, réglages).
+Il n'est jamais immobile : il respire, cligne, regarde sur les côtés et sautille, même avec une seule image. Il affiche ses expressions et ses répliques, joue des sons, réagit au toucher, au mouvement, à la batterie et à l'heure (GPS : détection de la marche et, avec le Wi-Fi, météo locale). Appui long : menu caché en bulles rondes, à la manière d'une montre (place, nom et logo modifiables dans « Menu et soins » ; activités, manger, boire, fumer (compagnons privés), chacun avec son image PNG modifiable dans « Menu et soins », jauges de bonheur, humeur, faim et soif, dormir, réglages).
+
+- **Réglages sur la carte** : luminosité, son (muet à très fort), mise en veille après x minutes sans le toucher (ou jamais), bavardage.
+- **Dormir** : « ne pas déranger ». Plus de répliques, de sons ni de réactions, écran très faible, jusqu'à « Réveiller » (l'état est gardé après extinction).
+- **Heure et météo** : il salue le matin, à midi et le soir, somnole la nuit, et réagit au soleil, à la pluie, à l'orage, à la neige, au froid et au chaud. La météo vient d'[Open-Meteo](https://open-meteo.com) : il faut le Wi-Fi, et une ville saisie sur la page Wi-Fi de la carte (ou une position GPS). La ville, ou la position arrondie à environ 1 km, est envoyée à ce service.
 
 Il peut aussi rejoindre le Wi-Fi de la maison (Home Assistant : `docs/HOME-ASSISTANT.md`), être mis à jour depuis le téléphone et discuter avec l'IA de ton choix (`docs/IA.md`).
 
