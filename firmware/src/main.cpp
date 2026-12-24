@@ -53,6 +53,35 @@ static uint32_t partyUntil = 0;        // confettis d'un jour de fête
 // Le choix fait sur la carte vaut tant que celui du Studio ne change pas.
 static int costumeChoice() { return prefs.getInt("costStu", -1) == comp.behave.costume ? prefs.getInt("costume", comp.behave.costume) : comp.behave.costume; }
 static void saveLog() { prefs.putBytes("jour", &dayLog, sizeof dayLog); }
+// ---------- réveil, veilleuse, devinette, pas ----------
+static uint32_t alarmSince = 0;        // il sonne depuis
+static int alarmRung = 0;              // dernier jour où il a sonné
+static uint32_t lampUntil = 0;         // veilleuse allumée jusqu'à
+static uint32_t riddleAt = 0;          // quand donner la réponse
+static std::string riddleAnswer;
+static Pedometer pedometer;
+static int steps = 0, stepDay = 0;
+static bool stepsDirty = false;
+// Le réglage fait sur la carte (ou à la voix) vaut tant que celui du Studio ne change pas.
+static int alarmStudio() { return comp.alarmAt * 4 + comp.alarmDays; }
+static int alarmAt() { return prefs.getInt("alStu", -1) == alarmStudio() ? prefs.getInt("alAt", comp.alarmAt) : comp.alarmAt; }
+static int alarmDays() { return prefs.getInt("alStu", -1) == alarmStudio() ? prefs.getInt("alDays", comp.alarmDays) : comp.alarmDays; }
+static void setAlarm(int at, int days) {
+  prefs.putInt("alAt", ((at % 1440) + 1440) % 1440); prefs.putInt("alDays", days); prefs.putInt("alStu", alarmStudio()); prefs.putInt("alDay", 0); alarmRung = 0;
+}
+static std::string stepsLine() { return stepDay == today && steps ? std::to_string(steps) + " pas aujourd'hui." : "Aucun pas pour l'instant aujourd'hui."; }
+static std::string countLine() {
+  if (!yearNow) return "Je n'ai pas encore l'heure.";
+  std::string line = countdownLine(comp.dates, yearNow, monthNow, dateNow);
+  return line.empty() ? "Aucune date enregistrée." : line;
+}
+static std::string joke() { return comp.jokes.empty() ? "Je n'ai plus de blague en stock." : comp.jokes[esp_random() % comp.jokes.size()]; }
+static std::string riddle(uint32_t now) {
+  if (comp.riddles.empty()) return "Je n'ai pas de devinette.";
+  const auto &r = comp.riddles[esp_random() % comp.riddles.size()];
+  riddleAnswer = r.second; riddleAt = now + 7000;
+  return r.first;
+}
 static bool noteKeep(const std::string &text) {
   if (!noteAdd(notes, text)) return false;
   prefs.putString("mots", notes.c_str());
@@ -159,7 +188,7 @@ static void fallAsleep() {
   uint32_t now = millis();
   menu = false; game = Game(); flipped = false; prefs.putBool("pile", false);
   soundPlay("ronron", volume);
-  asleep = true; prefs.putBool("dodo", true);
+  asleep = true; prefs.putBool("dodo", true); riddleAt = 0; lampUntil = 0;
   sleptAt = now; napUntil = 0; sulking = false; focus.stop();
   say("Bonne nuit... ne me dérange pas.", "endormi", now);
   shownUntil = now + 5000; screenUntil = now; lastActivity = now;
@@ -235,7 +264,7 @@ static void startFocus() {
 // Ce qu'il annonce de lui-même : il allume l'écran et attire l'attention.
 static void announce(const std::string &line, const char *expression, const char *move, const char *sound, uint32_t ms) {
   uint32_t now = millis();
-  menu = false; napUntil = 0; game = Game();
+  menu = false; napUntil = 0; game = Game(); lampUntil = 0;
   say(line.c_str(), expression, now);
   shownMove = move; shownUntil = now + ms; screenUntil = now + ms + 8000; lastActivity = now;
   soundPlay(sound, volume);
@@ -291,6 +320,28 @@ static bool tellMorning(uint32_t now) {
   if (!aiSpeak(line, volume)) soundPlay("chirp", volume);
   return true;
 }
+// Une blague, une date, ses pas : il le dit, à voix haute si une voix est réglée.
+static void telling(const std::string &line, const char *expression, uint32_t now) {
+  menu = false;
+  say(line.c_str(), expression, now);
+  shownUntil = now + 4000 + line.size() * 80; screenUntil = shownUntil + 3000; lastActivity = now;
+  if (!aiSpeak(line, volume)) soundPlay("chirp", volume);
+}
+static void lamp(bool on) {
+  uint32_t now = millis();
+  menu = false;
+  lampUntil = on ? now + 30 * 60000u : 0;
+  lastActivity = now; screenUntil = now + 8000;
+  setScreen(true);
+}
+static void stopAlarm(uint32_t now) {
+  alarmSince = 0;
+  if (asleep) { asleep = false; flipped = false; prefs.putBool("dodo", false); prefs.putBool("pile", false); }
+  lastActivity = now; screenUntil = now + 15000;
+  setScreen(true);
+  if (!tellMorning(now)) { say("Bonjour ! Bien dormi ?", "content", now); shownMove = "salut"; }
+}
+
 // ---------- commandes à la voix ou tapées sur le téléphone ----------
 static bool understood(const std::string &said) { return parseCommand(said, comp.entities).kind != CMD_NONE; }
 static void startTimer(int minutes) {
@@ -298,6 +349,15 @@ static void startTimer(int minutes) {
   timer.start(millis()); prefs.putUChar("minut", timer.minutes);
 }
 static std::string runCommand(const Command &c) {          // fait ce qui est demandé et dit ce qui a été fait
+  if (c.kind == CMD_JOKE) return joke();
+  if (c.kind == CMD_RIDDLE) return riddle(millis());
+  if (c.kind == CMD_DIE) return "Le dé : " + std::to_string(1 + esp_random() % 6) + " !";
+  if (c.kind == CMD_COIN) return esp_random() & 1 ? "Face !" : "Pile !";
+  if (c.kind == CMD_STEPS) return stepsLine();
+  if (c.kind == CMD_COUNTDOWN) return countLine();
+  if (c.kind == CMD_ALARM) { if (!c.minutes) return alarmText(alarmAt(), alarmDays()) + "."; setAlarm(c.minutes, alarmDays() == 2 ? 2 : 1); return alarmText(alarmAt(), alarmDays()) + "."; }
+  if (c.kind == CMD_ALARM_STOP) { setAlarm(alarmAt(), 0); return "Réveil coupé."; }
+  if (c.kind == CMD_LAMP) { lamp(!c.minutes); return c.minutes ? "Veilleuse éteinte." : "Veilleuse allumée pour 30 minutes."; }
   if (c.kind == CMD_TIMER) {
     if (!c.minutes) return "Combien de minutes ?";
     startTimer(c.minutes);
@@ -372,7 +432,7 @@ static bool longPress() {
 }
 
 // ---------- menu caché (appui long) : bulles rondes, comme sur une montre ----------
-enum { P_ROOT, P_LIST, P_GAUGES, P_SETTINGS, P_ADJUST, P_HOME, P_TIMER, P_PLACES, P_DIAG, P_ABOUT };
+enum { P_ROOT, P_LIST, P_GAUGES, P_SETTINGS, P_ADJUST, P_HOME, P_TIMER, P_PLACES, P_DIAG, P_ABOUT, P_TOOLS, P_ALARM };
 enum { A_LIGHT, A_SOUND, A_SLEEP };
 static int page = P_ROOT, part = 0, adjusting = A_LIGHT;
 static uint32_t menuSince = 0;                              // les bulles grossissent à l'ouverture de chaque page
@@ -406,7 +466,8 @@ static std::vector<Bubble> bubbles() {
       if (id == "parler" && !canTalk()) continue;
       if (id == "fumer" && careList("fumer").empty()) continue;
       if (id == "dormir" && asleep) add("Réveiller", "m_lumiere", "dormir");
-      else add(id == "minuteur" && timer.running ? clockText(timer.left(millis())) : id == "minuteur" && focus.running ? clockText(focus.left(millis())) : m.second, id == "jeu" ? "m_activites" : "m_" + id, id);
+      else if (id == "minuteur" && (timer.running || focus.running)) add(clockText(timer.running ? timer.left(millis()) : focus.left(millis())), "m_minuteur", id);
+      else add(m.second, id == "jeu" ? "m_activites" : id == "minuteur" ? "m_outils" : "m_" + id, id);
     }
   } else if (page == P_LIST) {                             // huit bulles au plus ; au-delà, sept et « Suite »
     auto list = careList(listCat);
@@ -441,6 +502,23 @@ static std::vector<Bubble> bubbles() {
     if (part * per >= all.size()) part = 0;
     for (size_t i = part * per; i < all.size() && i < (part + 1) * per; i++) r.push_back(all[i]);
     if (all.size() > 8) r.push_back({"Suite " + std::to_string(part + 1) + "/" + std::to_string((all.size() + per - 1) / per), "", "suite", nullptr, nullptr, "»", false, -1});
+  } else if (page == P_TOOLS) {
+    add("Minuteur", "m_minuteur", "compte");
+    add("Réveil", "m_reveil", "reveil");
+    add("Veilleuse", "m_veilleuse", "veilleuse");
+    if (!comp.jokes.empty()) add("Blague", "m_blague", "blague");
+    if (!comp.riddles.empty()) add("Devinette", "m_devinette", "devinette");
+    add("Dé", "m_de", "de");
+    add("Pile ou face", "m_piece", "piece");
+    add("Pas", "m_pas", "pas");
+    if (!comp.dates.empty()) add("Dates", "m_dates", "dates");
+  } else if (page == P_ALARM) {
+    r.push_back({"-1 h", "", "h-", nullptr, nullptr, "-", false, -1});
+    r.push_back({"+1 h", "", "h+", nullptr, nullptr, "+", false, -1});
+    r.push_back({"-5 min", "", "m-", nullptr, nullptr, "-", false, -1});
+    int days = alarmDays();
+    r.push_back({days == 0 ? "Coupé" : days == 1 ? "Chaque jour" : "En semaine", "m_reveil", "jours", nullptr, nullptr, "", days > 0, -1});
+    r.push_back({"+5 min", "", "m+", nullptr, nullptr, "+", false, -1});
   } else if (page == P_TIMER) {
     if (timer.running) add("Arrêter", "m_minuteur", "arreter");
     else if (focus.running) add("Arrêter", "m_minuteur", "finir");
@@ -460,6 +538,7 @@ static std::vector<Bubble> bubbles() {
 }
 static std::vector<Spot> spotsFor(size_t n) {
   if (page == P_ADJUST) return {{90, 250}, {376, 250}};
+  if (page == P_ALARM) return {{90, 190}, {376, 190}, {110, 316}, {233, 316}, {356, 316}};
   if (page == P_PLACES) return {{150, 318}, {316, 318}};
   if (page == P_DIAG || page == P_ABOUT) return {};
   if (page == P_TIMER) return n == 1 ? std::vector<Spot>{{233, 318}} : std::vector<Spot>{{100, 250}, {233, 318}, {366, 250}};
@@ -578,6 +657,12 @@ static void drawMenu() {
   for (size_t i = 0; i < list.size() && i < spots.size(); i++) drawBubble(spots[i], list[i].icon, list[i].mark.c_str(), list[i].label, room, comp.accent, grow, list[i].lit);
   if (page == P_HOME && *netHomeError() && !comp.entities.empty()) drawCentered(netHomeError(), 52, RGB565(240, 170, 20));
   if (page == P_ADJUST) drawAdjust();
+  if (page == P_ALARM) {
+    char t[8]; snprintf(t, sizeof t, "%02d:%02d", alarmAt() / 60, alarmAt() % 60);
+    drawCentered("Réveil", 80, comp.accent);
+    drawCentered(t, 198, alarmDays() ? RGB565_WHITE : 0x8410);
+    if (hourNow < 0) drawCentered("heure inconnue", 232, RGB565(240, 170, 20));
+  }
   if (page == P_PLACES) {                                  // les distances se mettent à jour en marchant
     std::string line = car.known ? carLine(here, car, course) : "Aucune place enregistrée";
     size_t cut = line.find(", ");
@@ -612,7 +697,7 @@ static void adjust(int way) {
 static void menuTap(int x, int y) {
   if (page == P_GAUGES) { open(P_ROOT); return; }
   if (y > 408 && abs(x - 233) < 75) {                     // la pastille du bas : Fermer ou Retour
-    if (page == P_ROOT) menu = false; else open(page == P_ADJUST || page == P_PLACES || page == P_DIAG || page == P_ABOUT ? P_SETTINGS : P_ROOT);
+    if (page == P_ROOT) menu = false; else open(page == P_ADJUST || page == P_PLACES || page == P_DIAG || page == P_ABOUT ? P_SETTINGS : page == P_TIMER || page == P_ALARM ? P_TOOLS : P_ROOT);
     return;
   }
   if (page == P_TIMER && !timer.running && !focus.running && abs(y - 96) < 26 && abs(x - 233) < 100) {
@@ -637,7 +722,17 @@ static void menuTap(int x, int y) {
   else if (act == "veille") { adjusting = A_SLEEP; open(P_ADJUST); }
   else if (act == "moins") { if (page == P_TIMER) timer.add(-1); else adjust(-1); }
   else if (act == "plus") { if (page == P_TIMER) timer.add(1); else adjust(1); }
-  else if (act == "minuteur") open(P_TIMER);
+  else if (act == "minuteur") open(timer.running || focus.running ? P_TIMER : P_TOOLS);
+  else if (act == "compte") open(P_TIMER);
+  else if (act == "reveil") open(P_ALARM);
+  else if (act == "h-" || act == "h+" || act == "m-" || act == "m+") { setAlarm(alarmAt() + (act[0] == 'h' ? 60 : 5) * (act[1] == '+' ? 1 : -1), alarmDays() ? alarmDays() : 1); soundPlay("bip", volume); }
+  else if (act == "jours") { setAlarm(alarmAt(), (alarmDays() + 1) % 3); soundPlay("bip", volume); }
+  else if (act == "veilleuse") lamp(true);
+  else if (act == "blague") telling(joke(), "content", millis());
+  else if (act == "devinette") telling(riddle(millis()), "concentres", millis());
+  else if (act == "de" || act == "piece") { menu = false; sulking = false; lastCare = millis(); gameStart(game, act == "de" ? GAME_DIE : GAME_COIN, millis(), esp_random()); soundPlay("chirp", volume); }
+  else if (act == "pas") telling(stepsLine(), "content", millis());
+  else if (act == "dates") telling(countLine(), "content", millis());
   else if (act == "lancer") { startTimer(timer.minutes); menu = false; say(("C'est parti : " + durationText(timer.minutes) + " !").c_str(), "concentres", millis()); soundPlay("chirp", volume); screenUntil = millis() + 8000; }
   else if (act == "arreter") { timer.stop(); menuSince = millis(); soundPlay("bip", volume); }
   else if (act == "bavardage") { talk = (talk + 1) % 3; prefs.putUChar("talk", talk); }
@@ -684,7 +779,9 @@ static void handleTouch(uint32_t now) {
   if (down && !was) {
     sx = lx; sy = ly; since = now; moved = longDone = dialing = false;
     swallow = !screenOn;
-    if (swallow) {
+    if (alarmSince) { swallow = true; stopAlarm(now); }
+    else if (lampUntil) { swallow = true; lamp(false); }
+    else if (swallow) {
       if (asleep) { setScreen(true); say("Chut... je dors. Appui long pour me réveiller.", "endormi", now); }
       else if (!reunion(now) && !tellMorning(now)) trigger(EV_reveil, true);
     } else if (!game.kind && reunion(now)) swallow = true;
@@ -741,6 +838,15 @@ static void handleMotion(uint32_t now) {
   float x, y, z;
   if (!imu.getDataReady() || !imu.getAccelerometer(x, y, z)) return;
   accX = x; accY = y; accZ = z;
+  if (game.kind != GAME_MAZE) {                          // ses pas de la journée
+    int n = pedometer.feed(sqrtf(x * x + y * y + z * z), now);
+    if (n) {
+      if (today > 0 && stepDay != today) { steps = 0; stepDay = today; }
+      const char *bravo = stepMilestone(steps, steps + n);
+      steps += n; stepsDirty = true;
+      if (bravo && !asleep && !menu && !game.kind && !alarmSince) announce(bravo, "content", "saute", "melodie", 8000);
+    }
+  }
   if (game.kind == GAME_MAZE) {                          // on le fait rouler : les autres gestes attendent
     float dx = x - baseX, dy = y - baseY;
     if (fabsf(dx) > 0.04f || fabsf(dy) > 0.04f) mazeMove(game, dx * 25, dy * 25, now);
@@ -759,18 +865,20 @@ static void handleMotion(uint32_t now) {
   sideways.level = forward.level = comp.behave.rock;
   bool rocked = sideways.feed(x, y, z, now);
   rocked = forward.feed(y, x, z, now) || rocked;
-  if (rocked && comp.behave.rock && !asleep && !menu && !game.kind && !sulking) {
+  if (rocked && comp.behave.rock && !asleep && !menu && !game.kind && !sulking && !alarmSince && !lampUntil && !pedometer.walking(now)) {
     if ((int32_t)(napUntil - now) <= 0) { dayLog.naps++; saveLog(); say("Mmh... continue à me bercer...", "mi_clos", now); shownMove = "couche"; soundPlay("ronron", volume); if (!screenOn) setScreen(true); }
     napUntil = now + 45000; screenUntil = now + 45000; lastCare = lastActivity = now;
   }
   int ev = motion.feed(x, y, z, now);
   if (ev < 0) return;
+  if (alarmSince) { if (ev == EV_secoue) stopAlarm(now); return; }      // secoue-moi pour arrêter le réveil
   if (ev == EV_secoue) lastCare = now;
+  if (ev == EV_secoue && (game.kind == GAME_RPS || game.kind == GAME_DIE || game.kind == GAME_COIN)) { gameShake(game, now, esp_random()); soundPlay("bip", volume); return; }
   if (!screenOn && ev == EV_secoue) ev = EV_reveil;
   bool wasAsleep = asleep;
   trigger(ev, ev != EV_face_contre_table);
   if (ev == EV_face_contre_table && !wasAsleep) {       // posé face contre table : « Dormir », jusqu'à ce qu'on le retourne
-    menu = false; game = Game(); asleep = true; flipped = true;
+    menu = false; game = Game(); asleep = true; flipped = true; lampUntil = 0; riddleAt = 0;
     prefs.putBool("dodo", true); prefs.putBool("pile", true);
     shownExpr = "endormi"; shownUntil = now + 2000; screenUntil = now + 2000; lastActivity = now - 8000;
   }
@@ -894,6 +1002,8 @@ void setup() {
   prefs.getBytes("auto", &car, sizeof car);
   prefs.getBytes("maison", &home, sizeof home);
   prefs.getBytes("jour", &dayLog, sizeof dayLog);
+  alarmRung = prefs.getInt("alDay", 0);
+  steps = prefs.getInt("pas", 0); stepDay = prefs.getInt("pasJ", 0);
   notes = prefs.getString("mots", "").c_str();
   netNotes(noteKeep);
   if (prefs.getBytes("souv", &old, sizeof old) == sizeof old) { memo = old; memo.meal[23] = memo.game[23] = 0; }
@@ -954,6 +1064,22 @@ void loop() {
       screenUntil = now + 3000; if (!screenOn) setScreen(true);
     }
   }
+  // ---- réveil : la lumière monte, le son aussi ; on l'arrête en le touchant ou en le secouant ----
+  if (alarmSince) {
+    static uint32_t ring = 0;
+    now = millis();
+    uint32_t t = now - alarmSince;
+    if (t > 5 * 60000u) alarmSince = 0;                     // personne : il abandonne
+    else {
+      if (now - ring > 4000 || t < 50) {
+        ring = now; say("Debout ! Secoue-moi ou touche-moi.", "grands_ouverts", now); shownMove = "saute";
+        int loud = 1 + t / 12000;
+        soundPlay("alarme", min(loud, max(volume, 4)));      // il sonne même si le son est coupé
+      }
+      screenUntil = now + 3000; if (!screenOn) setScreen(true);
+    }
+  }
+  if (riddleAt && (int32_t)(millis() - riddleAt) >= 0 && !menu && !game.kind) { riddleAt = 0; now = millis(); telling("Réponse : " + riddleAnswer, "content", now); shownMove = "saute"; }
   // ---- concentration, rappels, maison, agenda, voisins, bouderie ----
   int step = focus.tick(millis());
   if (step == FOCUS_BREAK || step == FOCUS_DONE) { dayLog.focus++; saveLog(); }
@@ -965,6 +1091,23 @@ void loop() {
   if (now - lastCheck > 2000) {
     lastCheck = now;
     season = comp.behave.season && yearNow ? seasonOf(monthNow, dateNow) : SEASON_NONE;
+    if (!alarmSince && hourNow >= 0 && !(menu && page == P_ALARM) && alarmDue(alarmAt(), alarmDays(), today, hourNow * 60 + minuteNow, alarmRung)) {
+      prefs.putInt("alDay", alarmRung);
+      menu = false; game = Game(); lampUntil = 0; napUntil = 0; sulking = false; riddleAt = 0;
+      alarmSince = now;
+    }
+    if (stepsDirty) { static uint32_t saved = 0; if (now - saved > 30000) { saved = now; prefs.putInt("pas", steps); prefs.putInt("pasJ", stepDay); stepsDirty = false; } }
+    // l'humeur du jour : une fois par jour, grognon le lundi, en forme le vendredi
+    if (comp.behave.weekday && today > 0 && hourNow >= 7 && !asleep && screenOn && !menu && !game.kind && !aiBusy() && !alarmSince && now - lastEventAt > 12000 && (int32_t)(now - shownUntil) > 0 && prefs.getInt("jsem", 0) != today) {
+      prefs.putInt("jsem", today);
+      int delta = 0;
+      std::string line = weekdayLine(weekdayOf(today), esp_random(), delta);
+      mood.g[1] = constrain(mood.g[1] + delta, 0, 100); moodDirty = true;
+      std::string soon = countdownLine(comp.dates, yearNow, monthNow, dateNow, 30);
+      if (!soon.empty()) line += " " + soon + ".";
+      say(line.c_str(), delta < 0 ? "fronces" : delta > 0 ? "content" : "neutre", now);
+      shownMove = delta > 0 ? "saute" : "immobile"; shownUntil = now + 7000;
+    }
     if (hourNow >= 9 && !asleep && !aiBusy() && prefs.getInt("fete", 0) != today) {   // un jour de fête : il le dit une fois
       bool fete = false;
       std::string line = dateLine(comp.dates, yearNow, monthNow, dateNow, &fete);
@@ -1034,16 +1177,29 @@ void loop() {
 
   // écran : veille réglable après x minutes sans interaction ; quand il dort, il s'éteint au bout de 8 secondes
   uint32_t limit = asleep ? 8000u : SLEEPS[sleepIdx] * 60000u;
-  bool want = menu || game.kind || focus.running || !limit || now - lastActivity < limit || (int32_t)(screenUntil - now) > 0;
+  if (lampUntil && (int32_t)(now - lampUntil) >= 0) { lampUntil = 0; screenUntil = now; lastActivity = now - limit; }
+  bool want = menu || game.kind || focus.running || alarmSince || lampUntil || !limit || now - lastActivity < limit || (int32_t)(screenUntil - now) > 0;
   netHomeWatch(menu && page == P_HOME);
   if (want != screenOn) setScreen(want);
   if (!screenOn) { delay(30); return; }
 
-  if (menu) { if (now - lastActivity > (page == P_PLACES || page == P_DIAG ? 300000u : 20000u)) menu = false; drawMenu(); canvas->flush(); delay(page == P_DIAG ? 5 : 30); return; }
+  if (lampUntil && !menu && !timer.ringing && !alarmSince) {        // veilleuse : une lumière chaude et douce
+    uint32_t left = lampUntil - now;
+    int glow = 25 + bright * 9;
+    panel->setBrightness(left < 60000 ? max(3, (int)(glow * (left / 60000.0f))) : glow);
+    canvas->fillScreen(RGB565_BLACK);
+    for (int i = 0; i < 8; i++) canvas->fillCircle(233, 233, 225 - i * 24, RGB565(90 + i * 22, 45 + i * 18, 10 + i * 9));
+    canvas->flush(); delay(100); return;
+  }
+  { static uint32_t lit = 0;                                   // la lumière du réveil monte pendant une minute
+    static bool dawn = false;
+    if (alarmSince) { if (now - lit > 300) { lit = now; dawn = true; panel->setBrightness(15 + (int)(240 * min(1.0f, (now - alarmSince) / 60000.0f))); } }
+    else if (dawn) { dawn = false; setScreen(true); } }
+  if (menu) { if (now - lastActivity > (page == P_PLACES || page == P_DIAG ? 300000u : page == P_ALARM ? 60000u : 20000u)) menu = false; drawMenu(); canvas->flush(); delay(page == P_DIAG ? 5 : 30); return; }
 
   static std::string tipsy;
   bool napping = (int32_t)(napUntil - now) > 0, working = focus.running && !focus.rest, dancing = (int32_t)(danceUntil - now) > 0;
-  if (!asleep && !napping && !working && !dancing && !sulking && !aiBusy() && !game.kind && now > nextChatter && (int32_t)(now - shownUntil) > 0) {
+  if (!asleep && !napping && !working && !dancing && !sulking && !aiBusy() && !game.kind && !alarmSince && !riddleAt && now > nextChatter && (int32_t)(now - shownUntil) > 0) {
     if (needs.drunk || needs.high) {                    // il a trop bu ou il plane : beaucoup plus bavard
       nextChatter = now + 6000 + esp_random() % 6000;
       tipsy = stateLine(); say(tipsy.c_str(), restExpr(needs, now), now);
@@ -1052,6 +1208,8 @@ void loop() {
       const char *need = needs.faim >= 80 ? "J'ai une de ces faims..." : needs.soif >= 80 ? "J'ai soif !" : nullptr;
       int tier = bond.level() - 1;                      // 0 à 4 : niveaux débloqués
       if (!need && season && esp_random() % 4 == 0) say(seasonLine(season, esp_random()), "content", now);
+      else if (!need && !comp.jokes.empty() && esp_random() % 10 == 0) { say(joke().c_str(), "content", now); shownUntil = now + 8000; }
+      else if (!need && !comp.riddles.empty() && esp_random() % 14 == 0) { say(riddle(now).c_str(), "concentres", now); shownUntil = riddleAt + 500; }
       else if (!need && comp.behave.routine && esp_random() % 3 == 0) {   // une petite occupation, selon l'heure
         Activity a = activityFor(hourNow, esp_random());
         say(a.line, a.expression, now); shownMove = a.move; shownUntil = now + 6000;
@@ -1099,6 +1257,7 @@ void loop() {
   } else if (game.kind) {
     stage.on = true; stage.x = game.x; stage.y = game.y; stage.zoom = game.kind == GAME_CATCH ? 0.55f : 0.85f;
     if (game.kind == GAME_GUESS) e = game.look ? (game.look < 0 ? "regard_gauche" : "regard_droite") : "concentres";
+    else if (game.kind == GAME_RPS) { e = game.look ? "content" : "concentres"; stage.y = -38; stage.zoom = 0.66f; }
     else if (!reacting) e = "content";
   }
   // il suit le doigt du regard
@@ -1154,7 +1313,10 @@ void loop() {
     int lift = (int)(fabsf(sinf(now / 380.0f)) * 30);
     drawIcon("i_" + shownItem, 345 - lift / 2, 290 - lift, 112);
   }
-  if (game.kind && (game.kind != GAME_MAZE || game.over)) drawText(game.text.c_str(), RGB565_WHITE, comp.view != "visage");
+  if (game.kind == GAME_RPS && !game.over) {
+    drawCentered(game.text.c_str(), 56, RGB565_WHITE);
+    for (int i = 0; i < 3 && !game.look; i++) drawBubble({137 + i * 96, 356}, "", std::string(RPS_NAMES[i]).substr(0, 1).c_str(), RPS_NAMES[i], 96, comp.accent, 1, false);
+  } else if (game.kind && (game.kind != GAME_MAZE || game.over)) drawText(game.text.c_str(), RGB565_WHITE, comp.view != "visage");
   else if (reacting && !shownText.empty()) drawText(shownText.c_str(), RGB565_WHITE, comp.view != "visage");
   canvas->flush();
   delay(5);

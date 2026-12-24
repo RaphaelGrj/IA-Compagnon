@@ -43,7 +43,14 @@ Il n'est jamais immobile : il respire, cligne, regarde sur les côtés et sautil
 
 - **Vivant** : bercé doucement, il s'endort (une secousse le réveille, ronchon) ; il danse quand il entend un rythme ; il glisse quand on penche la carte ; il a de petites occupations selon l'heure ; au réveil, il raconte un rêve fait de la veille ; oublié six heures en journée, il boude jusqu'à une caresse.
 - **Rappels** (onglet Personnalité, 8 au plus) : à heure fixe ou toutes les x minutes, jusqu'à une tape ; il insiste trois fois, toutes les 5 minutes.
-- **Concentration** : 4 fois 25 minutes avec 5 minutes de pause (pastille en haut de la page Minuteur, ou « on travaille »). Il se tait pendant le travail.
+- **Concentration** : 4 fois 25 minutes avec 5 minutes de pause (pastille en haut de la page Outils → Minuteur, ou « on travaille »). Il se tait pendant le travail.
+- **Outils** (bulle du menu, à la place de « Minuteur ») : minuteur, réveil, veilleuse, blague, devinette, dé, pile ou face, pas, dates.
+- **Réveil** : heure réglable sur la carte, dans le Studio ou à la voix (« réveille-moi à 7 h 30 »), tous les jours ou en semaine. La lumière et le son montent ; on le touche ou on le secoue pour l'arrêter. Il sonne même si le son est coupé. La carte doit rester allumée et à l'heure.
+- **Veilleuse** : lumière chaude qui s'éteint toute seule après 30 minutes, ou d'une tape.
+- **Pierre-feuille-ciseaux** (activités « Chifumi »), **dé** et **pile ou face** : on touche ou on secoue.
+- **Blagues et devinettes** : sur demande, et parfois de lui-même. Modifiables dans Personnalité.
+- **Humeur du jour** : grognon le lundi, en forme le vendredi, avec le compte à rebours de la prochaine date (moins de 30 jours).
+- **Podomètre** : il compte les pas quand la carte est sur toi, et félicite à 1 000, 5 000 et 10 000. Estimation à régler sur la vraie carte.
 - **Voiture garée** (GPS, sans Wi-Fi) : Réglages → Lieux → « Garer ici ». Il donne la distance, et le côté quand on marche (sinon le point cardinal : la carte n'a pas de boussole).
 - **Chez moi** (GPS) : Réglages → Lieux → « Chez moi », ou « ici c'est chez moi ». Il t'accueille au retour (à moins de 80 m après en avoir été à plus de 200). Sans GPS, le retour sur le Wi-Fi après 30 minutes d'absence, ou ta présence dans Home Assistant, font de même. La position reste dans la carte.
 - **Petits mots** (5 au plus) : « laisse un mot : pense au pain », ou la page `/mot` de la carte depuis un téléphone de la maison (lien Home Assistant activé). Une enveloppe s'affiche, il les donne un par tape.

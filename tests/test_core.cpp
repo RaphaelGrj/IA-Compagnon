@@ -227,12 +227,49 @@ int main(int argc, char **argv) {
     for (int i = 0; i < 100; i++) mazeMove(g, 0, -12, 1); assert(g.by > 241 && !g.score);        // le mur l'arrête
     for (int i = 0; i < 9; i++) mazeMove(g, -12, 0, 1); for (int i = 0; i < 12; i++) mazeMove(g, 0, -12, 1); for (int i = 0; i < 9; i++) mazeMove(g, 12, 0, 1); assert(g.score == 1 && g.round == 1);
     std::vector<HomeEntity> none; assert(parseCommand("laisse un mot : achète du pain", none).item == "achète du pain" && parseCommand("est-ce que j'ai des messages ?", none).kind == CMD_NOTES && parseCommand("raconte ta journée", none).kind == CMD_DAY && parseCommand("ici c'est chez moi", none).kind == CMD_HOME_HERE);
-    Companion c; assert(companionParse("V\t1\nBH\t1\t0\t3\t4\t0\t1\t1\t0\t2\nDT\t12\t25\tNoël\nHN\tlight.salon\nHO\tperson.moi\n", c) && c.behave.rock == 1 && c.behave.costume == 2 && costumeFor(1, SEASON_XMAS) == SEASON_XMAS && costumeFor(3, SEASON_NONE) == SEASON_HALLOWEEN && !costumeFor(0, SEASON_XMAS) && !c.behave.dance && c.behave.sulk == 4 && c.dates[0].day == 25 && c.night == "light.salon" && c.person == "person.moi"); }
+    Companion c; assert(companionParse("V\t1\nBH\t1\t0\t3\t4\t0\t1\t1\t0\t2\nDT\t12\t25\tNoël\nHN\tlight.salon\nHO\tperson.moi\n", c) && c.behave.rock == 1 && c.behave.costume == 2 && costumeFor(1, SEASON_XMAS) == SEASON_XMAS && c.behave.weekday == 1 && costumeFor(3, SEASON_NONE) == SEASON_HALLOWEEN && !costumeFor(0, SEASON_XMAS) && !c.behave.dance && c.behave.sulk == 4 && c.dates[0].day == 25 && c.night == "light.salon" && c.person == "person.moi"); }
   for (int i = 1; i < argc; i++) {                      // fichiers générés par le Studio
     std::ifstream f(argv[i], std::ios::binary); std::stringstream ss; ss << f.rdbuf();
     assert(companionParse(ss.str(), c) && c.exprs.size() >= 10 && c.care.size() >= 3 && !c.drunk.empty() && !c.high.empty() && c.menu.size() == 10 && !c.bond[0].lines.empty() && !c.bond[3].lines.empty() && gameByName(c.care.back().game) != GAME_NONE);
     for (int e = 0; e < EV_COUNT; e++) assert(pickLine(c, e, 0, 1) && c.expr(c.react[e].expression));
     printf("  %s : %zu expressions, lecture OK\n", c.name.c_str(), c.exprs.size());
+  }
+  { // réveil, compte à rebours, humeur du jour
+    Companion c; assert(companionParse("V\t1\nAL\t450\t2\nJK\tHa ha\nRD\tQuoi ?\tÇa !\n", c) && c.alarmAt == 450 && c.alarmDays == 2 && c.jokes.size() == 1 && c.riddles[0].second == "Ça !");
+    int thu = civilDay(2026, 12, 24), sat = civilDay(2026, 12, 26), rung = 0;
+    assert(weekdayOf(thu) == 4 && weekdayOf(sat) == 6);
+    assert(!alarmDue(450, 2, thu, 449, rung) && alarmDue(450, 2, thu, 450, rung) && !alarmDue(450, 2, thu, 451, rung));
+    assert(!alarmDue(450, 2, sat, 450, rung) && alarmDue(450, 1, sat, 450, rung) && !alarmDue(450, 0, thu + 7, 450, rung));
+    assert(alarmText(450, 1) == "Réveil à 7 h 30, tous les jours");
+    std::vector<Companion::Date> d = {{1, 1, "Nouvel an"}, {12, 31, "Réveillon"}};
+    assert(countdownLine(d, 2026, 12, 24) == "J-7 : Réveillon" && countdownLine(d, 2026, 12, 31) == "C'est aujourd'hui : Réveillon !" && countdownLine(d, 2026, 12, 24, 3).empty());
+    int delta = 0; weekdayLine(1, 0, delta); assert(delta < 0); weekdayLine(5, 1, delta); assert(delta > 0);
+  }
+  { // chifumi, dé, pièce
+    Game g; gameStart(g, gameByName("chifumi"), 0, 0); assert(g.kind == GAME_RPS);
+    gameTap(g, 10, 10, 10, 0); assert(!g.look);
+    gameTap(g, 137, 356, 10, 16); assert(g.look == 2 && g.score == 0);       // il fait feuille contre pierre
+    for (int i = 0; i < 5; i++) { gameUpdate(g, g.until + 1, 0); if (!g.over) gameShake(g, g.until + 2, 16u * i); }
+    assert(g.over);
+    Needs n; Mood m; int faim = n.faim; gameStart(g, GAME_DIE, 0, 0); gameShake(g, 5, 40); assert(g.over && g.text == "Le dé : 6 !"); gameReward(g, n, m); assert(n.faim == faim);
+    gameStart(g, GAME_COIN, 0, 0); gameTap(g, 1, 1, 5, 8); assert(g.over && g.text == "Face !");
+  }
+  { // podomètre : la marche compte, les secousses non
+    Pedometer p; int total = 0; uint32_t t = 1000; p.feed(1.0f, t);
+    for (int i = 0; i < 10; i++) { for (int k = 0; k < 5; k++) total += p.feed(1.35f, t += 20); for (int k = 0; k < 20; k++) total += p.feed(0.9f, t += 20); }
+    assert(total == 10 && p.walking(t));
+    Pedometer q; total = 0; t = 0;
+    for (int i = 0; i < 20; i++) { total += q.feed(3.0f, t += 200); total += q.feed(1.0f, t += 200); }
+    assert(total == 0);
+    assert(stepMilestone(990, 1004) && !stepMilestone(1004, 1010));
+  }
+  { // commandes
+    std::vector<HomeEntity> none;
+    auto k = [&](const char *s) { return parseCommand(s, none); };
+    assert(k("Raconte une blague").kind == CMD_JOKE && k("une devinette").kind == CMD_RIDDLE && k("lance un dé").kind == CMD_DIE && k("pile ou face").kind == CMD_COIN);
+    assert(k("combien de pas ?").kind == CMD_STEPS && k("dans combien de jours").kind == CMD_COUNTDOWN && k("allume la veilleuse").kind == CMD_LAMP && k("éteins la veilleuse").minutes == 1);
+    assert(k("réveille-moi à 7h30").kind == CMD_ALARM && k("réveille-moi à 7h30").minutes == 450 && k("coupe le réveil").kind == CMD_ALARM_STOP);
+    assert(k("réveille-moi dans 10 minutes").kind == CMD_TIMER);
   }
   puts("coeur : OK");
 }

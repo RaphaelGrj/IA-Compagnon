@@ -64,7 +64,10 @@ bool companionParse(const std::string &text, Companion &c) {
     else if (k == "HW" && n >= 6) c.watches.push_back({f[1], f[2].empty() ? '=' : f[2][0], f[3], num(f[4]), f[5]});
     else if (k == "RM" && n >= 6) c.reminders.push_back({num(f[1]), num(f[2]), num(f[3]), f[4], f[5]});
     else if (k == "MT" && n >= 2) c.meet = num(f[1]) != 0;
-    else if (k == "BH" && n >= 9) c.behave = {num(f[1]), num(f[2]), num(f[3]), num(f[4]), num(f[5]), num(f[6]), num(f[7]), num(f[8]), n >= 10 ? num(f[9]) : 1};
+    else if (k == "BH" && n >= 9) c.behave = {num(f[1]), num(f[2]), num(f[3]), num(f[4]), num(f[5]), num(f[6]), num(f[7]), num(f[8]), n >= 10 ? num(f[9]) : 1, n >= 11 ? num(f[10]) : 1};
+    else if (k == "AL" && n >= 3) { c.alarmAt = num(f[1]); c.alarmDays = num(f[2]); }
+    else if (k == "JK" && n >= 2) c.jokes.push_back(f[1]);
+    else if (k == "RD" && n >= 3) c.riddles.push_back({f[1], f[2]});
     else if (k == "DT" && n >= 4) c.dates.push_back({num(f[1]), num(f[2]), f[3]});
     else if (k == "HN" && n >= 2) c.night = f[1];
     else if (k == "HO" && n >= 2) c.person = f[1];
@@ -137,7 +140,7 @@ const char *restExpr(const Needs &n, uint32_t now) {
   static const char *const B[] = {nullptr, "rire", "mi_clos", "content", "fermes_souriants", "spirales"};
   return n.boost > 0 && n.boost < 6 ? B[n.boost] : nullptr;
 }
-int gameByName(const std::string &n) { return n == "attrape" ? GAME_CATCH : n == "devine" ? GAME_GUESS : n == "danse" ? GAME_DANCE : n == "labyrinthe" ? GAME_MAZE : GAME_NONE; }
+int gameByName(const std::string &n) { return n == "attrape" ? GAME_CATCH : n == "devine" ? GAME_GUESS : n == "danse" ? GAME_DANCE : n == "labyrinthe" ? GAME_MAZE : n == "chifumi" ? GAME_RPS : GAME_NONE; }
 const MazeLevel MAZE[3] = {{233, 350, 233, 115, 1, {{143, 225, 180, 16}}},
                            {233, 385, 233, 92, 2, {{63, 165, 240, 16}, {163, 290, 240, 16}}},
                            {233, 390, 233, 185, 3, {{140, 140, 16, 190}, {310, 140, 16, 190}, {156, 290, 104, 16}}}};
@@ -155,12 +158,35 @@ void gameStart(Game &g, int kind, uint32_t now, uint32_t rnd) {
   g = Game(); g.kind = kind;
   if (kind == GAME_CATCH) { g.text = "Attrape-moi !"; catchSpot(g, now, rnd); }
   if (kind == GAME_GUESS) { g.text = "Gauche ou droite ?"; g.until = now + 10000; }
+  if (kind == GAME_RPS) { g.text = "Choisis, ou secoue-moi !"; g.until = now + 20000; }
+  if (kind == GAME_DIE) { g.text = "Secoue-moi : le dé !"; g.until = now + 20000; }
+  if (kind == GAME_COIN) { g.text = "Secoue-moi : pile ou face !"; g.until = now + 20000; }
   if (kind == GAME_DANCE) { g.text = "Tape pour me faire danser"; g.until = now + 20000; }
   if (kind == GAME_MAZE) { g.text = "Penche-moi jusqu'à l'étoile"; g.until = now + 60000; g.bx = MAZE[0].sx; g.by = MAZE[0].sy; }
 }
+const char *const RPS_NAMES[3] = {"Pierre", "Feuille", "Ciseaux"};
+// his : sa main ; mine : la tienne (-1 : jouée en vrai, devant lui)
+static void rpsPlay(Game &g, int mine, uint32_t now, uint32_t rnd) {
+  int his = (rnd >> 4) % 3;
+  g.look = his + 1; g.until = now + 2500;
+  g.text = std::string("Moi : ") + RPS_NAMES[his] + " !";
+  if (mine < 0) return;
+  if (mine == his) g.text += " Égalité.";
+  else if ((mine - his + 3) % 3 == 1) { static const char *const L[] = {" Ça ne compte pas !", " Tu triches !", " Revanche !"}; g.score++; g.text += L[rnd % 3]; }
+  else { static const char *const W[] = {" Trop facile !", " Je lis en toi.", " Gagné !"}; g.text += W[rnd % 3]; }
+}
+void gameShake(Game &g, uint32_t now, uint32_t rnd) {
+  if (g.over) return;
+  if (g.kind == GAME_RPS) { if (!g.look) rpsPlay(g, -1, now, rnd); }
+  else if (g.kind == GAME_DIE) { g.over = true; g.text = "Le dé : " + std::to_string(1 + (rnd >> 3) % 6) + " !"; }
+  else if (g.kind == GAME_COIN) { g.over = true; g.text = (rnd >> 3) & 1 ? "Face !" : "Pile !"; }
+}
 void gameTap(Game &g, int px, int py, uint32_t now, uint32_t rnd) {
   if (g.over) return;
-  if (g.kind == GAME_CATCH) {
+  if (g.kind == GAME_RPS) {
+    for (int i = 0; i < 3 && !g.look; i++) { int dx = px - (137 + i * 96), dy = py - 356; if (dx * dx + dy * dy <= 48 * 48) rpsPlay(g, i, now, rnd); }
+  } else if (g.kind == GAME_DIE || g.kind == GAME_COIN) gameShake(g, now, rnd);
+  else if (g.kind == GAME_CATCH) {
     int dx = px - 233 - g.x, dy = py - 233 - g.y;
     if (dx * dx + dy * dy > 80 * 80) return;
     g.score++; g.text = "Aïe, trouvé !";
@@ -198,9 +224,14 @@ void gameUpdate(Game &g, uint32_t now, uint32_t rnd) {
   else if (g.kind == GAME_GUESS && g.look) {
     g.look = 0; g.text = "Gauche ou droite ?"; g.until = now + 10000;
     if (++g.round >= 5) gameEnd(g);
-  } else gameEnd(g);
+  } else if (g.kind == GAME_RPS && g.look) {
+    g.look = 0; g.text = "Choisis, ou secoue-moi !"; g.until = now + 20000;
+    if (++g.round >= 5) gameEnd(g);
+  } else if (g.kind == GAME_DIE || g.kind == GAME_COIN) { g.over = true; g.text = "Une autre fois."; }
+  else gameEnd(g);
 }
 void gameReward(const Game &g, Needs &n, Mood &m) {
+  if (g.kind == GAME_DIE || g.kind == GAME_COIN) return;          // un coup de dé ne fatigue personne
   int points = g.kind == GAME_DANCE ? (g.score > 15 ? 15 : g.score) : g.score * 4;
   n.bonheur = pct(n.bonheur + points); m.g[1] = pct(m.g[1] + points / 2);
   n.faim = pct(n.faim + 3); n.soif = pct(n.soif + 5);            // jouer creuse et donne soif
@@ -856,6 +887,18 @@ Command parseCommand(const std::string &said, const std::vector<HomeEntity> &ent
   if (hasAny(t, {"message", "messages"}) && hasAny(t, {"lis", "ai", "as", "mes"})) { c.kind = CMD_NOTES; return c; }
   if (t.find(" raconte ta journee ") != std::string::npos || t.find(" comment s est passee ta journee ") != std::string::npos || t.find(" ta journee c etait comment ") != std::string::npos) { c.kind = CMD_DAY; return c; }
   if (t.find(" c est chez moi ") != std::string::npos || t.find(" ici c est la maison ") != std::string::npos) { c.kind = CMD_HOME_HERE; return c; }
+  if (hasAny(t, {"blague", "blagues"})) { c.kind = CMD_JOKE; return c; }
+  if (hasAny(t, {"devinette", "enigme"})) { c.kind = CMD_RIDDLE; return c; }
+  if (t.find(" pile ou face ") != std::string::npos) { c.kind = CMD_COIN; return c; }
+  if (hasAny(t, {"lance", "jette", "tire"}) && (t.find(" un de ") != std::string::npos || t.find(" le de ") != std::string::npos) && t.size() >= 4 && t.compare(t.size() - 4, 4, " de ") == 0) { c.kind = CMD_DIE; return c; }
+  if (t.find(" combien de pas ") != std::string::npos || t.find(" nombre de pas ") != std::string::npos) { c.kind = CMD_STEPS; return c; }
+  if (t.find(" combien de jours ") != std::string::npos) { c.kind = CMD_COUNTDOWN; return c; }
+  if (has(t, "veilleuse")) { c.kind = CMD_LAMP; c.minutes = stop ? 1 : 0; return c; }
+  if ((has(t, "reveil") || t.find(" reveille moi ") != std::string::npos) && t.find(" dans ") == std::string::npos) {
+    int at = spokenMinutes(t);
+    c.kind = stop ? CMD_ALARM_STOP : CMD_ALARM; c.minutes = stop || at >= 1440 ? 0 : at;
+    return c;
+  }
   if (hasAny(t, {"concentration", "pomodoro"}) || t.find(" on travaille ") != std::string::npos || t.find(" on bosse ") != std::string::npos) { c.kind = stop ? CMD_FOCUS_STOP : CMD_FOCUS; return c; }
   bool car = has(t, "voiture");
   if ((car && t.find(" ou est ") != std::string::npos) || t.find(" ou je suis gare ") != std::string::npos || t.find(" ou suis je gare ") != std::string::npos) { c.kind = CMD_CAR; return c; }
@@ -1110,6 +1153,58 @@ const char *seasonLine(int season, uint32_t rnd) {
   static const char *const H[] = {"Bouh ! Tu as eu peur ?", "Des bonbons ou je boude !", "J'ai vu une araignée dans les pixels.", "Ce soir, je hante ton écran."};
   return season == SEASON_XMAS ? X[rnd % 4] : season == SEASON_HALLOWEEN ? H[rnd % 4] : "";
 }
+// ---------- réveil, compte à rebours, humeur du jour ----------
+int weekdayOf(int today) { return (today + 4) % 7; }                  // le 1er janvier 1970 était un jeudi
+bool alarmDue(int at, int days, int today, int minute, int &rungDay) {
+  if (!days || today <= 0 || rungDay == today || minute < at || minute > at + 1) return false;
+  int wd = weekdayOf(today);
+  if (days == 2 && (wd == 0 || wd == 6)) return false;
+  rungDay = today;
+  return true;
+}
+std::string alarmText(int at, int days) {
+  if (!days) return "Réveil coupé";
+  char b[64];
+  snprintf(b, sizeof b, "Réveil à %d h %02d, %s", at / 60, at % 60, days == 2 ? "en semaine" : "tous les jours");
+  return b;
+}
+std::string countdownLine(const std::vector<Companion::Date> &dates, int year, int month, int day, int within) {
+  int best = within + 1; std::string label;
+  for (const auto &d : dates) { int n = daysUntil(d.month, d.day, year, month, day); if (n >= 0 && n < best) { best = n; label = d.label; } }
+  if (label.empty()) return "";
+  return best ? "J-" + std::to_string(best) + " : " + label : "C'est aujourd'hui : " + label + " !";
+}
+const char *weekdayLine(int weekday, uint32_t rnd, int &delta) {
+  static const char *const MON[] = {"Lundi... ne me parle pas trop.", "Encore un lundi. Courage à nous."};
+  static const char *const FRI[] = {"C'est vendredi ! Je me sens léger.", "Vendredi ! Le meilleur jour."};
+  static const char *const END[] = {"C'est le week-end, on traîne ?", "Pas de réveil, pas de stress."};
+  static const char *const MID[] = {"Une journée de plus ensemble.", "Au boulot, je te surveille."};
+  delta = weekday == 1 ? -5 : weekday == 5 ? 8 : weekday == 0 || weekday == 6 ? 5 : 0;
+  return (weekday == 1 ? MON : weekday == 5 ? FRI : weekday == 0 || weekday == 6 ? END : MID)[rnd % 2];
+}
+
+// ---------- podomètre ----------
+int Pedometer::feed(float m, uint32_t now) {
+  if (!init) { avg = m; init = true; return 0; }
+  if (m > 2.0f) { run = 0; up = true; return 0; }          // on le secoue : ce n'est pas un pas
+  avg += 0.02f * (m - avg);
+  float d = m - avg;
+  if (up) { if (d < 0.02f) up = false; return 0; }
+  if (d < 0.15f) return 0;
+  up = true;
+  uint32_t gap = now - last;
+  if (gap < 280) return 0;
+  last = now;
+  run = gap > 2000 ? 1 : run + 1;
+  return run < 5 ? 0 : run == 5 ? 5 : 1;
+}
+const char *stepMilestone(int before, int after) {
+  if (before < 10000 && after >= 10000) return "10000 pas ! Champion !";
+  if (before < 5000 && after >= 5000) return "5000 pas, quelle balade !";
+  if (before < 1000 && after >= 1000) return "Déjà 1000 pas, bravo !";
+  return nullptr;
+}
+
 // ---------- journal ----------
 void dayRoll(DayLog &log, int today) { if (today > 0 && log.day != today) { log = DayLog(); log.day = today; } }
 static void count(std::string &out, int n, const char *one, const char *many) {

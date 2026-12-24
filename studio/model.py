@@ -182,13 +182,55 @@ def normalize_reminders(r, ex):
 
 
 # Comportements : 0 = coupé ; bercement, danse et glissade ont une sensibilité de 1 à 3 ; la bouderie est en heures.
-BEHAVE = [("rock", 2, 3), ("dance", 2, 3), ("slide", 2, 3), ("sulk", 6, 48), ("routine", 1, 1), ("dream", 1, 1), ("season", 1, 1), ("journal", 1, 1), ("costume", 1, 3)]
+BEHAVE = [("rock", 2, 3), ("dance", 2, 3), ("slide", 2, 3), ("sulk", 6, 48), ("routine", 1, 1), ("dream", 1, 1), ("season", 1, 1), ("journal", 1, 1), ("costume", 1, 3), ("weekday", 1, 1)]
 DAYS_IN = (31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31)
 
 
 def normalize_behave(b):
     b = b if isinstance(b, dict) else {}
     return {k: _int(b.get(k), 0, top, dflt) for k, dflt, top in BEHAVE}
+
+
+DEFAULT_JOKES = [
+    "Que fait une fraise sur un cheval ? Tagada, tagada.",
+    "Pourquoi les plongeurs plongent-ils en arrière ? Sinon ils tombent dans le bateau.",
+    "Quel est le comble pour un électricien ? Ne pas être au courant.",
+    "C'est l'histoire d'un pingouin qui respire par les fesses. Un jour il s'assoit, et il meurt.",
+    "Que dit un zéro à un huit ? Jolie ceinture !",
+    "Pourquoi l'écran est rond ? Pour que je ne me cogne pas dans les coins.",
+    "Quel est le comble pour un jardinier ? Raconter des salades.",
+    "Deux puces sortent du cinéma : on rentre à pied ou on prend un chien ?",
+    "Ma batterie et moi, c'est une relation à charge.",
+    "Que fait un geek quand il a froid ? Il se met près de Windows.",
+]
+DEFAULT_RIDDLES = [
+    {"q": "Plus j'ai de gardiens, moins je suis gardé. Qui suis-je ?", "a": "Un secret !"},
+    {"q": "Qu'est-ce qui a des dents mais ne mord pas ?", "a": "Un peigne !"},
+    {"q": "Plus je sèche, plus je suis mouillée. Qui suis-je ?", "a": "Une serviette !"},
+    {"q": "Qu'est-ce qui monte et descend sans bouger ?", "a": "Un escalier !"},
+    {"q": "On me casse en disant mon nom. Qui suis-je ?", "a": "Le silence !"},
+    {"q": "J'ai des villes mais pas de maisons. Qui suis-je ?", "a": "Une carte !"},
+    {"q": "Qu'est-ce qui a un cou mais pas de tête ?", "a": "Une bouteille !"},
+    {"q": "Plus on m'en enlève, plus je grandis. Qui suis-je ?", "a": "Un trou !"},
+]
+
+
+def normalize_jokes(v):
+    return [t for t in (_text(x, 90) for x in (v if isinstance(v, list) else DEFAULT_JOKES)[:30]) if t][:20]
+
+
+def normalize_riddles(v):
+    out = []
+    for x in (v if isinstance(v, list) else DEFAULT_RIDDLES)[:30]:
+        if isinstance(x, dict) and _text(x.get("q"), 90) and _text(x.get("a"), 60):
+            out.append({"q": _text(x.get("q"), 90), "a": _text(x.get("a"), 60)})
+    return out[:20]
+
+
+def normalize_alarm(a):
+    a = a if isinstance(a, dict) else {}
+    at = str(a.get("at") or "")
+    return {"at": at if re.match(r"^([01]\d|2[0-3]):[0-5]\d$", at) else "07:00", "days": _int(a.get("days"), 0, 2, 0)}
 
 
 def normalize_dates(v):
@@ -256,22 +298,25 @@ def normalize(d):
     out["meet"] = bool(d.get("meet"))
     out["behave"] = normalize_behave(d.get("behave"))
     out["dates"] = normalize_dates(d.get("dates"))
+    out["alarm"] = normalize_alarm(d.get("alarm"))
+    out["jokes"] = normalize_jokes(d.get("jokes"))
+    out["riddles"] = normalize_riddles(d.get("riddles"))
     chat = d.get("chat") if isinstance(d.get("chat"), dict) else {}
     out["chat"] = {"enabled": bool(chat.get("enabled")), "persona": _text(chat.get("persona"), 600)}
     return out
 
 
 CARE_CATS = [("manger", "Manger"), ("boire", "Boire"), ("fumer", "Fumer"), ("jeu", "Activités")]
-GAMES = [("attrape", "Attrape-moi (le toucher avant qu'il s'échappe)"), ("devine", "Gauche ou droite (deviner où il regarde)"), ("danse", "Danse (taper pour le faire bouger)"), ("labyrinthe", "Labyrinthe (pencher la carte)")]
+GAMES = [("attrape", "Attrape-moi (le toucher avant qu'il s'échappe)"), ("devine", "Gauche ou droite (deviner où il regarde)"), ("danse", "Danse (taper pour le faire bouger)"), ("labyrinthe", "Labyrinthe (pencher la carte)"), ("chifumi", "Pierre-feuille-ciseaux")]
 EFFECTS = ["faim", "soif", "bonheur", "humeur", "alcool", "herbe"]      # ce qui bouge dans ses jauges
 BOOSTS = [("", "Aucun"), ("rire", "Fou rire"), ("dodo", "Somnolent"), ("energie", "Surexcité"), ("calin", "Aux anges"), ("etourdi", "Étourdi")]  # pendant 90 s
 MAX_CAT, MAX_CARE = 15, 48
 # Images du menu et des jauges ; chaque objet a en plus la sienne : i_<identifiant>.
 UI_IMAGES = [("m_parler", "Menu : Parler"), ("m_activites", "Menu : Activités"), ("m_manger", "Menu : Manger"), ("m_boire", "Menu : Boire"), ("m_fumer", "Menu : Fumer"),
              ("m_jauges", "Menu : Jauges"), ("m_reglages", "Menu : Réglages"), ("m_dormir", "Menu : Dormir"), ("m_lumiere", "Menu : Lumière"), ("m_son", "Menu : Son"), ("m_veille", "Menu : Veille"), ("m_bavardage", "Menu : Bavardage"),
-             ("m_maison", "Menu : Maison"), ("m_minuteur", "Menu : Minuteur"), ("m_wifi", "Menu : Wi-Fi"), ("m_recevoir", "Menu : Recevoir"), ("m_lieux", "Menu : Lieux"), ("m_capteurs", "Menu : Capteurs"), ("m_costume", "Menu : Costume"), ("m_apropos", "Menu : À propos"), ("g_bonheur", "Jauge : Bonheur"), ("g_humeur", "Jauge : Humeur"), ("g_faim", "Jauge : Faim"), ("g_soif", "Jauge : Soif")]
+             ("m_maison", "Menu : Maison"), ("m_minuteur", "Menu : Minuteur"), ("m_wifi", "Menu : Wi-Fi"), ("m_recevoir", "Menu : Recevoir"), ("m_lieux", "Menu : Lieux"), ("m_capteurs", "Menu : Capteurs"), ("m_costume", "Menu : Costume"), ("m_apropos", "Menu : À propos"), ("m_outils", "Menu : Outils"), ("m_reveil", "Menu : Réveil"), ("m_veilleuse", "Menu : Veilleuse"), ("m_blague", "Menu : Blague"), ("m_devinette", "Menu : Devinette"), ("m_de", "Menu : Dé"), ("m_piece", "Menu : Pile ou face"), ("m_pas", "Menu : Pas"), ("m_dates", "Menu : Compte à rebours"), ("g_bonheur", "Jauge : Bonheur"), ("g_humeur", "Jauge : Humeur"), ("g_faim", "Jauge : Faim"), ("g_soif", "Jauge : Soif")]
 # Bulles du menu principal, dans l'ordre d'origine. L'ordre et les noms se changent dans le Studio.
-MENU = [("parler", "Parler"), ("jeu", "Activités"), ("manger", "Manger"), ("boire", "Boire"), ("fumer", "Fumer"), ("jauges", "Jauges"), ("dormir", "Dormir"), ("maison", "Maison"), ("reglages", "Réglages"), ("minuteur", "Minuteur")]
+MENU = [("parler", "Parler"), ("jeu", "Activités"), ("manger", "Manger"), ("boire", "Boire"), ("fumer", "Fumer"), ("jauges", "Jauges"), ("dormir", "Dormir"), ("maison", "Maison"), ("reglages", "Réglages"), ("minuteur", "Outils")]
 
 
 def normalize_menu(m):
@@ -279,7 +324,8 @@ def normalize_menu(m):
     for x in (m if isinstance(m, list) else [])[:16]:
         i = x.get("id") if isinstance(x, dict) else None
         if i in names and i not in [o["id"] for o in out]:
-            out.append({"id": i, "name": _text(x.get("name"), 12) or names[i]})
+            label = _text(x.get("name"), 12) or names[i]
+            out.append({"id": i, "name": names[i] if (i, label) == ("minuteur", "Minuteur") else label})   # la bulle est devenue « Outils »
     return out + [{"id": i, "name": n} for i, n in MENU if i not in [o["id"] for o in out]]
 
 
@@ -308,9 +354,11 @@ DEFAULT_CARE = [
     _care("devine", "jeu", "Gauche ou droite", game="devine"),
     _care("danse", "jeu", "Danse", game="danse"),
     _care("labyrinthe", "jeu", "Labyrinthe", game="labyrinthe"),
+    _care("chifumi", "jeu", "Chifumi", game="chifumi"),
 ]
 SINCE_V2 = ["hamburger", "tacos", "pizza", "frites", "glace", "pomme", "jus", "cafe", "joint"]   # ajoutés aux compagnons existants
 SINCE_V3 = ["labyrinthe"]
+SINCE_V4 = ["chifumi"]
 DEFAULT_DRUNK = ["Hips ! Tout va très bien !", "Tu sais que je t'aime bien, toi ?", "L'écran tourne... ou c'est moi ?", "J'ai une idée géniale. Je l'ai oubliée.",
                  "Une dernière ? Non... si ? Non.", "Pourquoi vous êtes deux ?", "Je vais juste fermer les yeux...", "Et là je lui dis... je sais plus."]
 DEFAULT_HIGH = ["Hé hé... mes pixels ont des pixels.", "Et si l'écran... c'était toi qui étais dedans ?", "J'ai tellement faim que je mangerais la batterie.",
@@ -333,9 +381,9 @@ def normalize_care(k, ex, private=False):
     """Repas, boissons, fumée, activités et phrases. Absent ou d'une version précédente : complété avec les nouveautés."""
     k = k if isinstance(k, dict) else {}
     src = k.get("items") if isinstance(k.get("items"), list) else default_care(private)
-    if isinstance(k.get("items"), list) and k.get("v") != 3:
+    if isinstance(k.get("items"), list) and k.get("v") != 4:
         have = {str(x.get("id")) for x in src if isinstance(x, dict)}
-        new = (SINCE_V2 if k.get("v") != 2 else []) + SINCE_V3
+        new = (SINCE_V2 if k.get("v") not in (2, 3) else []) + (SINCE_V3 if k.get("v") != 3 else []) + SINCE_V4
         src = src + [x for x in default_care(private) if x["id"] in new and x["id"] not in have]
     items, seen, count = [], set(), {}
     for x in src[:96]:
@@ -352,7 +400,7 @@ def normalize_care(k, ex, private=False):
              "boost": x.get("boost") if x.get("boost") in dict(BOOSTS) else "", "text": _text(x.get("text"), 90)}
         o.update({e: _int(x.get(e), -100, 100) for e in EFFECTS})
         items.append(o)
-    return {"v": 3, "items": items, "drunk": _phrases(k.get("drunk"), DEFAULT_DRUNK), "high": _phrases(k.get("high"), DEFAULT_HIGH)}
+    return {"v": 4, "items": items, "drunk": _phrases(k.get("drunk"), DEFAULT_DRUNK), "high": _phrases(k.get("high"), DEFAULT_HIGH)}
 
 
 def image_names(c):
@@ -462,6 +510,9 @@ def device_file(c, have):
             rows.append(["RM", at, r["every"], r["day"], r["expression"], screen_text(r["text"])])
     rows += [["MT", int(c["meet"])]]
     rows += [["BH"] + [c["behave"][k] for k, _, _ in BEHAVE]]
+    rows += [["AL", int(c["alarm"]["at"][:2]) * 60 + int(c["alarm"]["at"][3:]), c["alarm"]["days"]]]
+    rows += [["JK", screen_text(t)] for t in c["jokes"] if screen_text(t)]
+    rows += [["RD", screen_text(x["q"]), screen_text(x["a"])] for x in c["riddles"]]
     rows += [["DT", x["month"], x["day"], screen_text(x["label"])] for x in c["dates"] if screen_text(x["label"])]
     for level, t in enumerate(c["bond"], 2):
         rows.append(["L", level, t["expression"], t["move"]])
