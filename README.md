@@ -45,6 +45,8 @@ L'onglet **IA (prompts)** rédige les demandes à copier dans ton générateur d
 | Objets à manger et à boire, jauges : un PNG chacun, et leurs effets | Menu et soins |
 | Costumes de Noël et d'Halloween | Images et Personnalité |
 
+![Onglet Personnalité](docs/images/studio-perso.png)
+![Onglet Réactions](docs/images/studio-react.png)
 ![Onglet Expressions](docs/images/studio-expr.png)
 ![Onglet Menu et soins](docs/images/studio-soins.png)
 
