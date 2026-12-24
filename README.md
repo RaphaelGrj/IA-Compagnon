@@ -1,8 +1,56 @@
 # Studio Compagnon
 
-Créer un compagnon interactif à écran rond (Waveshare ESP32-S3-Touch-AMOLED-1.75) : sa personnalité, ses images, ses réactions, puis l'envoyer sur la carte.
+**Ton personnage à toi, vivant dans un petit écran rond.** Tu choisis son apparence, son caractère et ses réactions dans le Studio, puis tu l'envoies sur une carte Waveshare ESP32-S3-Touch-AMOLED-1.75.
 
-## Lancer
+![Le compagnon sur l'écran rond : au repos, menu, notification, appel, maison, guidage, minuteur, téléphone](docs/images/ecrans.png)
+
+*Les captures viennent de l'écran simulé du Studio, avec « Lumo », le compagnon d'origine.*
+
+> Le firmware compile et le Studio est testé, mais rien n'a encore été essayé sur une vraie carte ni avec un vrai téléphone.
+
+## Mets le personnage que tu veux
+
+**Tout est là pour donner à ton compagnon l'apparence de n'importe quel personnage** : héros, animal, mascotte, portrait dessiné, pixel art, rendu 3D. Aucune ligne de code à écrire : tu remplaces des images.
+
+### Trois façons de l'afficher
+
+![Visage, portrait, corps entier](docs/images/modes.png)
+
+- **Visage** : de grands yeux expressifs.
+- **Portrait** : tête et épaules.
+- **Corps entier** : il marche, s'assoit, saute et tombe. Dessine « Marche » vers la droite, la gauche est obtenue en miroir.
+
+### Une case pour chaque image
+
+![Onglet Images du Studio](docs/images/studio-images.png)
+
+- Chaque image a sa case nommée, avec la description de la pose attendue et le rendu animé à côté.
+- Import image par image, par lot, ou en **découpant une planche** ; le fond uni est retiré automatiquement et les pieds sont recalés pour éviter les tremblements.
+- **Une seule image suffit pour commencer** : il respire, cligne et bouge quand même. La série complète rend les animations fluides.
+
+### Les images fabriquées avec une IA
+
+![Onglet IA (prompts) du Studio](docs/images/studio-ia.png)
+
+L'onglet **IA (prompts)** rédige les demandes à copier dans ton générateur d'images : fiche de référence du personnage, une planche par animation, ou image par image. Style au choix (film d'animation 3D ou pixel art), à partir d'une description ou d'une image de référence.
+
+### Tout le reste se personnalise aussi
+
+| Ce que tu changes | Où |
+|---|---|
+| Expressions : images, vitesse, effet ; création de nouvelles | Expressions |
+| Réaction à chaque événement : expression, son, répliques | Réactions |
+| Caractère, tempérament, évolution, couleurs, blagues, dates, rappels | Personnalité |
+| Menu rond : place, nom et logo de chaque bulle | Menu et soins |
+| Objets à manger et à boire, jauges : un PNG chacun, et leurs effets | Menu et soins |
+| Costumes de Noël et d'Halloween | Images et Personnalité |
+
+![Onglet Expressions](docs/images/studio-expr.png)
+![Onglet Menu et soins](docs/images/studio-soins.png)
+
+> Un personnage qui appartient à quelqu'un d'autre (film, série, jeu) reste à usage personnel : garde-le « privé », ne le publie pas et ne le vends pas.
+
+## Démarrage rapide
 
 - **Windows** : double-clic sur `Lancer-Studio.bat`
 - **macOS** : double-clic sur `lancer-studio.command`
@@ -14,15 +62,82 @@ Il faut Python 3. Le Studio s'ouvre dans le navigateur et reste sur ton ordinate
 
 1. **Compagnons** : créer (page blanche ou copie), ouvrir, exporter, importer. Créer n'efface rien.
 2. **Personnalité** : caractère, tempérament, évolution, couleurs.
-3. **Images** : une case nommée par image (Au repos, Heureux, Triste…), à remplir une par une (ou par lot, ou en découpant une planche), avec le rendu animé de l'écran à côté. Fond uni retiré automatiquement.
-Trois modes d'affichage au choix (onglet Images) : **visage** (yeux), **portrait** (tête et épaules) ou **corps entier**. En portrait et corps entier, le compagnon se déplace et change de position ; chaque réaction a son mouvement (onglet Réactions). En corps entier, dessine « Marche » vers la droite : la gauche est obtenue en miroir.
+3. **Images** (ou **IA (prompts)**) : choisir le mode d'affichage et remplir les cases.
+4. **Expressions** et **Réactions** : ce qu'il montre et dit, et quand.
+5. **Essayer** : l'écran rond simulé, avec tous les événements.
+6. **Carte Waveshare** : envoyer.
 
-4. **Expressions** : jusqu'à 4 images qui défilent, plus un effet.
-5. **Réactions** : expression, son et répliques pour chaque événement.
-6. **Essayer** : écran rond simulé.
-7. **Carte** : envoyer.
+Cliquer sur **Enregistrer** (ou Ctrl+S) après des changements. **Historique** permet de revenir en arrière.
 
-Cliquer sur **Enregistrer** (ou Ctrl+S) après des changements.
+![Onglet Essayer](docs/images/studio-essai.png)
+
+## Toutes les fonctionnalités
+
+Il n'est jamais immobile : il respire, cligne, regarde sur les côtés et sautille, même avec une seule image. Il affiche ses expressions et ses répliques, joue des sons, réagit au toucher, au mouvement, à la batterie et à l'heure (GPS : détection de la marche et, avec le Wi-Fi, météo locale). Appui long : menu caché en bulles rondes, à la manière d'une montre (place, nom et logo modifiables dans « Menu et soins » ; activités, manger, boire, fumer (compagnons privés), chacun avec son image PNG modifiable dans « Menu et soins », jauges de bonheur, humeur, faim et soif, dormir, réglages). Il affiche ses expressions et ses répliques, joue des sons, réagit au toucher, au mouvement, à la batterie et à l'heure (avec le GPS : détection de la marche et, avec le Wi-Fi, météo locale). Un **appui long** ouvre le menu caché en bulles rondes, comme sur une montre : activités, manger, boire, fumer (compagnons privés seulement), jauges de bonheur, humeur, faim et soif, outils, réglages.
+
+### Un personnage vivant
+- **Vivant** : bercé doucement, il s'endort (une secousse le réveille, ronchon) ; il danse quand il entend un rythme ; il glisse quand on penche la carte ; il a de petites occupations selon l'heure ; au réveil, il raconte un rêve fait de la veille ; oublié six heures en journée, il boude jusqu'à une caresse.
+- **Toucher** : une tape seule ne l'interrompt pas. Deux tapes rapides le font réagir, la caresse (glisser) marche comme avant. Menus, jeux, compteur et sonneries réagissent à la première tape.
+- **Dormir** : « ne pas déranger ». Plus de répliques, de sons ni de réactions, écran très faible, jusqu'à « Réveiller » (l'état est gardé après extinction).
+- **Heure et météo** : il salue le matin, à midi et le soir, somnole la nuit, et réagit au soleil, à la pluie, à l'orage, à la neige, au froid et au chaud. La météo vient d'[Open-Meteo](https://open-meteo.com) : il faut le Wi-Fi, et une ville saisie sur la page Wi-Fi de la carte (ou une position GPS). La ville, ou la position arrondie à environ 1 km, est envoyée à ce service.
+- **Humeur du jour** : grognon le lundi, en forme le vendredi, avec le compte à rebours de la prochaine date (moins de 30 jours).
+- **Fêtes de saison** : neige et guirlande en décembre, chauves-souris fin octobre. Avec les images « Noël » et « Halloween », il se déguise : jamais, pendant la saison ou toute l'année (Personnalité → Déguisement, ou Réglages → Costume sur la carte).
+- **Journal** : à la première tape après 21 h, ou « raconte ta journée ».
+- **Rencontre** : deux compagnons sur le même Wi-Fi se saluent (case « Rencontres », onglet Personnalité).
+- **Comportements** (onglet Personnalité) : bercement, danse, glissade, bouderie, occupations, rêves, journal et saisons se coupent ou se règlent.
+
+### Au quotidien
+- **Outils** (bulle du menu, à la place de « Minuteur ») : minuteur, réveil, veilleuse, blague, devinette, dé, pile ou face, pas, dates, niveau à bulle, respiration, compteur, message vocal.
+- **Rappels** (onglet Personnalité, 8 au plus) : à heure fixe ou toutes les x minutes, jusqu'à deux tapes ; il insiste trois fois, toutes les 5 minutes.
+- **Réveil** : heure réglable sur la carte, dans le Studio ou à la voix (« réveille-moi à 7 h 30 »), tous les jours ou en semaine. La lumière et le son montent ; on le touche ou on le secoue pour l'arrêter. Il sonne même si le son est coupé. La carte doit rester allumée et à l'heure.
+- **Concentration** : 4 fois 25 minutes avec 5 minutes de pause (pastille en haut de la page Outils → Minuteur, ou « on travaille »). Il se tait pendant le travail.
+- **Veilleuse** : lumière chaude qui s'éteint toute seule après 30 minutes, ou d'une tape.
+- **Dates** (onglet Personnalité) : compte à rebours dès une semaine avant, fête le jour venu.
+- **Petits mots** (5 au plus) : « laisse un mot : pense au pain », ou la page `/mot` de la carte depuis un téléphone de la maison (lien Home Assistant activé). Une enveloppe s'affiche, il les donne un par tape.
+- **Podomètre** : il compte les pas quand la carte est sur toi, et félicite à 1 000, 5 000 et 10 000. Estimation à régler sur la vraie carte.
+- **Chez moi** (GPS) : Réglages → Lieux → « Chez moi », ou « ici c'est chez moi ». Il t'accueille au retour (à moins de 80 m après en avoir été à plus de 200). Sans GPS, le retour sur le Wi-Fi après 30 minutes d'absence, ou ta présence dans Home Assistant, font de même. La position reste dans la carte.
+- **Voiture garée** (GPS, sans Wi-Fi) : Réglages → Lieux → « Garer ici ». Il donne la distance, et le côté quand on marche (sinon le point cardinal : la carte n'a pas de boussole).
+- **Où es-tu ?** : bouton dans l'appli (onglet Carte), page `http://adresse-de-la-carte/ou?cle=…`, ou la phrase. Il sonne 30 secondes, même en sourdine ; la carte doit être sur le Wi-Fi.
+- **Réglages sur la carte** : luminosité, son (muet à très fort), mise en veille après x minutes sans le toucher (ou jamais), bavardage.
+- **Capteurs** (Réglages) : micro, penchement, GPS et batterie en direct, pour vérifier la carte.
+
+### Jeux et activités
+- **Simon** : quatre zones de couleur et quatre sons, la suite s'allonge (12 au maximum).
+- **Boule magique** : pose ta question, secoue-le.
+- **Perroquet** : parle, il répète avec une petite voix. **Message vocal** (Outils, ou « enregistre un message ») : il le rejoue au prochain double appui. Les deux utilisent le micro de la carte.
+- **Chaud-froid** : va à la cachette, lance l'activité, éloigne-toi et passe-le à quelqu'un qui cherche (GPS, en extérieur).
+- **Niveau à bulle** : il roule comme la bulle ; une tape fait le zéro.
+- **Respiration** : deux minutes, un cercle qui gonfle et dégonfle.
+- **Compteur** : une tape ajoute 1, un glissé enlève 1.
+- **Pierre-feuille-ciseaux** (activités « Chifumi »), **dé** et **pile ou face** : on touche ou on secoue.
+- **Blagues et devinettes** : sur demande, et parfois de lui-même. Modifiables dans Personnalité.
+- **Labyrinthe** (activités) : on penche la carte, ou on glisse le doigt.
+
+### Avec ton téléphone Android
+- **Téléphone (Android)** : messages, WhatsApp, Snapchat et appels s'affichent comme sur une montre connectée, via l'appli libre [Gadgetbridge](https://gadgetbridge.org). Sur la carte : appui long → Outils → Téléphone → Activé ; dans Gadgetbridge, ajouter l'appareil « Espruino Compagnon » (type Bangle.js), saisir le code affiché, puis autoriser l'accès aux notifications. Le texte des messages reste caché tant que tu ne l'actives pas.
+- **Avec le téléphone relié**, aussi :
+  - **Musique** : il danse, annonce le titre ; pause, suivant, précédent et volume depuis Outils → Téléphone → Musique.
+  - **Réponses** : deux tapes pendant une notification qui l'autorise, puis « J'arrive », « Je te rappelle », « Ok ! » ou « Pas maintenant ».
+  - **Alerte d'oubli** après une minute sans liaison, **rappel des rendez-vous** dix minutes avant, **météo** (avec une appli météo compatible Gadgetbridge), **guidage** (appli de navigation reconnue), **réveil** du téléphone, **GPS** du téléphone (désactivé par défaut), batterie et pas envoyés à Gadgetbridge.
+  - **Actions** (Tasker) : dans Gadgetbridge, autoriser les « intents » ; dans Tasker, réagir aux intents `fr.rbot.compagnon.LAMPE`, `.SILENCE` et `.PHOTO`.
+  - Dans Gadgetbridge, activer aussi la synchronisation de l'agenda des réveils et du GPS selon ce que tu veux utiliser.
+
+### La maison et la conversation
+Avec Home Assistant, un panneau « Maison » en bulles affiche et commande tes entités (lumières, prises, volets, scènes, capteurs…), et un anneau montre la progression d'une impression 3D. La maison peut aussi faire parler le compagnon (lave-linge terminé, sonnette, garage resté ouvert). Détails : [docs/HOME-ASSISTANT.md](docs/HOME-ASSISTANT.md).
+
+Il peut aussi discuter avec l'IA de ton choix, à la voix : [docs/IA.md](docs/IA.md).
+
+![Onglet Maison](docs/images/studio-maison.png)
+
+## Appli téléphone (Android)
+
+![L'appli : essayer, images, menu](docs/images/application-android.png)
+
+Le Studio existe aussi en application pour téléphone : [studio-compagnon sur Hugging Face](https://huggingface.co/spaces/RaphaelGrj/studio-compagnon). Dans Chrome, « Installer l'application » ; elle marche ensuite hors ligne.
+
+- Elle ne contient que le compagnon public. Les compagnons privés s'importent en .zip.
+- Envoi vers la carte : sur la carte, menu > Recevoir (Wi-Fi) ; l'appli crée un fichier `.cpk` à envoyer depuis http://192.168.4.1.
+- Pour la reconstruire : `python mobile/build.py` produit `mobile/dist/` (fichiers statiques à héberger en HTTPS). `mobile/backend.js` reprend les règles de `studio/model.py` : toute évolution se fait des deux côtés.
 
 ## Envoyer sur la carte
 
@@ -33,67 +148,16 @@ Cliquer sur **Enregistrer** (ou Ctrl+S) après des changements.
 
 L'envoi remplace ce qu'il y a sur la carte.
 
-## Ce que fait le compagnon sur la carte
-
-Il n'est jamais immobile : il respire, cligne, regarde sur les côtés et sautille, même avec une seule image. Il affiche ses expressions et ses répliques, joue des sons, réagit au toucher, au mouvement, à la batterie et à l'heure (GPS : détection de la marche et, avec le Wi-Fi, météo locale). Appui long : menu caché en bulles rondes, à la manière d'une montre (place, nom et logo modifiables dans « Menu et soins » ; activités, manger, boire, fumer (compagnons privés), chacun avec son image PNG modifiable dans « Menu et soins », jauges de bonheur, humeur, faim et soif, dormir, réglages).
-
-- **Réglages sur la carte** : luminosité, son (muet à très fort), mise en veille après x minutes sans le toucher (ou jamais), bavardage.
-- **Dormir** : « ne pas déranger ». Plus de répliques, de sons ni de réactions, écran très faible, jusqu'à « Réveiller » (l'état est gardé après extinction).
-- **Heure et météo** : il salue le matin, à midi et le soir, somnole la nuit, et réagit au soleil, à la pluie, à l'orage, à la neige, au froid et au chaud. La météo vient d'[Open-Meteo](https://open-meteo.com) : il faut le Wi-Fi, et une ville saisie sur la page Wi-Fi de la carte (ou une position GPS). La ville, ou la position arrondie à environ 1 km, est envoyée à ce service.
-
-- **Vivant** : bercé doucement, il s'endort (une secousse le réveille, ronchon) ; il danse quand il entend un rythme ; il glisse quand on penche la carte ; il a de petites occupations selon l'heure ; au réveil, il raconte un rêve fait de la veille ; oublié six heures en journée, il boude jusqu'à une caresse.
-- **Rappels** (onglet Personnalité, 8 au plus) : à heure fixe ou toutes les x minutes, jusqu'à deux tapes ; il insiste trois fois, toutes les 5 minutes.
-- **Concentration** : 4 fois 25 minutes avec 5 minutes de pause (pastille en haut de la page Outils → Minuteur, ou « on travaille »). Il se tait pendant le travail.
-- **Outils** (bulle du menu, à la place de « Minuteur ») : minuteur, réveil, veilleuse, blague, devinette, dé, pile ou face, pas, dates, niveau à bulle, respiration, compteur, message vocal.
-- **Réveil** : heure réglable sur la carte, dans le Studio ou à la voix (« réveille-moi à 7 h 30 »), tous les jours ou en semaine. La lumière et le son montent ; on le touche ou on le secoue pour l'arrêter. Il sonne même si le son est coupé. La carte doit rester allumée et à l'heure.
-- **Veilleuse** : lumière chaude qui s'éteint toute seule après 30 minutes, ou d'une tape.
-- **Téléphone (Android)** : messages, WhatsApp, Snapchat et appels s'affichent comme sur une montre connectée, via l'appli libre [Gadgetbridge](https://gadgetbridge.org). Sur la carte : appui long → Outils → Téléphone → Activé ; dans Gadgetbridge, ajouter l'appareil « Espruino Compagnon » (type Bangle.js), saisir le code affiché, puis autoriser l'accès aux notifications. Le texte des messages reste caché tant que tu ne l'actives pas.
-- **Toucher** : une tape seule ne l'interrompt pas. Deux tapes rapides le font réagir, la caresse (glisser) marche comme avant. Menus, jeux, compteur et sonneries réagissent à la première tape.
-- **Simon** : quatre zones de couleur et quatre sons, la suite s'allonge (12 au maximum).
-- **Boule magique** : pose ta question, secoue-le.
-- **Perroquet** : parle, il répète avec une petite voix. **Message vocal** (Outils, ou « enregistre un message ») : il le rejoue au prochain double appui. Les deux utilisent le micro de la carte.
-- **Chaud-froid** : va à la cachette, lance l'activité, éloigne-toi et passe-le à quelqu'un qui cherche (GPS, en extérieur).
-- **Niveau à bulle** : il roule comme la bulle ; une tape fait le zéro.
-- **Respiration** : deux minutes, un cercle qui gonfle et dégonfle.
-- **Compteur** : une tape ajoute 1, un glissé enlève 1.
-- **Où es-tu ?** : bouton dans l'appli (onglet Carte), page `http://adresse-de-la-carte/ou?cle=…`, ou la phrase. Il sonne 30 secondes, même en sourdine ; la carte doit être sur le Wi-Fi.
-- **Pierre-feuille-ciseaux** (activités « Chifumi »), **dé** et **pile ou face** : on touche ou on secoue.
-- **Blagues et devinettes** : sur demande, et parfois de lui-même. Modifiables dans Personnalité.
-- **Humeur du jour** : grognon le lundi, en forme le vendredi, avec le compte à rebours de la prochaine date (moins de 30 jours).
-- **Podomètre** : il compte les pas quand la carte est sur toi, et félicite à 1 000, 5 000 et 10 000. Estimation à régler sur la vraie carte.
-- **Voiture garée** (GPS, sans Wi-Fi) : Réglages → Lieux → « Garer ici ». Il donne la distance, et le côté quand on marche (sinon le point cardinal : la carte n'a pas de boussole).
-- **Chez moi** (GPS) : Réglages → Lieux → « Chez moi », ou « ici c'est chez moi ». Il t'accueille au retour (à moins de 80 m après en avoir été à plus de 200). Sans GPS, le retour sur le Wi-Fi après 30 minutes d'absence, ou ta présence dans Home Assistant, font de même. La position reste dans la carte.
-- **Petits mots** (5 au plus) : « laisse un mot : pense au pain », ou la page `/mot` de la carte depuis un téléphone de la maison (lien Home Assistant activé). Une enveloppe s'affiche, il les donne un par tape.
-- **Dates** (onglet Personnalité) : compte à rebours dès une semaine avant, fête le jour venu.
-- **Journal** : à la première tape après 21 h, ou « raconte ta journée ».
-- **Fêtes de saison** : neige et guirlande en décembre, chauves-souris fin octobre. Avec les images « Noël » et « Halloween », il se déguise : jamais, pendant la saison ou toute l'année (Personnalité → Déguisement, ou Réglages → Costume sur la carte).
-- **Labyrinthe** (activités) : on penche la carte, ou on glisse le doigt.
-- **Capteurs** (Réglages) : micro, penchement, GPS et batterie en direct, pour vérifier la carte.
-- **Comportements** (onglet Personnalité) : bercement, danse, glissade, bouderie, occupations, rêves, journal et saisons se coupent ou se règlent.
-- **Rencontre** : deux compagnons sur le même Wi-Fi se saluent (case « Rencontres », onglet Personnalité).
-
-Avec Home Assistant, un panneau « Maison » en bulles affiche et commande tes entités, et un anneau montre la progression d'une impression 3D. Il peut aussi rejoindre le Wi-Fi de la maison (Home Assistant : `docs/HOME-ASSISTANT.md`), être mis à jour depuis le téléphone et discuter avec l'IA de ton choix (`docs/IA.md`).
-
-> Le firmware compile, mais n'a pas encore été essayé sur une vraie carte.
-
 ## Partager
 
-**Partager → version publique** : une archive du Studio avec les seuls compagnons non privés. Un compagnon inspiré d'un personnage connu reste privé : ne le publie pas et ne le vends pas.
+**Partager → version publique** : une archive du Studio avec les seuls compagnons non privés.
 
 ## Vérifier
 
 `bash tests/run_all.sh`
 
-## Animations et IA
-- L'onglet **IA (prompts)** donne les prompts (style animation 3D ou pixel art) : fiche de référence, une planche par animation, image par image, ou tout d'un coup.
-- **Importer une planche** découpe la grille, retire le fond uni et recale les pieds pour éviter les tremblements.
-- La liste des poses est dans `studio/anims.py` (modifiable).
+## Copyright
 
-## Appli téléphone (Android)
-- `python mobile/build.py` construit `mobile/dist/` : des fichiers statiques à héberger en HTTPS, puis « Installer l'application » dans Chrome. Elle marche ensuite hors ligne.
-- Elle reprend la page du Studio PC ; le moteur est dans `mobile/backend.js` (mêmes règles que le Python : toute évolution se fait des deux côtés).
-- Elle ne contient que le compagnon public. Les compagnons privés s'importent en .zip.
-- Envoi : sur la carte, menu > Recevoir (Wi-Fi) ; l'appli crée un fichier `.cpk` à envoyer depuis http://192.168.4.1.
+**© 2026 RaphaelGrj - R-Bot. Tous droits réservés.**
 
-## Propriété
-**© 2026 RaphaelGrj - R-Bot. Tous droits réservés.** Usage personnel et non commercial permis ; redistribution et vente interdites sans accord. Détails dans [LICENSE.md](LICENSE.md).
+Le Studio Compagnon (Studio, appli, firmware, icônes, textes et compagnon « Lumo ») est la propriété de RaphaelGrj - R-Bot. Usage personnel et non commercial permis ; redistribution et vente interdites sans accord écrit. Les images et les textes que tu crées pour ton compagnon restent à toi. Détails dans [LICENSE.md](LICENSE.md).

@@ -283,14 +283,33 @@ struct Taps {
   void reset() { n = 0; }
 };
 // Ce qu'envoie le téléphone (protocole « Bangle.js » de Gadgetbridge), une ligne à la fois.
-enum { PH_NONE, PH_NOTIFY, PH_GONE, PH_CALL, PH_CALL_END, PH_TIME, PH_FIND };
+enum { PH_NONE, PH_NOTIFY, PH_GONE, PH_CALL, PH_CALL_END, PH_TIME, PH_FIND, PH_TRACK, PH_PLAY, PH_EVENT, PH_EVENT_GONE, PH_WEATHER, PH_NAV, PH_NAV_END, PH_GPS, PH_ALARM };
 struct PhoneMsg {
   int kind = PH_NONE;
   long id = 0;
   std::string app, title, body;                 // appel : title = qui appelle ; PH_FIND : on = sonner
   long long time = 0;                           // PH_TIME : secondes, déjà à l'heure locale
-  bool on = false;
+  bool on = false;                              // PH_PLAY : en lecture ; PH_FIND : sonner ; PH_NOTIFY : réponse possible
+  std::string tel;                              // numéro, pour répondre à un SMS
+  double a = 0, b = 0;                          // météo : température °C ; GPS : latitude, longitude
+  int code = 0, hour = 0, minute = 0, days = 0; // ciel (SKY_*) ; réveil : heure et jours (0 coupé, 1 tous, 2 semaine)
 };
+// Les rendez-vous du téléphone : les dix prochains, et un rappel dix minutes avant.
+struct PhoneEvent { long id; long long at; std::string title; bool told; };
+struct PhoneAgenda {
+  std::vector<PhoneEvent> list;                 // du plus proche au plus lointain ; heures locales
+  void put(long id, long long at, const std::string &title, long long now);
+  void remove(long id);
+  const PhoneEvent *due(long long now);         // à annoncer maintenant, une seule fois
+  const PhoneEvent *next(long long now) const;
+};
+// « Tu oublies ton téléphone ? » : la liaison était établie et reste coupée une minute.
+struct LinkWatch {
+  uint32_t since = 0, lost = 0;
+  bool was = false, armed = false;
+  bool feed(bool linked, uint32_t now);
+};
+std::string distanceText(const std::string &d);  // « 350 m », « 1.2 km »
 PhoneMsg phoneParse(const std::string &line);
 std::string phoneLine(const PhoneMsg &m, bool showText);   // ce qu'il annonce
 struct Beat {

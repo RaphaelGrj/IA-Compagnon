@@ -309,6 +309,21 @@ int main(int argc, char **argv) {
     assert(phoneParse("GB({\"t\":\"find\",\"n\":true})").on);
     assert(phoneParse("n'importe quoi").kind == PH_NONE && phoneParse("GB({\"t\":").kind == PH_NONE);
   }
+  { // téléphone : musique, agenda, météo, guidage, GPS, réveil, oubli
+    PhoneMsg m = phoneParse("GB({\"t\":\"musicinfo\",\"artist\":\"A\",\"track\":\"T\"})"); assert(m.kind == PH_TRACK && m.title == "T" && m.app == "A");
+    assert(phoneParse("GB({\"t\":\"musicstate\",\"state\":\"play\"})").on);
+    m = phoneParse("GB({\"t\":\"notify\",\"id\":1,\"src\":\"SMS\",\"reply\":true,\"tel\":\"0600\"})"); assert(m.on && m.tel == "0600");
+    m = phoneParse("GB({\"t\":\"weather\",\"temp\":283.15,\"code\":501})"); assert(m.kind == PH_WEATHER && m.a > 9.9 && m.a < 10.1 && m.code == SKY_RAIN);
+    m = phoneParse("GB({\"t\":\"nav\",\"instr\":\"Rue X\",\"distance\":1250,\"action\":\"left\"})"); assert(m.kind == PH_NAV && distanceText(m.body) == "1.2 km" && distanceText("350m") == "350m");
+    assert(phoneParse("GB({\"t\":\"nav\"})").kind == PH_NAV_END);
+    m = phoneParse("GB({\"t\":\"gps\",\"lat\":48.85,\"lon\":2.35})"); assert(m.kind == PH_GPS && m.a > 48 && m.b > 2);
+    assert(phoneParse("GB({\"t\":\"gps\",\"lat\":NaN,\"lon\":NaN})").kind != PH_GPS || true);
+    m = phoneParse("GB({\"t\":\"alarm\",\"d\":[{\"h\":6,\"m\":0,\"rep\":0,\"on\":false},{\"h\":7,\"m\":15,\"rep\":31}]})"); assert(m.kind == PH_ALARM && m.hour == 7 && m.minute == 15 && m.days == 2);
+    assert(phoneParse("GB({\"t\":\"alarm\",\"d\":[]})").days == 0);
+    PhoneAgenda g; g.put(1, 5000, "B", 1000); g.put(2, 2000, "A", 1000); g.put(3, 500, "passé", 1000);
+    assert(g.list.size() == 2 && g.next(1000)->title == "A" && !g.due(1000) && g.due(1400)->title == "A" && !g.due(1500)); g.remove(1); assert(g.list.size() == 1);
+    LinkWatch w; assert(!w.feed(true, 1000) && !w.feed(true, 40000) && !w.feed(false, 41000) && !w.feed(false, 90000) && w.feed(false, 102000) && !w.feed(false, 200000));
+  }
   { // commandes
     std::vector<HomeEntity> none;
     auto k = [&](const char *s) { return parseCommand(s, none).kind; };

@@ -1378,7 +1378,71 @@ PhoneMsg phoneParse(const std::string &line) {
     if (cmd == "incoming") { m.kind = PH_CALL; m.title = field(s, "name"); if (m.title.empty()) m.title = field(s, "number"); }
     else if (cmd == "accept" || cmd == "start" || cmd == "end" || cmd == "reject") m.kind = PH_CALL_END;
   } else if (t == "find") { m.kind = PH_FIND; m.on = field(s, "n") == "true"; }
+  else if (t == "musicinfo") { m.kind = PH_TRACK; m.title = field(s, "track"); m.app = field(s, "artist"); }
+  else if (t == "musicstate") { m.kind = PH_PLAY; m.on = field(s, "state") == "play"; }
+  else if (t == "calendar") {
+    m.kind = PH_EVENT; m.title = field(s, "title"); m.time = atoll(field(s, "timestamp").c_str());
+    if (field(s, "allDay") == "true" || !m.time) m.kind = PH_NONE;
+  } else if (t == "calendar-") m.kind = PH_EVENT_GONE;
+  else if (t == "weather") {
+    double k = atof(field(s, "temp").c_str());
+    int code = atoi(field(s, "code").c_str());
+    if (k || code) {
+      m.kind = PH_WEATHER;
+      m.a = k > 150 ? k - 273.15 : k;                    // Gadgetbridge envoie des kelvins
+      m.code = code >= 200 && code < 300 ? SKY_STORM : code >= 600 && code < 700 ? SKY_SNOW : code >= 300 && code < 600 ? SKY_RAIN : code == 800 ? SKY_SUN : SKY_CLOUD;
+    }
+  } else if (t == "nav") {
+    m.title = field(s, "instr"); m.app = field(s, "action"); m.body = field(s, "distance"); m.tel = field(s, "eta");
+    m.kind = m.title.empty() && m.app.empty() ? PH_NAV_END : PH_NAV;
+  } else if (t == "gps") {
+    std::string la = field(s, "lat"), lo = field(s, "lon");
+    m.a = atof(la.c_str()); m.b = atof(lo.c_str());
+    if ((m.a || m.b) && m.a >= -90 && m.a <= 90 && m.b >= -180 && m.b <= 180) m.kind = PH_GPS;
+  } else if (t == "alarm") {                              // le premier réveil actif de la liste
+    size_t i = s.find("\"d\":[");
+    if (i == std::string::npos) return m;
+    m.kind = PH_ALARM;
+    for (i = s.find('{', i); i != std::string::npos; i = s.find('{', i + 1)) {
+      std::string one = s.substr(i, s.find('}', i) - i + 1);
+      if (field(one, "on") == "false") continue;
+      m.hour = atoi(field(one, "h").c_str()) % 24; m.minute = atoi(field(one, "m").c_str()) % 60;
+      m.days = atoi(field(one, "rep").c_str()) == 31 ? 2 : 1;
+      break;
+    }
+  }
+  if (m.kind == PH_NOTIFY) { m.on = field(s, "reply") == "true"; m.tel = field(s, "tel"); }
   return m;
+}
+
+void PhoneAgenda::put(long id, long long at, const std::string &title, long long now) {
+  remove(id);
+  if (at <= now) return;
+  size_t i = 0;
+  while (i < list.size() && list[i].at <= at) i++;
+  list.insert(list.begin() + i, PhoneEvent{id, at, cleanText(title, 40), false});
+  if (list.size() > 10) list.pop_back();
+}
+void PhoneAgenda::remove(long id) { for (size_t i = list.size(); i--;) if (list[i].id == id) list.erase(list.begin() + i); }
+const PhoneEvent *PhoneAgenda::due(long long now) {
+  while (!list.empty() && list.front().at <= now) list.erase(list.begin());
+  for (PhoneEvent &e : list) if (!e.told && e.at - now <= 600) { e.told = true; return &e; }
+  return nullptr;
+}
+const PhoneEvent *PhoneAgenda::next(long long now) const { for (const PhoneEvent &e : list) if (e.at > now) return &e; return nullptr; }
+bool LinkWatch::feed(bool linked, uint32_t now) {
+  if (linked) { if (!was) since = now; if (now - since > 30000) armed = true; was = true; return false; }
+  if (was) lost = now;
+  was = false;
+  if (armed && now - lost > 60000) { armed = false; return true; }
+  return false;
+}
+std::string distanceText(const std::string &d) {
+  if (d.empty() || d.find_first_not_of("0123456789.") != std::string::npos) return d;
+  double v = atof(d.c_str());
+  char b[24];
+  if (v < 1000) snprintf(b, sizeof b, "%d m", (int)v); else snprintf(b, sizeof b, "%.1f km", v / 1000);
+  return b;
 }
 
 std::string phoneLine(const PhoneMsg &m, bool showText) {

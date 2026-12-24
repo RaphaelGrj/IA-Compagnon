@@ -84,7 +84,7 @@ static std::string riddle(uint32_t now) {
   return r.first;
 }
 // ---------- niveau, respiration, compteur ; perroquet et message vocal ; chaud-froid ; « où es-tu ? » ----------
-enum { M_NONE, M_LEVEL, M_BREATH, M_COUNTER, M_CALL };                  // écrans à part : il ne réagit plus au reste
+enum { M_NONE, M_LEVEL, M_BREATH, M_COUNTER, M_CALL, M_NAV };                  // écrans à part : il ne réagit plus au reste
 static int mode = M_NONE, counter = 0;
 static bool telOn = false, telText = false;                       // Bluetooth, et montrer le texte des messages
 static uint32_t telPin = 0, callAt = 0;
@@ -92,6 +92,21 @@ static bool callQuiet = false;
 static uint32_t telRing = 0;                                     // on fait sonner le téléphone : arrêt tout seul
 static std::string caller;
 static std::vector<PhoneMsg> inbox;                              // cinq notifications au plus, en attente
+static bool telForget = true, telGps = false;                    // alerte d'oubli, GPS du téléphone
+static PhoneAgenda agenda;
+static LinkWatch linkWatch;
+static PhoneMsg nav, replyTo;                                    // le guidage en cours ; la notification à laquelle répondre
+static bool navOpen = false, navClosed = false, playing = false, gpsAsked = false;
+static std::string track, trackTold;
+static uint32_t replyUntil = 0, telWeatherAt = 0, lastFix = 0;
+static Weather telWeather;
+static int telZone = 0, stepsSent = 0;                           // décalage horaire en secondes
+static const char *const REPLIES[] = {"J'arrive", "Je te rappelle", "Ok !", "Pas maintenant"};
+static Weather weatherNow() {                                    // le Wi-Fi d'abord, sinon le téléphone
+  Weather w = netWeather();
+  return !w.known && telWeatherAt && millis() - telWeatherAt < 10800000u ? telWeather : w;
+}
+static void phoneJson(const std::string &body) { phoneSend("{" + body + "}"); }
 static uint32_t modeAt = 0;
 static float levelX = 0, levelY = 0, zeroX = 0, zeroY = 0;     // inclinaison lissée et « zéro » choisi d'une tape
 enum { R_NONE, R_PARROT, R_MESSAGE };
@@ -328,7 +343,7 @@ static bool tellNow(uint32_t now) {
 static bool tellMorning(uint32_t now) {
   if (asleep || hourNow < 5 || hourNow >= 12 || prefs.getInt("matin", -1) == dayNow) return false;
   int percent = printing();
-  std::string line = morningLine(netWeather(), comp.home ? comp.room.name : "", netHomeRoom(), percent >= 0 ? progressLine(percent, false) : "");
+  std::string line = morningLine(weatherNow(), comp.home ? comp.room.name : "", netHomeRoom(), percent >= 0 ? progressLine(percent, false) : "");
   Appointment next = netAppointment();
   if (comp.home && next.known && next.day == today) line += (line.empty() ? "Bonjour ! " : " ") + appointmentLine(next, today) + ".";
   std::string date = yearNow ? dateLine(comp.dates, yearNow, monthNow, dateNow) : "";
@@ -433,29 +448,81 @@ static void modeTap(int x, int y, bool moved) {
     else counter = min(9999, counter + 1);
     prefs.putInt("cpt", counter); soundPlay("bip", volume);
   } else if (mode == M_LEVEL) { zeroX = levelX; zeroY = levelY; soundPlay("bip", volume); }
-  else mode = M_NONE;
+  else if (mode != M_NAV) mode = M_NONE;                               // guidage : seul « Fermer » le quitte
 }
 
 // ---------- le téléphone relié en Bluetooth ----------
+static long long localNow() { return today > 0 && hourNow >= 0 ? (long long)today * 86400 + hourNow * 3600 + minuteNow * 60 : 0; }
+static bool phoneBusy(uint32_t now) {      // il fait quelque chose : on attend
+  return menu || mode || game.kind || recording || aiBusy() || lampUntil || alarmSince || timer.ringing || findUntil ||
+         (focus.running && !focus.rest) || (int32_t)(shownUntil - now) > 0;
+}
+static void phoneMessage(const PhoneMsg &m, uint32_t now) {
+  if (m.kind == PH_TIME) setClock((time_t)m.time);
+  else if (m.kind == PH_GONE) { for (size_t i = inbox.size(); i--;) if (inbox[i].id == m.id) inbox.erase(inbox.begin() + i); }
+  else if (m.kind == PH_CALL_END) { if (mode == M_CALL) mode = M_NONE; }
+  else if (m.kind == PH_FIND) { if (m.on) ringMe(); else findUntil = 0; }
+  else if (m.kind == PH_TRACK) track = m.title.empty() ? "" : cleanText(m.app.empty() ? m.title : m.title + " - " + m.app, 60);
+  else if (m.kind == PH_PLAY) playing = m.on;
+  else if (m.kind == PH_EVENT) agenda.put(m.id, m.time + telZone, m.title, localNow());
+  else if (m.kind == PH_EVENT_GONE) agenda.remove(m.id);
+  else if (m.kind == PH_WEATHER) { telWeather.known = true; telWeather.temp = m.a; telWeather.sky = m.code; telWeatherAt = now; }
+  else if (m.kind == PH_GPS) {
+    if (telGps && (!lastFix || now - lastFix > 30000)) { netSetPosition(m.a, m.b); here = {(float)m.a, (float)m.b, true}; }
+  } else if (m.kind == PH_ALARM) {
+    if (m.days) { setAlarm(m.hour * 60 + m.minute, m.days); prefs.putBool("alTel", true); }
+    else if (prefs.getBool("alTel", false)) { setAlarm(alarmAt(), 0); prefs.putBool("alTel", false); }
+  } else if (m.kind == PH_NAV_END) { if (mode == M_NAV) mode = M_NONE; navOpen = navClosed = false; }
+  else if (asleep) return;                                   // il dort : le téléphone s'en charge
+  else if (m.kind == PH_NAV) {
+    nav = m; nav.title = cleanText(m.title, 40);
+    if (!navClosed && mode != M_CALL) {
+      if (mode != M_NAV) { menu = false; game = Game(); lampUntil = 0; napUntil = 0; mode = M_NAV; modeAt = now; setScreen(true); soundPlay("chirp", volume); }
+      navOpen = true; lastActivity = now;
+    }
+  } else if (m.kind == PH_CALL) {
+    caller = m.title.empty() ? "Numéro masqué" : cleanText(m.title, 30);
+    menu = false; game = Game(); lampUntil = 0; napUntil = 0; recording = R_NONE; shownUntil = 0; navOpen = false;
+    mode = M_CALL; modeAt = callAt = lastActivity = now; callQuiet = false; setScreen(true);
+  } else if (m.kind == PH_NOTIFY) {
+    for (size_t i = inbox.size(); i--;) if (inbox[i].id == m.id) inbox.erase(inbox.begin() + i);
+    inbox.push_back(m);
+    if (inbox.size() > 5) inbox.erase(inbox.begin());
+  }
+}
+static void phoneLink(uint32_t now) {         // à la connexion, puis de temps en temps
+  static bool was = false;
+  static uint32_t helloAt = 0, sent = 0;
+  bool linked = phoneLinked();
+  if (linked && !was) { helloAt = now + 3000; }
+  if (!linked && was) { playing = false; gpsAsked = false; if (mode == M_NAV || mode == M_CALL) mode = M_NONE; navOpen = navClosed = false; }
+  was = linked;
+  if (linkWatch.feed(linked, now) && telOn && telForget && !asleep) announce("Tu oublies ton téléphone ?", "alertes", "salut", "melodie", 12000);
+  if (!linked) return;
+  if (helloAt && (int32_t)(now - helloAt) > 0) {
+    helloAt = 0; sent = 0;
+    phoneJson("\"t\":\"ver\",\"fw1\":\"compagnon\",\"hw\":\"1.75-G\"");
+    phoneJson("\"t\":\"force_calendar_sync\",\"ids\":[]");
+  }
+  if (!helloAt && (!sent || now - sent > 300000)) {             // batterie et pas, toutes les 5 minutes
+    sent = now;
+    if (gPow.pct >= 0) phoneJson("\"t\":\"status\",\"bat\":" + std::to_string(gPow.pct) + ",\"chg\":" + (gPow.usb ? "1" : "0"));
+    if (steps < stepsSent) stepsSent = 0;
+    if (steps > stepsSent) { phoneJson("\"t\":\"act\",\"stp\":" + std::to_string(steps - stepsSent)); stepsSent = steps; }
+  }
+  bool need = telGps && (!lastFix || now - lastFix > 30000);
+  if (need != gpsAsked) { gpsAsked = need; phoneJson(std::string("\"t\":\"gps_power\",\"status\":") + (need ? "true" : "false")); }
+}
 static void handlePhone(uint32_t now) {
   std::string raw;
   while (telOn && phonePoll(raw)) {
-    PhoneMsg m = phoneParse(raw);
-    if (m.kind == PH_TIME) setClock((time_t)m.time);
-    else if (m.kind == PH_GONE) { for (size_t i = inbox.size(); i--;) if (inbox[i].id == m.id) inbox.erase(inbox.begin() + i); }
-    else if (m.kind == PH_CALL_END) { if (mode == M_CALL) mode = M_NONE; }
-    else if (m.kind == PH_FIND) { if (m.on) ringMe(); else findUntil = 0; }
-    else if (asleep) continue;                               // il dort : le téléphone s'en charge
-    else if (m.kind == PH_CALL) {
-      caller = m.title.empty() ? "Numéro masqué" : cleanText(m.title, 30);
-      menu = false; game = Game(); lampUntil = 0; napUntil = 0; recording = R_NONE; shownUntil = 0;
-      mode = M_CALL; modeAt = callAt = lastActivity = now; callQuiet = false; setScreen(true);
-    } else if (m.kind == PH_NOTIFY) {
-      for (size_t i = inbox.size(); i--;) if (inbox[i].id == m.id) inbox.erase(inbox.begin() + i);
-      inbox.push_back(m);
-      if (inbox.size() > 5) inbox.erase(inbox.begin());
-    }
+    size_t z = raw.find("setTimeZone(");
+    if (raw.find("setTime(") != std::string::npos && z != std::string::npos) { int zone = (int)(atof(raw.c_str() + z + 12) * 3600); if (zone != telZone) { telZone = zone; prefs.putInt("telZone", zone); } }
+    phoneMessage(phoneParse(raw), now);
   }
+  phoneLink(now);
+  if (mode != M_NAV && navOpen && mode != M_CALL) { navOpen = false; navClosed = true; }   // fermé à la main : on le laisse fermé
+  if (mode == M_NAV) { lastActivity = now; screenUntil = now + 5000; }
   if (mode == M_CALL) {
     lastActivity = now; screenUntil = now + 5000;
     static uint32_t rang = 0;
@@ -463,19 +530,28 @@ static void handlePhone(uint32_t now) {
     if (now - callAt > 45000) mode = M_NONE;
     return;
   }
-  if (asleep) inbox.clear();
-  // Une notification attend qu'il ait fini ce qu'il fait : elle ne coupe ni un repas ni un jeu.
-  bool busy = menu || mode || game.kind || recording || aiBusy() || lampUntil || alarmSince || timer.ringing || findUntil ||
-              (focus.running && !focus.rest) || (int32_t)(shownUntil - now) > 0;
-  if (inbox.empty() || busy) return;
-  std::string line = phoneLine(inbox.front(), telText);
-  if (inbox.size() > 1) line += " (+" + std::to_string(inbox.size() - 1) + ")";
-  inbox.erase(inbox.begin());
-  announce(line, "alertes", "approche", "chirp", 4000 + line.size() * 70);
+  if (asleep) { inbox.clear(); return; }
+  if (playing && comp.behave.dance && screenOn && !sulking && !(focus.running && !focus.rest)) danceUntil = now + 1000;
+  if (phoneBusy(now)) return;
+  if (const PhoneEvent *e = agenda.due(localNow())) {
+    long long left = (e->at - localNow() + 59) / 60;
+    announce("Dans " + std::to_string(left) + " min : " + e->title, "alertes", "toque", "melodie", 15000);
+    return;
+  }
+  if (!inbox.empty()) {                    // elle attend qu'il ait fini : ni le repas ni le jeu ne sont coupés
+    PhoneMsg m = inbox.front();
+    inbox.erase(inbox.begin());
+    std::string line = phoneLine(m, telText);
+    if (!inbox.empty()) line += " (+" + std::to_string(inbox.size()) + ")";
+    announce(line, "alertes", "approche", "chirp", 4000 + line.size() * 70);
+    if (m.on) { replyTo = m; replyUntil = shownUntil + 4000; }
+    return;
+  }
+  if (playing && screenOn && !track.empty() && track != trackTold) { trackTold = track; say(("En écoute : " + track).c_str(), "content", now); }
 }
 static void phoneApply() {
   if (!telPin) { telPin = 100000 + esp_random() % 900000; prefs.putUInt("telPin", telPin); }
-  if (telOn) phoneStart(telPin); else { phoneStop(); inbox.clear(); }
+  if (telOn) phoneStart(telPin); else { phoneStop(); inbox.clear(); linkWatch = LinkWatch(); playing = false; }
 }
 
 // ---------- commandes à la voix ou tapées sur le téléphone ----------
@@ -515,6 +591,12 @@ static std::string runCommand(const Command &c) {          // fait ce qui est de
   if (c.kind == CMD_NOTES) { if (!noteCount(notes)) return "Aucun message."; std::string first = noteTake(notes); prefs.putString("mots", notes.c_str()); return first; }
   if (c.kind == CMD_CAR) return carLine(here, car, course);
   if (c.kind == CMD_AGENDA) {
+    if (const PhoneEvent *e = agenda.next(localNow())) {
+      int minute = (int)(e->at % 86400 / 60);
+      char when[24]; snprintf(when, sizeof when, "%d h %02d", minute / 60, minute % 60);
+      if (e->at / 86400 == today) return e->title + " à " + when + ".";
+      return e->title + ", un autre jour à " + when + ".";
+    }
     if (!comp.home || comp.calendar.empty()) return "L'agenda n'est pas réglé.";
     std::string line = appointmentLine(netAppointment(), today);
     return line.empty() ? "Rien de prévu à l'agenda." : line + ".";
@@ -575,7 +657,7 @@ static bool longPress() {
 }
 
 // ---------- menu caché (appui long) : bulles rondes, comme sur une montre ----------
-enum { P_ROOT, P_LIST, P_GAUGES, P_SETTINGS, P_ADJUST, P_HOME, P_TIMER, P_PLACES, P_DIAG, P_ABOUT, P_TOOLS, P_ALARM, P_PHONE };
+enum { P_ROOT, P_LIST, P_GAUGES, P_SETTINGS, P_ADJUST, P_HOME, P_TIMER, P_PLACES, P_DIAG, P_ABOUT, P_TOOLS, P_ALARM, P_PHONE, P_MUSIC, P_PHACT, P_REPLY };
 enum { A_LIGHT, A_SOUND, A_SLEEP };
 static int page = P_ROOT, part = 0, adjusting = A_LIGHT;
 static uint32_t menuSince = 0;                              // les bulles grossissent à l'ouverture de chaque page
@@ -671,8 +753,26 @@ static std::vector<Bubble> bubbles() {
   } else if (page == P_PHONE) {
     add(telOn ? "Activé" : "Coupé", "m_telephone", "tel");
     r.push_back({telText ? "Texte visible" : "Texte caché", "", "teltxt", nullptr, nullptr, "T", telText, -1});
-    if (phoneLinked()) r.push_back({"Le faire sonner", "", "telsonne", nullptr, nullptr, "!", false, -1});
+    if (phoneLinked()) {
+      r.push_back({"Le faire sonner", "", "telsonne", nullptr, nullptr, "!", false, -1});
+      r.push_back({"Musique", "", "telmusique", nullptr, nullptr, "M", playing, -1});
+      r.push_back({"Actions", "", "telactions", nullptr, nullptr, "A", false, -1});
+    }
+    r.push_back({"Alerte oubli", "", "teloubli2", nullptr, nullptr, "?", telForget, -1});
+    r.push_back({"GPS du tél.", "", "telgps", nullptr, nullptr, "G", telGps, -1});
     r.push_back({"Oublier", "", "teloubli", nullptr, nullptr, "x", false, -1});
+  } else if (page == P_MUSIC) {
+    r.push_back({"Précédent", "", "mu:previous", nullptr, nullptr, "«", false, -1});
+    r.push_back({playing ? "Pause" : "Lecture", "", playing ? "mu:pause" : "mu:play", nullptr, nullptr, playing ? "||" : ">", playing, -1});
+    r.push_back({"Suivant", "", "mu:next", nullptr, nullptr, "»", false, -1});
+    r.push_back({"Volume -", "", "mu:volumedown", nullptr, nullptr, "-", false, -1});
+    r.push_back({"Volume +", "", "mu:volumeup", nullptr, nullptr, "+", false, -1});
+  } else if (page == P_PHACT) {
+    r.push_back({"Lampe", "", "in:LAMPE", nullptr, nullptr, "L", false, -1});
+    r.push_back({"Silencieux", "", "in:SILENCE", nullptr, nullptr, "S", false, -1});
+    r.push_back({"Photo", "", "in:PHOTO", nullptr, nullptr, "P", false, -1});
+  } else if (page == P_REPLY) {
+    for (int i = 0; i < 4; i++) r.push_back({REPLIES[i], "", "rep:" + std::to_string(i), nullptr, nullptr, std::to_string(i + 1), false, -1});
   } else if (page == P_ALARM) {
     r.push_back({"-1 h", "", "h-", nullptr, nullptr, "-", false, -1});
     r.push_back({"+1 h", "", "h+", nullptr, nullptr, "+", false, -1});
@@ -744,7 +844,7 @@ static void give(const Care &c) {
 static void drawGauges() {
   canvas->fillScreen(RGB565_BLACK);
   char top[40] = "";
-  Weather w = netWeather();
+  Weather w = weatherNow();
   if (hourNow >= 0 && w.known) snprintf(top, sizeof top, "%02d:%02d  %d° %s", hourNow, minuteNow, (int)lroundf(w.temp), weatherName(w.sky));
   else if (hourNow >= 0) snprintf(top, sizeof top, "%02d:%02d", hourNow, minuteNow);
   if (*top) drawCentered(top, 46, comp.accent);
@@ -815,10 +915,29 @@ static void drawDiag() {
   drawCentered(b, 356, RGB565_WHITE);
   drawCentered(netLabel().c_str(), 386, 0x8410);
 }
+static void drawArrow(const std::string &action, int cx, int cy, uint16_t color) {
+  auto has = [&](const char *w) { return action.find(w) != std::string::npos; };
+  int dx = has("left") ? -1 : has("right") ? 1 : 0;
+  if (has("finish")) { canvas->fillRect(cx - 30, cy - 55, 8, 110, color); canvas->fillTriangle(cx - 22, cy - 55, cx + 45, cy - 32, cx - 22, cy - 8, color); }
+  else if (has("round")) { for (int r = 30; r < 42; r++) canvas->drawCircle(cx, cy + 8, r, color); canvas->fillTriangle(cx, cy - 66, cx - 24, cy - 30, cx + 24, cy - 30, color); }
+  else if (has("uturn")) { canvas->fillArc(cx, cy - 10, 40, 24, 180, 360, color); canvas->fillRect(cx + 24, cy - 10, 16, 60, color); canvas->fillRect(cx - 40, cy - 10, 16, 30, color); canvas->fillTriangle(cx - 56, cy + 18, cx - 8, cy + 18, cx - 32, cy + 50, color); }
+  else if (dx) { canvas->fillRect(cx - 9 - dx * 22, cy - 20, 18, 75, color); canvas->fillRect(dx > 0 ? cx - 31 : cx - 14, cy - 27, 45, 18, color); canvas->fillTriangle(cx + dx * 14, cy - 50, cx + dx * 14, cy + 14, cx + dx * 56, cy - 18, color); }
+  else { canvas->fillRect(cx - 9, cy - 14, 18, 68, color); canvas->fillTriangle(cx - 36, cy - 12, cx + 36, cy - 12, cx, cy - 58, color); }
+}
 // Niveau, respiration, compteur : un écran chacun, avec « Fermer » en bas.
 static void drawMode(uint32_t now) {
   canvas->fillScreen(comp.bg);
   stage = Stage(); stage.on = true;
+  if (mode == M_NAV) {
+    stage.zoom = 0.3f; stage.y = 62;
+    drawFace(comp, "concentres", now, "immobile", 0, false);
+    drawArrow(nav.app, 233, 112, comp.accent);
+    drawCentered(distanceText(nav.body).c_str(), 210, RGB565_WHITE);
+    drawCentered(nav.title.c_str(), 372, RGB565_WHITE);
+    if (!nav.tel.empty()) drawCentered(("Arrivée " + nav.tel).c_str(), 398, 0x8410);
+    drawPill("Fermer", 436, comp.accent);
+    return;
+  }
   if (mode == M_CALL) {
     stage.zoom = 0.4f; stage.y = -15;
     drawFace(comp, "grands_ouverts", now, "saute", now - callAt, false);
@@ -898,6 +1017,9 @@ static void drawMenu() {
     std::string top = !telOn ? "Bluetooth coupé" : phoneLinked() ? "Téléphone relié" : "Code : " + std::to_string(telPin);
     drawCentered(top.c_str(), 46, telOn && !phoneLinked() ? RGB565_WHITE : 0x8410);
   }
+  if (page == P_MUSIC) drawCentered(track.empty() ? "Musique" : track.c_str(), 60, RGB565_WHITE);
+  if (page == P_PHACT) drawCentered("Sur le téléphone", 60, comp.accent);
+  if (page == P_REPLY) drawCentered("Répondre", 60, comp.accent);
   if (page == P_SETTINGS) {
     std::string top = netLabel();                          // une seule ligne : dessous, ce sont les bulles
     if (gPow.pct >= 0) { char p[16]; snprintf(p, sizeof p, " · %d %%", gPow.pct); top += p; }
@@ -913,7 +1035,7 @@ static void adjust(int way) {
 static void menuTap(int x, int y) {
   if (page == P_GAUGES) { open(P_ROOT); return; }
   if (y > 408 && abs(x - 233) < 75) {                     // la pastille du bas : Fermer ou Retour
-    if (page == P_ROOT) menu = false; else open(page == P_ADJUST || page == P_PLACES || page == P_DIAG || page == P_ABOUT ? P_SETTINGS : page == P_TIMER || page == P_ALARM || page == P_PHONE ? P_TOOLS : P_ROOT);
+    if (page == P_ROOT || page == P_REPLY) menu = false; else open(page == P_MUSIC || page == P_PHACT ? P_PHONE : page == P_ADJUST || page == P_PLACES || page == P_DIAG || page == P_ABOUT ? P_SETTINGS : page == P_TIMER || page == P_ALARM || page == P_PHONE ? P_TOOLS : P_ROOT);
     return;
   }
   if (page == P_TIMER && !timer.running && !focus.running && abs(y - 96) < 26 && abs(x - 233) < 100) {
@@ -948,7 +1070,18 @@ static void menuTap(int x, int y) {
   else if (act == "tel") { telOn = !telOn; prefs.putBool("tel", telOn); phoneApply(); menuSince = millis(); soundPlay("bip", volume); }
   else if (act == "teltxt") { telText = !telText; prefs.putBool("telTxt", telText); menuSince = millis(); soundPlay("bip", volume); }
   else if (act == "telsonne") { phoneSend("{\"t\":\"findPhone\",\"n\":true}"); telRing = millis(); menuSince = millis(); soundPlay("bip", volume); }
-  else if (act == "teloubli") { phoneForget(); menuSince = millis(); soundPlay("bip", volume); }
+  else if (act == "telmusique") open(P_MUSIC);
+  else if (act == "telactions") open(P_PHACT);
+  else if (act == "teloubli2") { telForget = !telForget; prefs.putBool("telOubli", telForget); menuSince = millis(); soundPlay("bip", volume); }
+  else if (act == "telgps") { telGps = !telGps; prefs.putBool("telGps", telGps); menuSince = millis(); soundPlay("bip", volume); }
+  else if (act.rfind("mu:", 0) == 0) { phoneJson("\"t\":\"music\",\"n\":\"" + act.substr(3) + "\""); soundPlay("bip", volume); }
+  else if (act.rfind("in:", 0) == 0) { phoneJson("\"t\":\"intent\",\"target\":\"broadcastreceiver\",\"action\":\"fr.rbot.compagnon." + act.substr(3) + "\""); soundPlay("bip", volume); }
+  else if (act.rfind("rep:", 0) == 0) {
+    std::string msg = REPLIES[atoi(act.c_str() + 4) % 4];
+    phoneJson("\"t\":\"notify\",\"n\":\"REPLY\",\"id\":" + std::to_string(replyTo.id) + (replyTo.tel.empty() ? "" : ",\"tel\":\"" + cleanText(replyTo.tel, 30) + "\"") + ",\"msg\":\"" + msg + "\"");
+    menu = false; say(("Envoyé : " + msg).c_str(), "content", millis()); soundPlay("chirp", volume);
+  }
+  else if (act == "teloubli") { phoneForget(); linkWatch = LinkWatch(); menuSince = millis(); soundPlay("bip", volume); }
   else if (act == "reveil") open(P_ALARM);
   else if (act == "h-" || act == "h+" || act == "m-" || act == "m+") { setAlarm(alarmAt() + (act[0] == 'h' ? 60 : 5) * (act[1] == '+' ? 1 : -1), alarmDays() ? alarmDays() : 1); soundPlay("bip", volume); }
   else if (act == "jours") { setAlarm(alarmAt(), (alarmDays() + 1) % 3); soundPlay("bip", volume); }
@@ -1049,6 +1182,7 @@ static void handleTouch(uint32_t now) {
       int n = tapper.feed(now);
       if (n == 5 && !asleep && !sulking) { trigger(EV_tapes_repetees, true); closer(1); }
       else if (n != 2) {}                                // une tape seule (ou en trop) : il continue
+      else if ((int32_t)(replyUntil - now) > 0 && !asleep && phoneLinked()) { replyUntil = 0; shownUntil = 0; menu = true; open(P_REPLY); }
       else if (sulking && !asleep) { say("Hmpf.", "fronces", now); soundPlay("grogne", volume); }
       else if (nag.index >= 0) { nag.index = -1; say("C'est noté, bravo !", "content", now); shownMove = "saute"; soundPlay("chirp", volume); closer(1); }
       else if (!asleep && playMessage(now)) {}
@@ -1165,7 +1299,7 @@ static void handleGps(uint32_t now) {
       if (!line.empty() && line[0] == '$') gpsSeen = true;
       float la, lo;
       float v = nmeaSpeedKmh(line);
-      if (nmeaPosition(line, la, lo)) { netSetPosition(la, lo); here = {la, lo, true}; course = v >= 2.5f ? nmeaCourse(line) : -1; }
+      if (nmeaPosition(line, la, lo)) { lastFix = now; netSetPosition(la, lo); here = {la, lo, true}; course = v >= 2.5f ? nmeaCourse(line) : -1; }
       if (v >= 2.5f && v < 30) { lastMove = now; if (++moving >= 10 && armed) { armed = false; trigger(EV_deplacement_gps, false); } }
       else if (v >= 0) moving = 0;
       line.clear();
@@ -1257,6 +1391,7 @@ void setup() {
   Serial1.begin(9600, SERIAL_8N1, PIN_GPS_RX, PIN_GPS_TX);
   readClock();
   netInit(homeEvent, homeState, homeTime, talkTo, replyText, showStatus);
+  telForget = prefs.getBool("telOubli", true); telGps = prefs.getBool("telGps", false); telZone = prefs.getInt("telZone", 0);
   telOn = prefs.getBool("tel", false); telText = prefs.getBool("telTxt", false); telPin = prefs.getUInt("telPin", 0);
   if (telOn) phoneApply();
   aiLocal(understood);
@@ -1429,7 +1564,7 @@ void loop() {
     int period = hourNow < 0 ? -1 : periodEvent(hourNow);
     if (period >= 0 && !asleep && screenOn && !menu && now - lastEventAt > 8000 && greeted[period - EV_bonjour] != dayNow) { greeted[period - EV_bonjour] = dayNow; trigger(period, false); }
     static int skyEvent = -1; static uint32_t skyAt = 0;  // la météo : quand elle change, puis toutes les 3 heures
-    int sky = weatherEvent(netWeather());
+    int sky = weatherEvent(weatherNow());
     if (sky >= 0 && !asleep && screenOn && !menu && now - lastEventAt > 20000 && (sky != skyEvent || now - skyAt > 10800000u)) { skyEvent = sky; skyAt = now; trigger(sky, false); }
     uint32_t wait = ignoreDelayMs(TALKS[talk]);
     if (now - lastActivity > wait && now - lastIgnore > wait) { lastIgnore = now; trigger(EV_ignore_longtemps, false); }
@@ -1543,7 +1678,7 @@ void loop() {
     else if (life.glance) e = life.glance < 0 ? "regard_gauche" : "regard_droite";
   }
   canvas->fillScreen(comp.bg);
-  if (!asleep && !game.kind) { Weather w = netWeather(); if (w.known) drawSky(w.sky, now); }
+  if (!asleep && !game.kind) { Weather w = weatherNow(); if (w.known) drawSky(w.sky, now); }
   bool hop = !asleep && !reacting && !game.kind && needs.boost == BOOST_ENERGIE && now % 3000 < 900;    // surexcité : il sautille
   static const char *const STEPS[] = {"saute", "tourne", "salut", "secoue"};
   if (dancing && !napping && !asleep && !game.kind) drawFace(comp, e, now, STEPS[now / 2000 % 4], now % 2000, true);
