@@ -65,13 +65,17 @@ EXPRESSIONS += [  # poses : importance 0 ici, voir VIEW_IMPORTANCE
     ("salut", 0, "Fait coucou de la main.", "Salue"), ("toque", 0, "De face, tout près, la main posée ou tapant sur la vitre.", "Toque à la vitre"),
     ("tombe", 0, "En train de tomber, bras et jambes en désordre.", "Tombe"),
 ]
+EXPRESSIONS += [  # déguisements de saison : en dernier, pour que les planches déjà demandées gardent leur numéro
+    ("noel", 3, "Au repos, avec un bonnet de Noël. Affiché en décembre.", "Noël"),
+    ("halloween", 3, "Au repos, déguisé pour Halloween. Affiché fin octobre.", "Halloween"),
+]
 VIEW_IMPORTANCE = {   # nom -> importance dans ce mode (1 indispensable, 2 recommandé, 3 bonus) ; absent = non demandé
     "visage": {e[0]: e[1] for e in EXPRESSIONS if e[1]},
     "portrait": {**{e[0]: e[1] for e in EXPRESSIONS if e[1]}, "salut": 2, "toque": 2},
     "corps": {"neutre": 1, "marche": 1, "content": 1, "assis": 1, "clignement": 2, "tristes": 2, "grands_ouverts": 2, "parle": 2, "couche": 2, "saute": 2,
               "salut": 2, "fronces": 2, "tombe": 3, "toque": 3, "fermes": 3, "spirales": 3, "mi_clos": 3, "fermes_souriants": 3, "alertes": 3,
               "glissent": 3, "concentres": 3, "cherchent": 3, "endormi": 3, "regard_gauche": 3, "regard_droite": 3,
-              "mange": 2, "boit": 2, "biere": 2, "ivre": 2, "fume": 2, "plane": 2, "rire": 2},
+              "mange": 2, "boit": 2, "biere": 2, "ivre": 2, "fume": 2, "plane": 2, "rire": 2, "noel": 3, "halloween": 3},
 }
 MOVES = [("immobile", "Sur place"), ("saute", "Saute"), ("approche", "S'approche"), ("recule", "Recule"), ("secoue", "Tremble"), ("tombe", "Tombe d'en haut"),
          ("cache", "Se cache puis passe la tête"), ("toque", "Toque à la vitre"), ("salut", "Fait coucou"), ("marche", "Fait les cent pas"),
@@ -176,6 +180,26 @@ def normalize_reminders(r, ex):
     return out
 
 
+# Comportements : 0 = coupé ; bercement, danse et glissade ont une sensibilité de 1 à 3 ; la bouderie est en heures.
+BEHAVE = [("rock", 2, 3), ("dance", 2, 3), ("slide", 2, 3), ("sulk", 6, 48), ("routine", 1, 1), ("dream", 1, 1), ("season", 1, 1), ("journal", 1, 1)]
+DAYS_IN = (31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31)
+
+
+def normalize_behave(b):
+    b = b if isinstance(b, dict) else {}
+    return {k: _int(b.get(k), 0, top, dflt) for k, dflt, top in BEHAVE}
+
+
+def normalize_dates(v):
+    out = []
+    for x in (v if isinstance(v, list) else [])[:12]:
+        if not isinstance(x, dict):
+            continue
+        month = _int(x.get("month"), 1, 12, 1)
+        out.append({"month": month, "day": _int(x.get("day"), 1, DAYS_IN[month - 1], 1), "label": _text(x.get("label"), 40)})
+    return out
+
+
 def normalize(d):
     """Renvoie un compagnon complet et sûr à partir d'un dictionnaire quelconque ; ValueError si ce n'en est pas un."""
     if not isinstance(d, dict) or d.get("format") != 1:
@@ -229,20 +253,22 @@ def normalize(d):
     out["bond"] = normalize_bond(d.get("bond"), ex)
     out["reminders"] = normalize_reminders(d.get("reminders"), ex)
     out["meet"] = bool(d.get("meet"))
+    out["behave"] = normalize_behave(d.get("behave"))
+    out["dates"] = normalize_dates(d.get("dates"))
     chat = d.get("chat") if isinstance(d.get("chat"), dict) else {}
     out["chat"] = {"enabled": bool(chat.get("enabled")), "persona": _text(chat.get("persona"), 600)}
     return out
 
 
 CARE_CATS = [("manger", "Manger"), ("boire", "Boire"), ("fumer", "Fumer"), ("jeu", "Activités")]
-GAMES = [("attrape", "Attrape-moi (le toucher avant qu'il s'échappe)"), ("devine", "Gauche ou droite (deviner où il regarde)"), ("danse", "Danse (taper pour le faire bouger)")]
+GAMES = [("attrape", "Attrape-moi (le toucher avant qu'il s'échappe)"), ("devine", "Gauche ou droite (deviner où il regarde)"), ("danse", "Danse (taper pour le faire bouger)"), ("labyrinthe", "Labyrinthe (pencher la carte)")]
 EFFECTS = ["faim", "soif", "bonheur", "humeur", "alcool", "herbe"]      # ce qui bouge dans ses jauges
 BOOSTS = [("", "Aucun"), ("rire", "Fou rire"), ("dodo", "Somnolent"), ("energie", "Surexcité"), ("calin", "Aux anges"), ("etourdi", "Étourdi")]  # pendant 90 s
 MAX_CAT, MAX_CARE = 15, 48
 # Images du menu et des jauges ; chaque objet a en plus la sienne : i_<identifiant>.
 UI_IMAGES = [("m_parler", "Menu : Parler"), ("m_activites", "Menu : Activités"), ("m_manger", "Menu : Manger"), ("m_boire", "Menu : Boire"), ("m_fumer", "Menu : Fumer"),
              ("m_jauges", "Menu : Jauges"), ("m_reglages", "Menu : Réglages"), ("m_dormir", "Menu : Dormir"), ("m_lumiere", "Menu : Lumière"), ("m_son", "Menu : Son"), ("m_veille", "Menu : Veille"), ("m_bavardage", "Menu : Bavardage"),
-             ("m_maison", "Menu : Maison"), ("m_minuteur", "Menu : Minuteur"), ("m_wifi", "Menu : Wi-Fi"), ("m_recevoir", "Menu : Recevoir"), ("g_bonheur", "Jauge : Bonheur"), ("g_humeur", "Jauge : Humeur"), ("g_faim", "Jauge : Faim"), ("g_soif", "Jauge : Soif")]
+             ("m_maison", "Menu : Maison"), ("m_minuteur", "Menu : Minuteur"), ("m_wifi", "Menu : Wi-Fi"), ("m_recevoir", "Menu : Recevoir"), ("m_lieux", "Menu : Lieux"), ("m_capteurs", "Menu : Capteurs"), ("g_bonheur", "Jauge : Bonheur"), ("g_humeur", "Jauge : Humeur"), ("g_faim", "Jauge : Faim"), ("g_soif", "Jauge : Soif")]
 # Bulles du menu principal, dans l'ordre d'origine. L'ordre et les noms se changent dans le Studio.
 MENU = [("parler", "Parler"), ("jeu", "Activités"), ("manger", "Manger"), ("boire", "Boire"), ("fumer", "Fumer"), ("jauges", "Jauges"), ("dormir", "Dormir"), ("maison", "Maison"), ("reglages", "Réglages"), ("minuteur", "Minuteur")]
 
@@ -280,8 +306,10 @@ DEFAULT_CARE = [
     _care("attrape", "jeu", "Attrape-moi", game="attrape"),
     _care("devine", "jeu", "Gauche ou droite", game="devine"),
     _care("danse", "jeu", "Danse", game="danse"),
+    _care("labyrinthe", "jeu", "Labyrinthe", game="labyrinthe"),
 ]
 SINCE_V2 = ["hamburger", "tacos", "pizza", "frites", "glace", "pomme", "jus", "cafe", "joint"]   # ajoutés aux compagnons existants
+SINCE_V3 = ["labyrinthe"]
 DEFAULT_DRUNK = ["Hips ! Tout va très bien !", "Tu sais que je t'aime bien, toi ?", "L'écran tourne... ou c'est moi ?", "J'ai une idée géniale. Je l'ai oubliée.",
                  "Une dernière ? Non... si ? Non.", "Pourquoi vous êtes deux ?", "Je vais juste fermer les yeux...", "Et là je lui dis... je sais plus."]
 DEFAULT_HIGH = ["Hé hé... mes pixels ont des pixels.", "Et si l'écran... c'était toi qui étais dedans ?", "J'ai tellement faim que je mangerais la batterie.",
@@ -304,9 +332,10 @@ def normalize_care(k, ex, private=False):
     """Repas, boissons, fumée, activités et phrases. Absent ou d'une version précédente : complété avec les nouveautés."""
     k = k if isinstance(k, dict) else {}
     src = k.get("items") if isinstance(k.get("items"), list) else default_care(private)
-    if isinstance(k.get("items"), list) and k.get("v") != 2:
+    if isinstance(k.get("items"), list) and k.get("v") != 3:
         have = {str(x.get("id")) for x in src if isinstance(x, dict)}
-        src = src + [x for x in default_care(private) if x["id"] in SINCE_V2 and x["id"] not in have]
+        new = (SINCE_V2 if k.get("v") != 2 else []) + SINCE_V3
+        src = src + [x for x in default_care(private) if x["id"] in new and x["id"] not in have]
     items, seen, count = [], set(), {}
     for x in src[:96]:
         if not isinstance(x, dict) or len(items) >= MAX_CARE:
@@ -322,7 +351,7 @@ def normalize_care(k, ex, private=False):
              "boost": x.get("boost") if x.get("boost") in dict(BOOSTS) else "", "text": _text(x.get("text"), 90)}
         o.update({e: _int(x.get(e), -100, 100) for e in EFFECTS})
         items.append(o)
-    return {"v": 2, "items": items, "drunk": _phrases(k.get("drunk"), DEFAULT_DRUNK), "high": _phrases(k.get("high"), DEFAULT_HIGH)}
+    return {"v": 3, "items": items, "drunk": _phrases(k.get("drunk"), DEFAULT_DRUNK), "high": _phrases(k.get("high"), DEFAULT_HIGH)}
 
 
 def image_names(c):
@@ -368,7 +397,7 @@ def normalize_home(h, ex):
         v = str(h.get(k) or "").strip().lower()
         out[k] = v if ENTITY_RE.match(v) else ""
     out["room_name"] = _text(h.get("room_name"), 12)
-    for k in ("todo", "calendar"):
+    for k in ("todo", "calendar", "night", "person"):
         v = str(h.get(k) or "").strip().lower()
         out[k] = v if ENTITY_RE.match(v) else ""
     out["watch"] = []
@@ -395,7 +424,7 @@ def home_file(c):
         rows.append(["HP", h["progress"], screen_text(h["progress_name"]) or "Impression"] + more)
     if h["room"]:
         rows.append(["HT", h["room"], screen_text(h["room_name"]) or "Pièce"])
-    rows += [[k, h[n]] for k, n in (("HL", "todo"), ("HC", "calendar")) if h[n]]
+    rows += [[k, h[n]] for k, n in (("HL", "todo"), ("HC", "calendar"), ("HN", "night"), ("HO", "person")) if h[n]]
     rows += [["HW", w["id"], w["op"], w["value"], w["minutes"], screen_text(w["text"])] for w in h["watch"] if w["id"] and w["value"] and w["text"]]
     return "".join("\t".join(str(v) for v in r) + "\n" for r in rows)
 
@@ -431,6 +460,8 @@ def device_file(c, have):
             at = int(r["at"][:2]) * 60 + int(r["at"][3:]) if r["at"] else -1
             rows.append(["RM", at, r["every"], r["day"], r["expression"], screen_text(r["text"])])
     rows += [["MT", int(c["meet"])]]
+    rows += [["BH"] + [c["behave"][k] for k, _, _ in BEHAVE]]
+    rows += [["DT", x["month"], x["day"], screen_text(x["label"])] for x in c["dates"] if screen_text(x["label"])]
     for level, t in enumerate(c["bond"], 2):
         rows.append(["L", level, t["expression"], t["move"]])
         rows += [["LP", level, screen_text(p)] for p in t["phrases"]]

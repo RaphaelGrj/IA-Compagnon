@@ -312,3 +312,38 @@ void drawText(const char *s, uint16_t color, bool boxed) {
   if (boxed) canvas->fillRoundRect(70, y - 30, 326, n * 27 + 18, 18, RGB565(24, 24, 32));
   for (int i = 0; i < n; i++) drawCentered(lines[i].c_str(), y + i * 27, color);
 }
+
+// ---------- fêtes, mots en attente, labyrinthe ----------
+void drawSeason(int season, uint32_t now) {
+  if (season == SEASON_XMAS) {
+    static const uint16_t BULB[] = {RGB565(230, 60, 60), RGB565(60, 200, 90), RGB565(250, 200, 40), RGB565(70, 130, 230)};
+    for (int i = 0; i <= 16; i++) {                       // guirlande en haut de l'écran
+      float a = 3.55f + i * (2.32f / 16);
+      canvas->fillCircle(233 + lroundf(cosf(a) * 222), 233 + lroundf(sinf(a) * 222), 6, BULB[(i + now / 600) % 4]);
+    }
+    for (int i = 0; i < 14; i++) canvas->fillCircle(40 + (i * 149) % 390 + lroundf(sinf(now / 600.0f + i) * 8), 40 + (now / 30 + i * 97) % 390, 2 + i % 2, RGB565(200, 210, 230));
+  } else if (season == SEASON_HALLOWEEN) {
+    for (int i = 0; i < 3; i++) {                         // trois chauves-souris
+      int x = 90 + i * 140 + lroundf(sinf(now / 900.0f + i * 2) * 30), y = 70 + lroundf(cosf(now / 700.0f + i) * 14), flap = lroundf(sinf(now / 90.0f) * 8);
+      uint16_t c = RGB565(150, 90, 200);
+      canvas->fillCircle(x, y, 6, c);
+      canvas->fillTriangle(x - 4, y, x - 24, y - flap, x - 12, y + 6, c);
+      canvas->fillTriangle(x + 4, y, x + 24, y - flap, x + 12, y + 6, c);
+    }
+  }
+}
+void drawConfetti(uint32_t now) {
+  static const uint16_t C[] = {RGB565(230, 60, 60), RGB565(60, 200, 90), RGB565(250, 200, 40), RGB565(70, 130, 230), RGB565(220, 90, 200)};
+  for (int i = 0; i < 40; i++) canvas->fillRect(30 + (i * 83) % 400 + lroundf(sinf(now / 300.0f + i) * 10), 20 + (now / (6 + i % 5) + i * 53) % 420, 7, 10, C[i % 5]);
+}
+void drawEnvelope(int x, int y, uint16_t color) {
+  canvas->drawRoundRect(x - 20, y - 13, 40, 26, 3, color);
+  canvas->drawLine(x - 19, y - 11, x, y + 3, color);
+  canvas->drawLine(x + 19, y - 11, x, y + 3, color);
+}
+void drawStar(int x, int y, int r) {
+  uint16_t c = RGB565(250, 200, 40);
+  int px[10], py[10];
+  for (int i = 0; i < 10; i++) { float a = -1.5708f + i * 0.628319f, k = i % 2 ? r * 0.45f : r; px[i] = x + lroundf(cosf(a) * k); py[i] = y + lroundf(sinf(a) * k); }
+  for (int i = 0; i < 10; i++) canvas->fillTriangle(x, y, px[i], py[i], px[(i + 1) % 10], py[(i + 1) % 10], c);
+}

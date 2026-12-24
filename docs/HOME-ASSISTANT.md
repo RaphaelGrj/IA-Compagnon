@@ -105,6 +105,17 @@ Onglet **Maison** du Studio, puis envoie sur la carte. Le jeton (partie 4) est n
 
 L'état est relu toutes les 20 secondes.
 
+## Vivre avec la maison
+
+Onglet **Maison** du Studio (le jeton est nécessaire) :
+
+- **Lumière du soir** : une entité (`light.…`). Quand elle s'éteint entre 20 h et 3 h, il bâille.
+- **Ma présence** : une entité `person.…`. Il t'accueille quand elle repasse à `home`, et dit « bonne route » quand tu pars.
+
+### Laisser un mot depuis le téléphone
+
+Ouvre la page `/mot` de la carte (même adresse et même clé que ses autres pages), ou envoie depuis Home Assistant l'événement `mot` avec un paramètre `texte`, comme les autres événements (partie 2). Le mot est gardé même s'il dort.
+
 ## Lui parler
 
 La carte comprend ces phrases toute seule, sans IA :
@@ -119,6 +130,9 @@ La carte comprend ces phrases toute seule, sans IA :
 | « quel est mon prochain rendez-vous ? » | lit l'agenda |
 | « on travaille », « arrête la concentration » | lance ou arrête la concentration |
 | « je suis garé ici », « où est la voiture ? » | retient la place, puis donne la distance |
+| « ici c'est chez moi » | retient la maison (GPS) |
+| « laisse un mot : pense au pain », « lis mes messages » | garde un mot, ou le redit |
+| « raconte ta journée » | dit ce que vous avez fait |
 
 - Le nom à dire est le **nom court** de l'entité (rubrique Maison du Studio).
 - Serrures, alarmes et capteurs ne se commandent jamais à la voix.

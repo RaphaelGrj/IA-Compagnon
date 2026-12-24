@@ -56,6 +56,10 @@ struct Companion {
   struct Reminder { int at = -1, every = 0, day = 0; std::string expression, text; };   // at : minute du jour ; day : 1 lundi ... 7, 0 tous
   std::vector<Reminder> reminders;
   bool meet = false;             // saluer un autre compagnon proche
+  struct Behave { int rock = 2, dance = 2, slide = 2, sulk = 6, routine = 1, dream = 1, season = 1, journal = 1; } behave;   // 0 = coupé ; sensibilité 1 à 3 ; sulk en heures
+  struct Date { int month = 1, day = 1; std::string label; };
+  std::vector<Date> dates;
+  std::string night, person;     // lumière du soir, et personne (présence) dans Home Assistant
   std::vector<Care> care;
   std::vector<std::string> drunk;   // ce qu'il dit quand il a trop bu
   std::vector<std::string> high;    // ce qu'il dit quand il plane
@@ -82,18 +86,25 @@ const char *highExpr(uint32_t now);                      // ... quand il plane
 const char *restExpr(const Needs &n, uint32_t now);      // expression au repos selon son état, ou nullptr
 
 // Jeux. Même calcul dans studio/index.html.
-enum { GAME_NONE, GAME_CATCH, GAME_GUESS, GAME_DANCE };
+enum { GAME_NONE, GAME_CATCH, GAME_GUESS, GAME_DANCE, GAME_MAZE };
 struct Game {
   int kind = GAME_NONE, round = 0, score = 0, x = 0, y = 0, look = 0;   // look : -1 gauche, 1 droite pendant la réponse
   uint32_t until = 0;
   std::string text, move;     // move : mouvement demandé par la dernière tape (danse)
   bool over = false;          // partie finie : les points sont à donner
+  float bx = 233, by = 340;   // labyrinthe : la bille (lui), en pixels de l'écran
 };
 int gameByName(const std::string &n);
 void gameStart(Game &g, int kind, uint32_t now, uint32_t rnd);
 void gameTap(Game &g, int px, int py, uint32_t now, uint32_t rnd);   // px, py : point touché sur l'écran (466 x 466)
 void gameUpdate(Game &g, uint32_t now, uint32_t rnd);
 void gameReward(const Game &g, Needs &n, Mood &m);
+
+// Labyrinthe : on le fait rouler en penchant la carte (ou du doigt) jusqu'à l'étoile. 3 tableaux, 60 secondes.
+struct Wall { int x, y, w, h; };
+struct MazeLevel { int sx, sy, gx, gy, walls; Wall wall[3]; };
+extern const MazeLevel MAZE[3];
+void mazeMove(Game &g, float dx, float dy, uint32_t now);   // déplacement demandé, en pixels
 
 // Vie au repos : respiration, dérive, clignements, coups d'œil, petits sauts. Même calcul dans studio/index.html (life).
 struct Life { int dx, dy; float sx, sy; bool blink; int glance; };   // glance : -1 gauche, 0 face, 1 droite
@@ -197,7 +208,7 @@ struct Bond {
 };
 
 // ---------- commandes à la voix (ou tapées) : comprises par la carte, sans IA ----------
-enum { CMD_NONE, CMD_TIMER, CMD_TIMER_STOP, CMD_PRINT, CMD_ON, CMD_OFF, CMD_FOCUS, CMD_FOCUS_STOP, CMD_SHOP, CMD_AGENDA, CMD_PARK, CMD_CAR };
+enum { CMD_NONE, CMD_TIMER, CMD_TIMER_STOP, CMD_PRINT, CMD_ON, CMD_OFF, CMD_FOCUS, CMD_FOCUS_STOP, CMD_SHOP, CMD_AGENDA, CMD_PARK, CMD_CAR, CMD_DAY, CMD_HOME_HERE, CMD_NOTE, CMD_NOTES };
 struct Command { int kind = CMD_NONE, minutes = 0, entity = -1; std::string item; };
 std::string plainWords(const std::string &utf8);   // minuscules, sans accents ni ponctuation
 Command parseCommand(const std::string &said, const std::vector<HomeEntity> &entities);
@@ -244,14 +255,16 @@ std::string carLine(const Place &me, const Place &car, float course);   // cours
 float nmeaCourse(const std::string &line);                              // cap en degrés, ou -1
 
 // ---------- vivant : bercement, rythme, petites occupations, rêves ----------
-struct Rocking {                         // balancement doux et régulier
+struct Rocking {
+  int level = 2;                         // sensibilité, 1 à 3                         // balancement doux et régulier
   float mean = 0;
   bool init = false;
   int side = 0, swings = 0;
   uint32_t since = 0;
   bool feed(float x, float y, float z, uint32_t now);   // vrai tant qu'on le berce
 };
-struct Beat {                            // coups réguliers au micro : de la musique
+struct Beat {
+  int level = 2;                         // sensibilité, 1 à 3                            // coups réguliers au micro : de la musique
   float floor = 100;
   bool high = false, init = false;
   uint32_t last = 0, gap = 0;
@@ -282,3 +295,35 @@ std::string aiBody(bool anthropic, const std::string &model, const std::string &
                    const std::vector<std::pair<std::string, std::string>> &history, const std::string &said);
 void wavHeader(uint8_t *out44, size_t samples, int rate);        // mono 16 bits
 int wavData(const uint8_t *wav, size_t n, size_t &from);         // fréquence et début du son, 0 si illisible
+
+// ---------- petits mots : laissés depuis le téléphone ou la maison, un par ligne, 5 au plus ----------
+bool noteAdd(std::string &box, const std::string &text);
+std::string noteTake(std::string &box);                    // le plus ancien, ou ""
+int noteCount(const std::string &box);
+
+// ---------- dates qui comptent ----------
+int daysUntil(int month, int day, int year, int m, int d);      // jours jusqu'au prochain « jour/mois »
+std::string dateLine(const std::vector<Companion::Date> &dates, int year, int month, int day, bool *today = nullptr);   // à 7 jours ou moins
+
+// ---------- fêtes de saison ----------
+enum { SEASON_NONE, SEASON_XMAS, SEASON_HALLOWEEN };
+int seasonOf(int month, int day);
+const char *seasonLine(int season, uint32_t rnd);
+
+// ---------- journal de la journée ----------
+struct DayLog { int day = -1, meals = 0, drinks = 0, games = 0, strokes = 0, focus = 0, naps = 0; };
+void dayRoll(DayLog &log, int today);                      // un nouveau jour : on repart de zéro
+std::string journalLine(const DayLog &log);
+
+// ---------- départ et retour à la maison ----------
+enum { HOME_NONE, HOME_LEFT, HOME_BACK };
+struct Away {
+  bool away = false, wifiSeen = false;
+  int far = 0, near = 0, person = -1;
+  uint32_t lost = 0, welcomed = 0;
+  int gps(const Place &here, const Place &home, uint32_t now);   // 3 positions de suite pour y croire
+  int wifi(bool connected, uint32_t now);                        // retour après 30 minutes sans le Wi-Fi
+  int presence(const HaState &s, uint32_t now);                  // personne Home Assistant : home / not_home
+  int back(uint32_t now);                                        // un seul accueil par demi-heure
+};
+

@@ -57,6 +57,10 @@ void netTodo(const std::string &item);       // ajoute à la liste de courses
 bool netTodoFailed();                        // vrai une fois si Home Assistant a refusé
 void netMeet(const std::string &name);       // annonce ce compagnon aux voisins (ESP-NOW)
 std::string netPeer();                       // nom d'un voisin entendu, "" sinon
+HaState netHomePerson();                     // présence dans Home Assistant
+HaState netHomeNight();                      // lumière du soir
+bool netConnected();                         // sur le Wi-Fi de la maison (ou le partage du téléphone)
+void netNotes(bool (*note)(const std::string &));   // mots laissés par la page /mot
 void netHomeWatch(bool open);
 void netHomeCall(size_t index);              // touche une entité (allumer, éteindre...)
 HaState netHomeState(size_t index);
@@ -90,3 +94,7 @@ void drawRing(int percent, const char *label, uint16_t accent);   // progression
 void drawPill(const char *label, int y, uint16_t accent);
 void drawSky(int sky, uint32_t now);                  // pluie, neige, orage, soleil ou nuage derrière lui
 void drawSleep(uint16_t color, uint32_t now);         // « Zzz » quand il dort
+void drawSeason(int season, uint32_t now);            // décor de décembre ou de fin octobre
+void drawConfetti(uint32_t now);
+void drawEnvelope(int x, int y, uint16_t color);      // un mot l'attend
+void drawStar(int x, int y, int r);

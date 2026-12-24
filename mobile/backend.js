@@ -8,6 +8,7 @@ const BLOCK = 0xCF0000 * 0.97;
 const fail = m => { throw new Error(m); };
 
 /* ---------- modèle ---------- */
+const BEHAVE = [["rock", 2, 3], ["dance", 2, 3], ["slide", 2, 3], ["sulk", 6, 48], ["routine", 1, 1], ["dream", 1, 1], ["season", 1, 1], ["journal", 1, 1]], DAYS_IN = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];   // comme studio/model.py
 const int = (v, lo, hi, d = 0) => { let n = typeof v === "number" ? Math.trunc(v) : typeof v === "boolean" ? +v : (typeof v === "string" && /^\s*[+-]?\d+\s*$/.test(v)) ? parseInt(v, 10) : NaN; return Number.isFinite(n) ? Math.max(lo, Math.min(hi, n)) : d; };
 const cut = (s, n) => [...s].slice(0, n).join("");                    // comme Python : en caractères, pas en unités UTF-16
 const str = v => String(v || "");
@@ -52,6 +53,9 @@ function normalize(d) {
   out.bond = normalizeBond(d.bond, ex);
   out.reminders = normalizeReminders(d.reminders, ex);
   out.meet = !!d.meet;
+  const bh = d.behave && typeof d.behave === "object" ? d.behave : {};
+  out.behave = Object.fromEntries(BEHAVE.map(([k, dflt, top]) => [k, int(bh[k], 0, top, dflt)]));
+  out.dates = (Array.isArray(d.dates) ? d.dates : []).slice(0, 12).filter(x => x && typeof x === "object").map(x => { const month = int(x.month, 1, 12, 1); return { month, day: int(x.day, 1, DAYS_IN[month - 1], 1), label: text(x.label, 40) }; });
   const chat = d.chat && typeof d.chat === "object" ? d.chat : {};
   out.chat = { enabled: !!chat.enabled, persona: Array.from(String(chat.persona || "").replace(/[\t\r\n]+/g, " ").trim()).slice(0, 600).join("") };
   return out;
@@ -76,7 +80,7 @@ const defaultCare = priv => M.default_care.filter(x => priv || x.cat !== "fumer"
 function normalizeCare(k, ex, priv) {          // mêmes règles que studio/model.py (normalize_care)
   k = k && typeof k === "object" && !Array.isArray(k) ? k : {};
   let src = Array.isArray(k.items) ? k.items : defaultCare(priv);
-  if (Array.isArray(k.items) && k.v !== 2) { const have = new Set(src.filter(x => x && typeof x === "object").map(x => String(x.id))); src = src.concat(defaultCare(priv).filter(x => M.since_v2.includes(x.id) && !have.has(x.id))); }
+  if (Array.isArray(k.items) && k.v !== 3) { const have = new Set(src.filter(x => x && typeof x === "object").map(x => String(x.id))), news = [...(k.v !== 2 ? M.since_v2 : []), ...M.since_v3]; src = src.concat(defaultCare(priv).filter(x => news.includes(x.id) && !have.has(x.id))); }
   const items = [], seen = new Set(), count = {}, cats = M.care_cats.map(c => c[0]), games = M.games.map(g => g[0]), boosts = M.boosts.map(b => b[0]);
   for (const x of src.slice(0, 96)) {
     if (!x || typeof x !== "object" || Array.isArray(x) || items.length >= 48) continue;
@@ -87,7 +91,7 @@ function normalizeCare(k, ex, priv) {          // mêmes règles que studio/mode
       game: games.includes(x.game) ? x.game : (cat === "jeu" ? "attrape" : ""), boost: boosts.includes(x.boost) ? x.boost : "", text: text(x.text, 90), ...Object.fromEntries(M.effects.map(e => [e, int(x[e], -100, 100)])) });
   }
   const phrases = (v, d) => (Array.isArray(v) ? v : d).slice(0, 20).map(t => text(t, 90)).filter(t => t);
-  return { v: 2, items, drunk: phrases(k.drunk, M.default_drunk), high: phrases(k.high, M.default_high) };
+  return { v: 3, items, drunk: phrases(k.drunk, M.default_drunk), high: phrases(k.high, M.default_high) };
 }
 const imageNames = c => [...new Set([...c.care.items.map(x => "i_" + x.id), ...M.ui_images.map(x => x[0])])].sort();
 const REPL = { "\u2026": "...", "\u0153": "oe", "\u0152": "OE", "\u2019": "'", "\u2018": "'", "\u2013": "-", "\u2014": "-", "\u00a0": " ", "\u202f": " " };
@@ -104,6 +108,8 @@ function deviceFile(c, have) {
   rows.push(...c.menu.map(x => ["M", x.id, screenText(x.name)]));
   for (const r of c.reminders) if (r.on && r.text && (r.at || r.every)) rows.push(["RM", r.at ? +r.at.slice(0, 2) * 60 + +r.at.slice(3) : -1, r.every, r.day, r.expression, screenText(r.text)]);
   rows.push(["MT", +c.meet]);
+  rows.push(["BH", ...BEHAVE.map(([k]) => c.behave[k])]);
+  for (const x of c.dates) if (screenText(x.label)) rows.push(["DT", x.month, x.day, screenText(x.label)]);
   c.bond.forEach((t, i) => rows.push(["L", i + 2, t.expression, t.move], ...t.phrases.map(p => ["LP", i + 2, screenText(p)])));
   rows.push(...c.care.items.map(x => ["Q", x.id, x.cat, ...M.effects.map(e => x[e]), x.expression, x.game, x.boost, screenText(x.name), screenText(x.text)]));
   rows.push(...c.care.drunk.map(t => ["QI", screenText(t)]));
@@ -365,6 +371,8 @@ function normalizeHome(h, ex) {          // même règles que studio/model.py (n
   out.room_name = text(h.room_name, 12);
   out.todo = ent(h.todo);
   out.calendar = ent(h.calendar);
+  out.night = ent(h.night);
+  out.person = ent(h.person);
   out.watch = (Array.isArray(h.watch) ? h.watch : []).slice(0, 8).filter(w => w && typeof w === "object" && !Array.isArray(w)).map(w => ({ id: ent(w.id), op: ["=", ">", "<"].includes(w.op) ? w.op : "=",
     value: text(w.value, 24), minutes: Math.max(0, Math.min(720, Math.round(+w.minutes) || 0)), text: text(w.text, 90) }));
   return out;
@@ -378,6 +386,8 @@ function homeFile(c) {
   if (h.room) rows.push(["HT", h.room, screenText(h.room_name) || "Pièce"]);
   if (h.todo) rows.push(["HL", h.todo]);
   if (h.calendar) rows.push(["HC", h.calendar]);
+  if (h.night) rows.push(["HN", h.night]);
+  if (h.person) rows.push(["HO", h.person]);
   rows.push(...h.watch.filter(w => w.id && w.value && w.text).map(w => ["HW", w.id, w.op, w.value, w.minutes, screenText(w.text)]));
   return rows.map(r => r.join("\t") + "\n").join("");
 }

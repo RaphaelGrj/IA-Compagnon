@@ -63,6 +63,10 @@ bool companionParse(const std::string &text, Companion &c) {
     else if (k == "HW" && n >= 6) c.watches.push_back({f[1], f[2].empty() ? '=' : f[2][0], f[3], num(f[4]), f[5]});
     else if (k == "RM" && n >= 6) c.reminders.push_back({num(f[1]), num(f[2]), num(f[3]), f[4], f[5]});
     else if (k == "MT" && n >= 2) c.meet = num(f[1]) != 0;
+    else if (k == "BH" && n >= 9) c.behave = {num(f[1]), num(f[2]), num(f[3]), num(f[4]), num(f[5]), num(f[6]), num(f[7]), num(f[8])};
+    else if (k == "DT" && n >= 4) c.dates.push_back({num(f[1]), num(f[2]), f[3]});
+    else if (k == "HN" && n >= 2) c.night = f[1];
+    else if (k == "HO" && n >= 2) c.person = f[1];
     else if (k == "L" && n >= 4) { int l = num(f[1]) - 2; if (l >= 0 && l < 4) { c.bond[l].expression = f[2]; c.bond[l].move = f[3]; } }
     else if (k == "LP" && n >= 3) { int l = num(f[1]) - 2; if (l >= 0 && l < 4) c.bond[l].lines.push_back(f[2]); }
     else if (k == "B" && n >= 4) c.chatter.push_back({num(f[2]), f[1], f[3]});
@@ -132,7 +136,10 @@ const char *restExpr(const Needs &n, uint32_t now) {
   static const char *const B[] = {nullptr, "rire", "mi_clos", "content", "fermes_souriants", "spirales"};
   return n.boost > 0 && n.boost < 6 ? B[n.boost] : nullptr;
 }
-int gameByName(const std::string &n) { return n == "attrape" ? GAME_CATCH : n == "devine" ? GAME_GUESS : n == "danse" ? GAME_DANCE : GAME_NONE; }
+int gameByName(const std::string &n) { return n == "attrape" ? GAME_CATCH : n == "devine" ? GAME_GUESS : n == "danse" ? GAME_DANCE : n == "labyrinthe" ? GAME_MAZE : GAME_NONE; }
+const MazeLevel MAZE[3] = {{233, 350, 233, 115, 1, {{143, 225, 180, 16}}},
+                           {233, 385, 233, 92, 2, {{63, 165, 240, 16}, {163, 290, 240, 16}}},
+                           {233, 390, 233, 185, 3, {{140, 140, 16, 190}, {310, 140, 16, 190}, {156, 290, 104, 16}}}};
 static void catchSpot(Game &g, uint32_t now, uint32_t rnd) {
   static const int S[][2] = {{-110, -40}, {110, -40}, {-70, 90}, {70, 90}, {0, -110}, {0, 30}};
   int i = rnd % 6;
@@ -141,13 +148,14 @@ static void catchSpot(Game &g, uint32_t now, uint32_t rnd) {
 }
 static void gameEnd(Game &g) {
   g.over = true; g.x = g.y = g.look = 0;
-  g.text = g.kind == GAME_DANCE ? "Quelle danse !" : "Fini : " + std::to_string(g.score) + " sur 5 !";
+  g.text = g.kind == GAME_DANCE ? "Quelle danse !" : "Fini : " + std::to_string(g.score) + (g.kind == GAME_MAZE ? " sur 3 !" : " sur 5 !");
 }
 void gameStart(Game &g, int kind, uint32_t now, uint32_t rnd) {
   g = Game(); g.kind = kind;
   if (kind == GAME_CATCH) { g.text = "Attrape-moi !"; catchSpot(g, now, rnd); }
   if (kind == GAME_GUESS) { g.text = "Gauche ou droite ?"; g.until = now + 10000; }
   if (kind == GAME_DANCE) { g.text = "Tape pour me faire danser"; g.until = now + 20000; }
+  if (kind == GAME_MAZE) { g.text = "Penche-moi jusqu'à l'étoile"; g.until = now + 60000; g.bx = MAZE[0].sx; g.by = MAZE[0].sy; }
 }
 void gameTap(Game &g, int px, int py, uint32_t now, uint32_t rnd) {
   if (g.over) return;
@@ -165,6 +173,23 @@ void gameTap(Game &g, int px, int py, uint32_t now, uint32_t rnd) {
     static const char *const M[] = {"saute", "tourne", "salut", "secoue"};
     g.move = M[rnd % 4]; g.score++; g.text = "";
   }
+}
+static bool mazeHit(const MazeLevel &l, float x, float y) {
+  const float R = 16;
+  if ((x - 233) * (x - 233) + (y - 233) * (y - 233) > 208.0f * 208.0f) return true;
+  for (int i = 0; i < l.walls; i++) { const Wall &w = l.wall[i]; if (x > w.x - R && x < w.x + w.w + R && y > w.y - R && y < w.y + w.h + R) return true; }
+  return false;
+}
+void mazeMove(Game &g, float dx, float dy, uint32_t now) {
+  if (g.over || g.kind != GAME_MAZE) return;
+  const MazeLevel &l = MAZE[g.round];
+  dx = dx > 12 ? 12 : dx < -12 ? -12 : dx; dy = dy > 12 ? 12 : dy < -12 ? -12 : dy;   // jamais à travers un mur
+  if (!mazeHit(l, g.bx + dx, g.by)) g.bx += dx;
+  if (!mazeHit(l, g.bx, g.by + dy)) g.by += dy;
+  if ((g.bx - l.gx) * (g.bx - l.gx) + (g.by - l.gy) * (g.by - l.gy) > 30.0f * 30.0f) return;
+  g.score++; g.text = "Bravo !";
+  if (++g.round >= 3) { g.round = 2; gameEnd(g); return; }
+  g.bx = MAZE[g.round].sx; g.by = MAZE[g.round].sy; (void)now;
 }
 void gameUpdate(Game &g, uint32_t now, uint32_t rnd) {
   if (g.over || g.kind == GAME_NONE || (int32_t)(now - g.until) < 0) return;
@@ -807,11 +832,29 @@ std::string haSetService(const std::string &id, bool on) {
   if (on && (d == "button" || d == "input_button")) return d + "/press";
   return "";                                               // serrures, alarmes, capteurs : jamais à la voix
 }
+// Ce qui suit les n premiers mots, sans « que » ni « : » en tête, accents gardés.
+static std::string afterWords(const std::string &said, int n) {
+  std::string out, cur;
+  int seen = 0;
+  for (size_t i = 0; i <= said.size(); i++) {
+    char ch = i < said.size() ? said[i] : ' ';
+    if (ch != ' ') { cur += ch; continue; }
+    if (cur.empty()) continue;
+    if (cur == ":" || cur == ",") { cur.clear(); continue; }
+    if (seen >= n && !(out.empty() && (cur == "que" || cur == "pour"))) out += (out.empty() ? "" : " ") + cur;
+    seen++; cur.clear();
+  }
+  return out.size() > 140 ? "" : out;
+}
 Command parseCommand(const std::string &said, const std::vector<HomeEntity> &entities) {
   Command c;
   std::string t = plainWords(said);
   bool stop = hasAny(t, {"arrete", "annule", "stop", "coupe", "eteins", "eteint"});
   if ((c.item = shopItem(said)).size()) { c.kind = CMD_SHOP; return c; }
+  if (t.rfind(" laisse un mot ", 0) == 0 || t.rfind(" laisse un message ", 0) == 0) { c.item = afterWords(said, 3); c.kind = c.item.empty() ? CMD_NONE : CMD_NOTE; return c; }
+  if (hasAny(t, {"message", "messages"}) && hasAny(t, {"lis", "ai", "as", "mes"})) { c.kind = CMD_NOTES; return c; }
+  if (t.find(" raconte ta journee ") != std::string::npos || t.find(" comment s est passee ta journee ") != std::string::npos || t.find(" ta journee c etait comment ") != std::string::npos) { c.kind = CMD_DAY; return c; }
+  if (t.find(" c est chez moi ") != std::string::npos || t.find(" ici c est la maison ") != std::string::npos) { c.kind = CMD_HOME_HERE; return c; }
   if (hasAny(t, {"concentration", "pomodoro"}) || t.find(" on travaille ") != std::string::npos || t.find(" on bosse ") != std::string::npos) { c.kind = stop ? CMD_FOCUS_STOP : CMD_FOCUS; return c; }
   bool car = has(t, "voiture");
   if ((car && t.find(" ou est ") != std::string::npos) || t.find(" ou je suis gare ") != std::string::npos || t.find(" ou suis je gare ") != std::string::npos) { c.kind = CMD_CAR; return c; }
@@ -980,7 +1023,8 @@ bool Rocking::feed(float x, float y, float z, uint32_t now) {
   mean += 0.01f * (x - mean);
   float d = x - mean;
   if (fabsf(mag - 1.0f) > 0.25f || fabsf(d) > 0.6f) { swings = 0; side = 0; return false; }   // trop brusque
-  int now_side = d > 0.06f ? 1 : d < -0.06f ? -1 : 0;
+  float step = level <= 1 ? 0.10f : level >= 3 ? 0.04f : 0.06f;
+  int now_side = d > step ? 1 : d < -step ? -1 : 0;
   if (now_side && now_side != side) {
     uint32_t half = now - since;
     swings = side && half > 300 && half < 1500 ? swings + 1 : 0;
@@ -993,7 +1037,8 @@ bool Rocking::feed(float x, float y, float z, uint32_t now) {
 bool Beat::feed(float rms, uint32_t now) {
   if (!init) { init = true; floor = rms; return false; }
   floor += (rms - floor) * (rms < floor ? 0.2f : 0.01f);
-  float over = floor * 1.6f > 500 ? floor * 1.6f : 500;
+  float times = level <= 1 ? 2.0f : level >= 3 ? 1.35f : 1.6f, least = level <= 1 ? 900.0f : level >= 3 ? 300.0f : 500.0f;
+  float over = floor * times > least ? floor * times : least;
   if (!high && rms > over) {
     high = true;
     uint32_t g = now - last;
@@ -1023,3 +1068,85 @@ std::string dreamLine(const Memory &m, uint32_t rnd) {
   if (m.game[0]) v.push_back(std::string("J'ai rêvé que je gagnais à « ") + m.game + " » mille fois de suite.");
   return v[rnd % v.size()];
 }
+
+// ---------- petits mots ----------
+int noteCount(const std::string &box) { int n = 0; for (char c : box) n += c == '\n'; return n; }
+bool noteAdd(std::string &box, const std::string &text) {
+  std::string t = cleanText(text, 140);
+  if (t.find_first_not_of(' ') == std::string::npos || noteCount(box) >= 5) return false;
+  box += t + "\n";
+  return true;
+}
+std::string noteTake(std::string &box) {
+  size_t end = box.find('\n');
+  if (end == std::string::npos) return "";
+  std::string first = box.substr(0, end);
+  box.erase(0, end + 1);
+  return first;
+}
+// ---------- dates ----------
+int daysUntil(int month, int day, int year, int m, int d) {
+  int today = civilDay(year, m, d), at = civilDay(year, month, day);
+  if (at < today) at = civilDay(year + 1, month, day);
+  return at - today;
+}
+std::string dateLine(const std::vector<Companion::Date> &dates, int year, int month, int day, bool *today) {
+  if (today) *today = false;
+  int best = 8;
+  const Companion::Date *which = nullptr;
+  for (const Companion::Date &e : dates) { int n = daysUntil(e.month, e.day, year, month, day); if (n < best) { best = n; which = &e; } }
+  if (!which) return "";
+  if (today) *today = best == 0;
+  if (best == 0) return "C'est aujourd'hui : " + which->label + " ! Youpi !";
+  if (best == 1) return "Demain : " + which->label + " !";
+  return "Plus que " + std::to_string(best) + " jours : " + which->label + ".";
+}
+// ---------- saisons ----------
+int seasonOf(int month, int day) { return month == 12 ? SEASON_XMAS : month == 10 && day >= 24 ? SEASON_HALLOWEEN : SEASON_NONE; }
+const char *seasonLine(int season, uint32_t rnd) {
+  static const char *const X[] = {"Ça sent le sapin !", "Tu as été sage ? Moi, presque.", "Il neige dans mon écran !", "J'ai demandé un écran plus grand."};
+  static const char *const H[] = {"Bouh ! Tu as eu peur ?", "Des bonbons ou je boude !", "J'ai vu une araignée dans les pixels.", "Ce soir, je hante ton écran."};
+  return season == SEASON_XMAS ? X[rnd % 4] : season == SEASON_HALLOWEEN ? H[rnd % 4] : "";
+}
+// ---------- journal ----------
+void dayRoll(DayLog &log, int today) { if (today > 0 && log.day != today) { log = DayLog(); log.day = today; } }
+static void count(std::string &out, int n, const char *one, const char *many) {
+  if (n <= 0) return;
+  out += (out.empty() ? "" : ", ") + std::to_string(n) + " " + (n > 1 ? many : one);
+}
+std::string journalLine(const DayLog &l) {
+  std::string out;
+  count(out, l.meals, "repas", "repas"); count(out, l.drinks, "boisson", "boissons"); count(out, l.games, "partie", "parties");
+  count(out, l.strokes, "caresse", "caresses"); count(out, l.focus, "tour de concentration", "tours de concentration"); count(out, l.naps, "sieste", "siestes");
+  if (out.empty()) return "Journée calme. Trop calme... tu m'as manqué.";
+  return "Aujourd'hui : " + out + ". " + (l.strokes > 2 || l.games > 1 ? "Belle journée !" : "Pas mal du tout.");
+}
+// ---------- départ et retour ----------
+int Away::back(uint32_t now) {
+  if (welcomed && now - welcomed < 1800000u) return HOME_NONE;
+  welcomed = now ? now : 1;
+  return HOME_BACK;
+}
+int Away::gps(const Place &here, const Place &home, uint32_t now) {
+  if (!here.known || !home.known) return HOME_NONE;
+  float d = distanceM(here, home);
+  far = d > 200 ? far + 1 : 0; near = d < 80 ? near + 1 : 0;
+  if (!away && far >= 3) { away = true; return HOME_LEFT; }
+  if (away && near >= 3) { away = false; return back(now); }
+  return HOME_NONE;
+}
+int Away::wifi(bool connected, uint32_t now) {
+  if (!connected) { if (wifiSeen && !lost) lost = now ? now : 1; return HOME_NONE; }
+  bool returned = lost && now - lost >= 1800000u;
+  wifiSeen = true; lost = 0;
+  return returned ? back(now) : HOME_NONE;
+}
+int Away::presence(const HaState &s, uint32_t now) {
+  if (!s.known || s.state == "unavailable" || s.state == "unknown") return HOME_NONE;
+  int in = s.state == "home" || s.state == "on";
+  int was = person;
+  person = in;
+  if (was < 0 || was == in) return HOME_NONE;
+  return in ? back(now) : HOME_LEFT;
+}
+

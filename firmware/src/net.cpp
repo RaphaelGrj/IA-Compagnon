@@ -98,6 +98,9 @@ static SemaphoreHandle_t haLock;
 static std::string haUrl, haToken, haProgressId, haStateId, haTimeId, haRoomId, haTodoId, haCalendarId;
 static std::vector<std::string> haIds, haWatchIds;
 static std::vector<HaState> haWatched;
+static std::string haPersonId, haNightId;
+static HaState haPerson, haNight;
+static bool (*onNote)(const std::string &) = nullptr;
 static Appointment haNext;
 static volatile bool haTodoError = false;
 struct TodoItem { char text[80]; };
@@ -153,7 +156,7 @@ static void haTask(void *) {
         if (*haError) break;                           // inutile d'insister quand rien ne répond
       }
     }
-    if ((haProgressId.size() || haRoomId.size() || haCalendarId.size() || haWatchIds.size()) && (!lastProgress || millis() - lastProgress > 20000)) {
+    if ((haProgressId.size() || haRoomId.size() || haCalendarId.size() || haWatchIds.size() || haPersonId.size() || haNightId.size()) && (!lastProgress || millis() - lastProgress > 20000)) {
       lastProgress = millis();
       HaState job = haStateId.size() ? haRead(haStateId) : HaState();
       HaState s = haProgressId.size() ? haRead(haProgressId) : HaState();
@@ -164,6 +167,10 @@ static void haTask(void *) {
         HaState w = haRead(haWatchIds[i]);
         xSemaphoreTake(haLock, portMAX_DELAY); haWatched[i] = w; xSemaphoreGive(haLock);
         if (*haError) break;
+      }
+      if (haPersonId.size() || haNightId.size()) {
+        HaState who = haPersonId.size() ? haRead(haPersonId) : HaState(), lamp = haNightId.size() ? haRead(haNightId) : HaState();
+        xSemaphoreTake(haLock, portMAX_DELAY); haPerson = who; haNight = lamp; xSemaphoreGive(haLock);
       }
       if (haCalendarId.size()) {
         std::string json;
@@ -179,11 +186,11 @@ bool netHasToken() { return !haToken.empty(); }
 void netHomeSetup(const Companion &c) {
   Preferences p; p.begin("net", false); haToken = p.getString("jeton", "").c_str(); p.end();
   haUrl = c.homeUrl; haProgressId = c.progress.id; haStateId = c.progressState; haTimeId = c.progressTime; haRoomId = c.room.id;
-  haTodoId = c.todo; haCalendarId = c.calendar;
+  haTodoId = c.todo; haCalendarId = c.calendar; haPersonId = c.person; haNightId = c.night;
   for (const HomeEntity &e : c.entities) haIds.push_back(e.id);
   for (const auto &w : c.watches) haWatchIds.push_back(w.id);
   haStates.resize(haIds.size()); haWatched.resize(haWatchIds.size());
-  if (haUrl.empty() || (haIds.empty() && haProgressId.empty() && haRoomId.empty() && haTodoId.empty() && haCalendarId.empty() && haWatchIds.empty())) return;
+  if (haUrl.empty() || (haIds.empty() && haProgressId.empty() && haRoomId.empty() && haTodoId.empty() && haCalendarId.empty() && haWatchIds.empty() && haPersonId.empty() && haNightId.empty())) return;
   haLock = xSemaphoreCreateMutex();
   haCalls = xQueueCreate(4, sizeof(int));
   haTodos = xQueueCreate(4, sizeof(TodoItem));
@@ -194,6 +201,10 @@ HaState netHomeWatched(size_t index) {
   if (haLock) { xSemaphoreTake(haLock, portMAX_DELAY); if (index < haWatched.size()) s = haWatched[index]; xSemaphoreGive(haLock); }
   return s;
 }
+HaState netHomePerson() { HaState s; if (haLock) { xSemaphoreTake(haLock, portMAX_DELAY); s = haPerson; xSemaphoreGive(haLock); } return s; }
+HaState netHomeNight() { HaState s; if (haLock) { xSemaphoreTake(haLock, portMAX_DELAY); s = haNight; xSemaphoreGive(haLock); } return s; }
+bool netConnected() { return WiFi.status() == WL_CONNECTED; }
+void netNotes(bool (*note)(const std::string &)) { onNote = note; }
 Appointment netAppointment() {
   Appointment a;
   if (haLock) { xSemaphoreTake(haLock, portMAX_DELAY); a = haNext; xSemaphoreGive(haLock); }
@@ -324,6 +335,17 @@ void netInit(int (*event)(const std::string &, const char *), std::string (*stat
     std::string text = cleanText(web.arg("texte").c_str(), 200);
     bool ok = !text.empty() && onTalk(text);
     web.send(ok ? 200 : 409, "text/plain; charset=utf-8", ok ? "ok" : "Pas disponible : IA non réglée, désactivée ou déjà occupée.");
+  });
+  web.on("/mot", HTTP_GET, []() {                        // à garder en favori sur les téléphones de la maison
+    if (!netAllowed(web)) return;
+    web.send(200, "text/html; charset=utf-8", "<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width'><title>Un mot</title>"
+             "<body style='font:18px sans-serif;margin:20px'><h3>Laisser un mot</h3><form method=post><textarea name=texte maxlength=140 rows=4 style='width:100%;font:inherit' required></textarea>"
+             "<p><button style='font:inherit;padding:8px 16px'>Envoyer</button></form>");
+  });
+  web.on("/mot", HTTP_POST, []() {
+    if (!netAllowed(web)) return;
+    bool ok = onNote && onNote(web.arg("texte").c_str());
+    web.send(ok ? 200 : 409, "text/plain; charset=utf-8", ok ? "C'est noté : il le donnera à la prochaine tape." : "Pas enregistré : mot vide, ou déjà 5 mots en attente.");
   });
   web.on("/reponse", HTTP_GET, []() { if (netAllowed(web)) web.send(200, "text/plain; charset=utf-8", onReply().c_str()); });
   attachSync(web, status);

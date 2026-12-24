@@ -211,6 +211,22 @@ int main(int argc, char **argv) {
     for (int h = 0; h < 24; h++) assert(*activityFor(h, h).expression);
     Memory m; assert(!dreamLine(m, 3).empty()); snprintf(m.meal, sizeof m.meal, "Pizza"); assert(dreamLine(m, 2).find("Pizza") != std::string::npos);
     Companion c; assert(companionParse("V\t1\nRM\t-1\t90\t0\tboit\tBois !\nMT\t1\nHL\ttodo.courses\nHC\tcalendar.moi\nHW\tsensor.x\t=\toff\t2\tFini\n", c) && c.reminders.size() == 1 && c.reminders[0].every == 90 && c.meet && c.todo == "todo.courses" && c.calendar == "calendar.moi" && c.watches[0].minutes == 2); }
+  { std::string box; assert(noteAdd(box, "Pense au pain") && noteAdd(box, "Bisous") && noteCount(box) == 2 && !noteAdd(box, "  ") && noteTake(box) == "Pense au pain" && noteTake(box) == "Bisous" && noteTake(box).empty());
+    for (int i = 0; i < 5; i++) assert(noteAdd(box, "x")); assert(!noteAdd(box, "trop"));
+    assert(daysUntil(12, 24, 2026, 12, 24) == 0 && daysUntil(12, 25, 2026, 12, 24) == 1 && daysUntil(1, 1, 2026, 12, 24) == 8);
+    std::vector<Companion::Date> d = {{12, 27, "Fête"}, {6, 1, "Été"}}; bool now = true;
+    assert(dateLine(d, 2026, 12, 24, &now) == "Plus que 3 jours : Fête." && !now && dateLine(d, 2026, 12, 27, &now).find("aujourd'hui") != std::string::npos && now && dateLine(d, 2026, 3, 1).empty());
+    assert(seasonOf(12, 1) == SEASON_XMAS && seasonOf(10, 31) == SEASON_HALLOWEEN && seasonOf(10, 1) == SEASON_NONE && *seasonLine(SEASON_XMAS, 1) && !*seasonLine(SEASON_NONE, 1));
+    DayLog l; dayRoll(l, 100); l.meals = 2; l.strokes = 3; assert(journalLine(l) == "Aujourd'hui : 2 repas, 3 caresses. Belle journée !"); dayRoll(l, 101); assert(!l.meals && journalLine(l).find("calme") != std::string::npos);
+    Away a; Place home{48.0f, 2.0f, true}, out{48.01f, 2.0f, true};
+    assert(a.gps(out, home, 1) == HOME_NONE && a.gps(out, home, 2) == HOME_NONE && a.gps(out, home, 3) == HOME_LEFT && a.gps(home, home, 4) == HOME_NONE && a.gps(home, home, 5) == HOME_NONE && a.gps(home, home, 6000000) == HOME_BACK);
+    Away w; assert(w.wifi(false, 10) == HOME_NONE && w.wifi(true, 5000000) == HOME_NONE && w.wifi(false, 6000000) == HOME_NONE && w.wifi(true, 6000000 + 1800000) == HOME_BACK && w.back(6000000 + 1900000) == HOME_NONE);
+    Away q; HaState in{true, "home", ""}, gone{true, "not_home", ""}; assert(q.presence(in, 1) == HOME_NONE && q.presence(gone, 2) == HOME_LEFT && q.presence(in, 3000000) == HOME_BACK);
+    Game g; gameStart(g, gameByName("labyrinthe"), 0, 1); assert(g.kind == GAME_MAZE && g.by == MAZE[0].sy);
+    for (int i = 0; i < 100; i++) mazeMove(g, 0, -12, 1); assert(g.by > 241 && !g.score);        // le mur l'arrête
+    for (int i = 0; i < 9; i++) mazeMove(g, -12, 0, 1); for (int i = 0; i < 12; i++) mazeMove(g, 0, -12, 1); for (int i = 0; i < 9; i++) mazeMove(g, 12, 0, 1); assert(g.score == 1 && g.round == 1);
+    std::vector<HomeEntity> none; assert(parseCommand("laisse un mot : achète du pain", none).item == "achète du pain" && parseCommand("est-ce que j'ai des messages ?", none).kind == CMD_NOTES && parseCommand("raconte ta journée", none).kind == CMD_DAY && parseCommand("ici c'est chez moi", none).kind == CMD_HOME_HERE);
+    Companion c; assert(companionParse("V\t1\nBH\t1\t0\t3\t4\t0\t1\t1\t0\nDT\t12\t25\tNoël\nHN\tlight.salon\nHO\tperson.moi\n", c) && c.behave.rock == 1 && !c.behave.dance && c.behave.sulk == 4 && c.dates[0].day == 25 && c.night == "light.salon" && c.person == "person.moi"); }
   for (int i = 1; i < argc; i++) {                      // fichiers générés par le Studio
     std::ifstream f(argv[i], std::ios::binary); std::stringstream ss; ss << f.rdbuf();
     assert(companionParse(ss.str(), c) && c.exprs.size() >= 10 && c.care.size() >= 3 && !c.drunk.empty() && !c.high.empty() && c.menu.size() == 10 && !c.bond[0].lines.empty() && !c.bond[3].lines.empty() && gameByName(c.care.back().game) != GAME_NONE);
