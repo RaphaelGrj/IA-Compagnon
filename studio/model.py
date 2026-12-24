@@ -269,7 +269,7 @@ MAX_CAT, MAX_CARE = 15, 48
 # Images du menu et des jauges ; chaque objet a en plus la sienne : i_<identifiant>.
 UI_IMAGES = [("m_parler", "Menu : Parler"), ("m_activites", "Menu : Activités"), ("m_manger", "Menu : Manger"), ("m_boire", "Menu : Boire"), ("m_fumer", "Menu : Fumer"),
              ("m_jauges", "Menu : Jauges"), ("m_reglages", "Menu : Réglages"), ("m_dormir", "Menu : Dormir"), ("m_lumiere", "Menu : Lumière"), ("m_son", "Menu : Son"), ("m_veille", "Menu : Veille"), ("m_bavardage", "Menu : Bavardage"),
-             ("m_maison", "Menu : Maison"), ("m_minuteur", "Menu : Minuteur"), ("m_wifi", "Menu : Wi-Fi"), ("m_recevoir", "Menu : Recevoir"), ("m_lieux", "Menu : Lieux"), ("m_capteurs", "Menu : Capteurs"), ("m_costume", "Menu : Costume"), ("g_bonheur", "Jauge : Bonheur"), ("g_humeur", "Jauge : Humeur"), ("g_faim", "Jauge : Faim"), ("g_soif", "Jauge : Soif")]
+             ("m_maison", "Menu : Maison"), ("m_minuteur", "Menu : Minuteur"), ("m_wifi", "Menu : Wi-Fi"), ("m_recevoir", "Menu : Recevoir"), ("m_lieux", "Menu : Lieux"), ("m_capteurs", "Menu : Capteurs"), ("m_costume", "Menu : Costume"), ("m_apropos", "Menu : À propos"), ("g_bonheur", "Jauge : Bonheur"), ("g_humeur", "Jauge : Humeur"), ("g_faim", "Jauge : Faim"), ("g_soif", "Jauge : Soif")]
 # Bulles du menu principal, dans l'ordre d'origine. L'ordre et les noms se changent dans le Studio.
 MENU = [("parler", "Parler"), ("jeu", "Activités"), ("manger", "Manger"), ("boire", "Boire"), ("fumer", "Fumer"), ("jauges", "Jauges"), ("dormir", "Dormir"), ("maison", "Maison"), ("reglages", "Réglages"), ("minuteur", "Minuteur")]
 

@@ -372,7 +372,7 @@ static bool longPress() {
 }
 
 // ---------- menu caché (appui long) : bulles rondes, comme sur une montre ----------
-enum { P_ROOT, P_LIST, P_GAUGES, P_SETTINGS, P_ADJUST, P_HOME, P_TIMER, P_PLACES, P_DIAG };
+enum { P_ROOT, P_LIST, P_GAUGES, P_SETTINGS, P_ADJUST, P_HOME, P_TIMER, P_PLACES, P_DIAG, P_ABOUT };
 enum { A_LIGHT, A_SOUND, A_SLEEP };
 static int page = P_ROOT, part = 0, adjusting = A_LIGHT;
 static uint32_t menuSince = 0;                              // les bulles grossissent à l'ouverture de chaque page
@@ -421,10 +421,11 @@ static std::vector<Bubble> bubbles() {
     add(TALKS[talk], "m_bavardage", "bavardage");
     add("Wi-Fi", "m_wifi", "wifi");
     add("Recevoir", "m_recevoir", "recevoir");
-    static const char *const DRESS[] = {"Sans costume", "Costume auto", "Costume Noël", "Halloween"};
+    static const char *const DRESS[] = {"Au naturel", "De saison", "Noël", "Halloween"};
     add(DRESS[constrain(costumeChoice(), 0, 3)], "m_costume", "costume");
     add("Lieux", "m_lieux", "lieux");
     add("Capteurs", "m_capteurs", "diag");
+    add("À propos", "m_apropos", "apropos");
   } else if (page == P_HOME) {
     std::vector<Bubble> all;                               // les entités, puis les boutons (webhooks) du Studio
     for (size_t i = 0; i < comp.entities.size(); i++) {
@@ -460,7 +461,7 @@ static std::vector<Bubble> bubbles() {
 static std::vector<Spot> spotsFor(size_t n) {
   if (page == P_ADJUST) return {{90, 250}, {376, 250}};
   if (page == P_PLACES) return {{150, 318}, {316, 318}};
-  if (page == P_DIAG) return {};
+  if (page == P_DIAG || page == P_ABOUT) return {};
   if (page == P_TIMER) return n == 1 ? std::vector<Spot>{{233, 318}} : std::vector<Spot>{{100, 250}, {233, 318}, {366, 250}};
   return bubbleLayout((int)n);
 }
@@ -565,7 +566,6 @@ static void drawDiag() {
   if (gPow.pct >= 0) snprintf(b, sizeof b, "Batterie %d %%%s", gPow.pct, gPow.usb ? " (USB)" : ""); else snprintf(b, sizeof b, "Batterie ?");
   drawCentered(b, 356, RGB565_WHITE);
   drawCentered(netLabel().c_str(), 386, 0x8410);
-  drawCentered("© RaphaelGrj - R-Bot", 418, 0x8410);
 }
 static void drawMenu() {
   if (page == P_GAUGES) { drawGauges(); return; }
@@ -591,9 +591,16 @@ static void drawMenu() {
     drawCentered(far, 210, 0x8410);
   }
   if (page == P_DIAG) drawDiag();
+  if (page == P_ABOUT) {
+    drawCentered("Studio Compagnon", 160, comp.accent);
+    drawCentered("© 2026", 215, RGB565_WHITE);
+    drawCentered("RaphaelGrj - R-Bot", 250, RGB565_WHITE);
+    drawCentered("Tous droits réservés", 305, 0x8410);
+  }
   if (page == P_SETTINGS) {
-    drawCentered(netLabel().c_str(), 52, 0x8410);
-    if (gPow.pct >= 0) { char p[24]; snprintf(p, sizeof p, "Batterie %d %%", gPow.pct); drawCentered(p, 82, 0x8410); }
+    std::string top = netLabel();                          // une seule ligne : dessous, ce sont les bulles
+    if (gPow.pct >= 0) { char p[16]; snprintf(p, sizeof p, " · %d %%", gPow.pct); top += p; }
+    drawCentered(top.c_str(), 46, 0x8410);
   }
   drawPill(page == P_ROOT ? "Fermer" : "Retour", 436, comp.accent);
 }
@@ -605,7 +612,7 @@ static void adjust(int way) {
 static void menuTap(int x, int y) {
   if (page == P_GAUGES) { open(P_ROOT); return; }
   if (y > 408 && abs(x - 233) < 75) {                     // la pastille du bas : Fermer ou Retour
-    if (page == P_ROOT) menu = false; else open(page == P_ADJUST || page == P_PLACES || page == P_DIAG ? P_SETTINGS : P_ROOT);
+    if (page == P_ROOT) menu = false; else open(page == P_ADJUST || page == P_PLACES || page == P_DIAG || page == P_ABOUT ? P_SETTINGS : P_ROOT);
     return;
   }
   if (page == P_TIMER && !timer.running && !focus.running && abs(y - 96) < 26 && abs(x - 233) < 100) {
@@ -640,6 +647,7 @@ static void menuTap(int x, int y) {
   else if (act == "costume") { int next = (costumeChoice() + 1) % 4; prefs.putInt("costume", next); prefs.putInt("costStu", comp.behave.costume); soundPlay("bip", volume); menuSince = millis(); }
   else if (act == "lieux") open(P_PLACES);
   else if (act == "diag") open(P_DIAG);
+  else if (act == "apropos") open(P_ABOUT);
   else if (act == "chezmoi") { std::string line = setHome(); menu = false; say(line.c_str(), "content", millis()); soundPlay(here.known ? "chirp" : "bip", volume); screenUntil = millis() + 8000; }
   else if (act == "garer") { parkHere(); soundPlay(here.known ? "chirp" : "bip", volume); menuSince = millis(); }
   else if (act == "finir") { focus.stop(); menuSince = millis(); soundPlay("bip", volume); }

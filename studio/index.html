@@ -71,7 +71,7 @@ details{border:1px solid var(--line);border-radius:12px;padding:8px 12px;margin-
 <body>
 <header><h1>Studio Compagnon</h1><select id="who" title="Compagnon en cours d'édition"></select><nav id="nav"></nav></header>
 <main id="main">Chargement…</main>
-<footer style="text-align:center;font-size:12px;opacity:.65;padding:14px">© 2026 RaphaelGrj - R-Bot · Studio Compagnon · Tous droits réservés</footer>
+<footer style="text-align:center;font-size:11px;opacity:.5;padding:14px">© 2026 RaphaelGrj - R-Bot · Studio Compagnon · Tous droits réservés</footer>
 <div id="save"><span>Modifications non enregistrées</span><button class="b sec" id="undo">Annuler</button><button class="b" id="dosave">Enregistrer (Ctrl+S)</button></div>
 <div id="modal"><div id="side"></div></div>
 <div id="toast"></div>
@@ -305,8 +305,8 @@ function sheetPrompt(n) {
     + side(n) + held(n) + "\n" + base() + "\n" + (en ? "Frames (small, progressive changes between neighbours; head size and position stay stable):" : "Images (petits changements progressifs ; la tête garde la même taille et la même place) :") + "\n" + p.map((x, i) => `${i + 1}. ${x}`).join("\n");
 }
 // Icônes : une image carrée par objet ou bulle, nommée comme le fichier attendu (« Importer plusieurs fichiers » les range).
-const ICON_HINT = { m_lieux: ["map location pin", "repère de carte"], m_capteurs: ["small radar gauge", "petit radar"], m_costume: ["red Santa hat", "bonnet de Noël"], i_labyrinthe: ["small round maze with a star in the middle", "petit labyrinthe rond avec une étoile"] };
-const NEW_ICONS = ["i_labyrinthe", "m_lieux", "m_capteurs", "m_costume"];
+const ICON_HINT = { m_lieux: ["map location pin", "repère de carte"], m_capteurs: ["small radar gauge", "petit radar"], m_costume: ["red Santa hat", "bonnet de Noël"], m_apropos: ["letter i inside a circle", "lettre i dans un rond"], i_labyrinthe: ["small round maze with a star in the middle", "petit labyrinthe rond avec une étoile"] };
+const NEW_ICONS = ["i_labyrinthe", "m_lieux", "m_capteurs", "m_costume", "m_apropos"];
 function iconList() {
   const en = iaLang === "en", items = D.care.items.map(x => ["i_" + x.id, x.name]), ui = S.model.ui_images.map(([n, l]) => [n, l.replace("Menu : ", "").replace("Jauge : ", en ? "gauge: " : "jauge ")]);
   return [...items, ...ui].map(([n, l]) => ({ file: n + ".png", name: n, text: ICON_HINT[n]?.[en ? 0 : 1] || l }));
@@ -1095,16 +1095,16 @@ function morning() {
 const fakeValue = id => /temp/.test(id) ? "21.5°" : /humid|batt|progress/.test(id) ? "47%" : "12";     // valeurs d'exemple
 const VOLUMES = ["muet", "très bas", "bas", "moyen", "fort", "très fort"], SLEEPS = [0, 1, 2, 3, 5, 10, 15, 30, 60], TALKS = ["discret", "normal", "bavard"];
 const opt = { bright: 6, volume: 3, sleep: 3, talk: 1, costume: null };      // réglages de la carte, simulés ici
-const costumeChoice = () => opt.costume ?? +D.behave.costume, DRESS = ["Sans costume", "Costume auto", "Costume Noël", "Halloween"];
+const costumeChoice = () => opt.costume ?? +D.behave.costume, DRESS = ["Au naturel", "De saison", "Noël", "Halloween"];
 const sleepName = () => SLEEPS[opt.sleep] ? SLEEPS[opt.sleep] + " min" : "jamais";
 function openPage(p) { sim.page = p; sim.since = performance.now(); }
 function bubbles() {                                           // [nom, image, action, objet, signe]
   if (sim.page === "root") return D.menu.filter(m => !(sim.asleep && !["dormir", "jauges", "reglages", "maison"].includes(m.id)) && !(m.id === "maison" && !(D.home.enabled && panel().length)) && !(m.id === "fumer" && !careList("fumer").length))
     .map(m => m.id === "dormir" && sim.asleep ? ["Réveiller", "m_lumiere", "dormir"] : [m.id === "minuteur" && sim.timer.running ? clockText(timerLeft()) : m.id === "minuteur" && sim.focus.running ? clockText(focusLeft()) : m.name, menuIcon(m.id), m.id]);
   if (sim.page === "lieux") return [["Garer ici", "", "garer", null, "P"], ["Chez moi", "m_maison", "chezmoi"]];
-  if (sim.page === "diag") return [];
+  if (sim.page === "diag" || sim.page === "apropos") return [];
   if (sim.page === "minuteur") return sim.timer.running ? [["Arrêter", "m_minuteur", "arreter"]] : sim.focus.running ? [["Arrêter", "m_minuteur", "finir"]] : [["", "", "moins", null, "−"], ["Lancer", "m_minuteur", "lancer"], ["", "", "plus", null, "+"]];
-  if (sim.page === "reglages") return [["Lumière " + opt.bright, "m_lumiere", "lumiere"], ["Son " + VOLUMES[opt.volume], "m_son", "son"], ["Veille " + sleepName(), "m_veille", "veille"], [TALKS[opt.talk], "m_bavardage", "bavardage"], ["Wi-Fi", "m_wifi", "info"], ["Recevoir", "m_recevoir", "info"], [DRESS[costumeChoice()], "m_costume", "costume"], ["Lieux", "m_lieux", "lieux"], ["Capteurs", "m_capteurs", "diag"]];
+  if (sim.page === "reglages") return [["Lumière " + opt.bright, "m_lumiere", "lumiere"], ["Son " + VOLUMES[opt.volume], "m_son", "son"], ["Veille " + sleepName(), "m_veille", "veille"], [TALKS[opt.talk], "m_bavardage", "bavardage"], ["Wi-Fi", "m_wifi", "info"], ["Recevoir", "m_recevoir", "info"], [DRESS[costumeChoice()], "m_costume", "costume"], ["Lieux", "m_lieux", "lieux"], ["Capteurs", "m_capteurs", "diag"], ["À propos", "m_apropos", "apropos"]];
   if (sim.page === "maison") {
     const all = panel().map((e, i) => e.webhook ? [e.label || e.webhook, "m_maison", "action"] : [e.name || e.id.split(".")[1], domain(e.id) === "light" ? "m_lumiere" : domain(e.id) === "media_player" ? "m_son" : "m_maison", "entite", e, commands(e.id) ? "" : fakeValue(e.id), commands(e.id) && !!sim.lit[e.id]]);
     const per = all.length > 8 ? 7 : 8; if (sim.part * per >= all.length) sim.part = 0;
@@ -1152,6 +1152,9 @@ function drawMenu(c) {
     c.strokeStyle = D.accent; c.beginPath(); c.arc(233, 205, 62, 0, 7); c.stroke(); c.beginPath(); c.arc(233, 205, 10, 0, 7); c.fill();
     c.fillText("Micro 0.012", 233, 292); c.fillStyle = D.accent; c.fillRect(133, 304, 8, 8); c.fillStyle = "#fff";
     c.fillText("GPS : sur la carte", 233, 332); c.fillText("Batterie : sur la carte", 233, 362); c.fillStyle = "#888"; c.fillText("(valeurs d'exemple)", 233, 392); }
+  if (sim.page === "apropos") {
+    c.fillStyle = D.accent; c.fillText("Studio Compagnon", 233, 166); c.fillStyle = "#fff"; c.fillText("© 2026", 233, 221); c.fillText("RaphaelGrj - R-Bot", 233, 256);
+    c.fillStyle = "#888"; c.fillText("Tous droits réservés", 233, 311); }
   if (sim.page === "regler") {
     const w = sim.adjust, levels = w === "bright" ? 10 : w === "volume" ? 6 : SLEEPS.length, level = w === "bright" ? opt.bright - 1 : opt[w];
     c.fillStyle = D.accent; c.fillText({ bright: "Luminosité", volume: "Son", sleep: "Mise en veille" }[w], 233, 100);
@@ -1163,7 +1166,7 @@ function drawMenu(c) {
 }
 function menuTap(x, y) {
   if (sim.page === "jauges") return openPage("root");
-  if (y > 408 && Math.abs(x - 233) < 75) { if (sim.page === "root") sim.menu = false; else openPage(["regler", "lieux", "diag"].includes(sim.page) ? "reglages" : "root"); return; }
+  if (y > 408 && Math.abs(x - 233) < 75) { if (sim.page === "root") sim.menu = false; else openPage(["regler", "lieux", "diag", "apropos"].includes(sim.page) ? "reglages" : "root"); return; }
   if (sim.page === "minuteur" && !sim.timer.running && !sim.focus.running && Math.abs(y - 96) < 26 && Math.abs(x - 233) < 100) return alive("focus");
   const list = bubbles(), k = spotsFor(list.length).findIndex(([a, b]) => (x - a) ** 2 + (y - b - 8) ** 2 <= 3600);
   if (k < 0) return;
@@ -1172,6 +1175,7 @@ function menuTap(x, y) {
   else if (act === "costume") { opt.costume = (costumeChoice() + 1) % 4; sim.since = performance.now(); }
   else if (act === "lieux") openPage("lieux");
   else if (act === "diag") openPage("diag");
+  else if (act === "apropos") openPage("apropos");
   else if (act === "chezmoi") { sim.menu = false; show("content", setHome()); beep("chirp"); }
   else if (act === "garer") { parkHere(); beep("chirp"); }
   else if (act === "finir") { sim.focus.running = false; sim.since = performance.now(); }
