@@ -8,6 +8,7 @@
 #include <NetworkClientSecure.h>
 #include <Preferences.h>
 #include <time.h>
+#include <esp_now.h>
 #include "app.h"
 
 static WebServer web(80);
@@ -94,10 +95,15 @@ static void weatherTask(void *) {
 
 // ---------- entités Home Assistant : états lus et commandes envoyées, sans bloquer l'écran ----------
 static SemaphoreHandle_t haLock;
-static std::string haUrl, haToken, haProgressId;
-static std::vector<std::string> haIds;
+static std::string haUrl, haToken, haProgressId, haStateId, haTimeId, haRoomId, haTodoId, haCalendarId;
+static std::vector<std::string> haIds, haWatchIds;
+static std::vector<HaState> haWatched;
+static Appointment haNext;
+static volatile bool haTodoError = false;
+struct TodoItem { char text[80]; };
+static QueueHandle_t haTodos;
 static std::vector<HaState> haStates;
-static HaState haDone;
+static HaState haDone, haJobNow, haLeft, haRoom;
 static volatile bool haOpen = false, haNow = false;
 static const char *volatile haError = "";
 static QueueHandle_t haCalls;
@@ -123,9 +129,18 @@ static void haTask(void *) {
     int call = -1;
     bool asked = xQueueReceive(haCalls, &call, pdMS_TO_TICKS(250)) == pdTRUE;
     if (haToken.empty() || haUrl.empty() || WiFi.status() != WL_CONNECTED) continue;
-    if (asked && call >= 0 && call < (int)haIds.size() && *haService(haIds[call])) {
+    TodoItem todo;
+    if (haTodoId.size() && xQueueReceive(haTodos, &todo, 0) == pdTRUE) {
+      std::string body = "{\"entity_id\":\"" + haTodoId + "\",\"item\":\"" + jsonEscape(todo.text) + "\"}";
+      if (haRequest("/api/services/todo/add_item", body.c_str(), nullptr) != 200) haTodoError = true;
+    }
+    int mode = call < 0 ? 0 : call % 3;                  // 0 toucher, 1 allumer, 2 éteindre
+    if (call >= 0) call /= 3;
+    std::string service;
+    if (asked && call >= 0 && call < (int)haIds.size()) service = mode ? haSetService(haIds[call], mode == 1) : haService(haIds[call]);
+    if (!service.empty()) {
       std::string body = "{\"entity_id\":\"" + haIds[call] + "\"}";
-      int code = haRequest("/api/services/" + std::string(haService(haIds[call])), body.c_str(), nullptr);
+      int code = haRequest("/api/services/" + service, body.c_str(), nullptr);
       Serial.printf("maison: commande %d\n", code);
       vTaskDelay(pdMS_TO_TICKS(400));                  // le temps que la lampe réponde
       haNow = true;
@@ -138,26 +153,88 @@ static void haTask(void *) {
         if (*haError) break;                           // inutile d'insister quand rien ne répond
       }
     }
-    if (haProgressId.size() && (!lastProgress || millis() - lastProgress > 20000)) {
+    if ((haProgressId.size() || haRoomId.size() || haCalendarId.size() || haWatchIds.size()) && (!lastProgress || millis() - lastProgress > 20000)) {
       lastProgress = millis();
-      HaState s = haRead(haProgressId);
-      xSemaphoreTake(haLock, portMAX_DELAY); haDone = s; xSemaphoreGive(haLock);
+      HaState job = haStateId.size() ? haRead(haStateId) : HaState();
+      HaState s = haProgressId.size() ? haRead(haProgressId) : HaState();
+      HaState left = haTimeId.size() ? haRead(haTimeId) : HaState();
+      HaState room = haRoomId.size() ? haRead(haRoomId) : HaState();
+      xSemaphoreTake(haLock, portMAX_DELAY); haDone = s; haJobNow = job; haLeft = left; haRoom = room; xSemaphoreGive(haLock);
+      for (size_t i = 0; i < haWatchIds.size(); i++) {
+        HaState w = haRead(haWatchIds[i]);
+        xSemaphoreTake(haLock, portMAX_DELAY); haWatched[i] = w; xSemaphoreGive(haLock);
+        if (*haError) break;
+      }
+      if (haCalendarId.size()) {
+        std::string json;
+        if (haRequest("/api/states/" + haCalendarId, nullptr, &json) == 200) {
+          Appointment a = appointmentParse(json);
+          xSemaphoreTake(haLock, portMAX_DELAY); haNext = a; xSemaphoreGive(haLock);
+        }
+      }
     }
   }
 }
 bool netHasToken() { return !haToken.empty(); }
-void netHomeSetup(const std::string &url, const std::vector<HomeEntity> &entities, const std::string &progressId) {
+void netHomeSetup(const Companion &c) {
   Preferences p; p.begin("net", false); haToken = p.getString("jeton", "").c_str(); p.end();
-  haUrl = url; haProgressId = progressId;
-  for (const HomeEntity &e : entities) haIds.push_back(e.id);
-  haStates.resize(haIds.size());
-  if (url.empty() || (haIds.empty() && progressId.empty())) return;
+  haUrl = c.homeUrl; haProgressId = c.progress.id; haStateId = c.progressState; haTimeId = c.progressTime; haRoomId = c.room.id;
+  haTodoId = c.todo; haCalendarId = c.calendar;
+  for (const HomeEntity &e : c.entities) haIds.push_back(e.id);
+  for (const auto &w : c.watches) haWatchIds.push_back(w.id);
+  haStates.resize(haIds.size()); haWatched.resize(haWatchIds.size());
+  if (haUrl.empty() || (haIds.empty() && haProgressId.empty() && haRoomId.empty() && haTodoId.empty() && haCalendarId.empty() && haWatchIds.empty())) return;
   haLock = xSemaphoreCreateMutex();
   haCalls = xQueueCreate(4, sizeof(int));
-  xTaskCreatePinnedToCore(haTask, "entites", 6144, nullptr, 1, nullptr, 0);
+  haTodos = xQueueCreate(4, sizeof(TodoItem));
+  xTaskCreatePinnedToCore(haTask, "entites", 8192, nullptr, 1, nullptr, 0);
+}
+HaState netHomeWatched(size_t index) {
+  HaState s;
+  if (haLock) { xSemaphoreTake(haLock, portMAX_DELAY); if (index < haWatched.size()) s = haWatched[index]; xSemaphoreGive(haLock); }
+  return s;
+}
+Appointment netAppointment() {
+  Appointment a;
+  if (haLock) { xSemaphoreTake(haLock, portMAX_DELAY); a = haNext; xSemaphoreGive(haLock); }
+  return a;
+}
+void netTodo(const std::string &item) { TodoItem t; snprintf(t.text, sizeof t.text, "%s", item.c_str()); if (haTodos) xQueueSend(haTodos, &t, 0); }
+bool netTodoFailed() { bool f = haTodoError; haTodoError = false; return f; }
+
+// ---------- rencontres : chaque compagnon annonce son nom à ses voisins (même Wi-Fi, donc même canal) ----------
+static std::string meetName;
+static char peerName[24] = "";
+static bool meeting = false;
+static void heard(const esp_now_recv_info_t *, const uint8_t *data, int len) {
+  if (len < 6 || len > 28 || memcmp(data, "CMPG1|", 5) || data[5] != '|') return;
+  portENTER_CRITICAL(&lock); int n = len - 6 < 23 ? len - 6 : 23; memcpy(peerName, data + 6, n); peerName[n] = 0; portEXIT_CRITICAL(&lock);
+}
+static void meetPoll() {
+  static uint32_t last = 0;
+  if (meetName.empty()) return;
+  static const uint8_t ALL[6] = {0xff, 0xff, 0xff, 0xff, 0xff, 0xff};
+  if (!meeting) {
+    if (esp_now_init() != ESP_OK) return;
+    esp_now_register_recv_cb(heard);
+    esp_now_peer_info_t peer = {};
+    memcpy(peer.peer_addr, ALL, 6);
+    esp_now_add_peer(&peer);
+    meeting = true;
+  }
+  if (millis() - last < 10000) return;
+  last = millis();
+  std::string hello = "CMPG1|" + meetName;
+  esp_now_send(ALL, (const uint8_t *)hello.data(), hello.size());
+}
+void netMeet(const std::string &name) { meetName = name.substr(0, 20); }
+std::string netPeer() {
+  portENTER_CRITICAL(&lock); char n[24]; memcpy(n, peerName, sizeof n); peerName[0] = 0; portEXIT_CRITICAL(&lock);
+  return cleanText(n, 20);
 }
 void netHomeWatch(bool open) { if (open && !haOpen) haNow = true; haOpen = open; }
-void netHomeCall(size_t index) { int i = (int)index; if (haCalls) xQueueSend(haCalls, &i, 0); }
+void netHomeCall(size_t index) { int i = (int)index * 3; if (haCalls) xQueueSend(haCalls, &i, 0); }
+void netHomeSet(size_t index, bool on) { int i = (int)index * 3 + (on ? 1 : 2); if (haCalls) xQueueSend(haCalls, &i, 0); }
 HaState netHomeState(size_t index) {
   HaState s;
   if (haLock) { xSemaphoreTake(haLock, portMAX_DELAY); if (index < haStates.size()) s = haStates[index]; xSemaphoreGive(haLock); }
@@ -166,6 +243,21 @@ HaState netHomeState(size_t index) {
 HaState netHomeProgress() {
   HaState s;
   if (haLock) { xSemaphoreTake(haLock, portMAX_DELAY); s = haDone; xSemaphoreGive(haLock); }
+  return s;
+}
+HaState netHomeJob() {
+  HaState s;
+  if (haLock) { xSemaphoreTake(haLock, portMAX_DELAY); s = haJobNow; xSemaphoreGive(haLock); }
+  return s;
+}
+HaState netHomeTime() {
+  HaState s;
+  if (haLock) { xSemaphoreTake(haLock, portMAX_DELAY); s = haLeft; xSemaphoreGive(haLock); }
+  return s;
+}
+HaState netHomeRoom() {
+  HaState s;
+  if (haLock) { xSemaphoreTake(haLock, portMAX_DELAY); s = haRoom; xSemaphoreGive(haLock); }
   return s;
 }
 const char *netHomeError() {
@@ -249,6 +341,7 @@ void netPoll() {
   tried = millis();
   if (!serving) { web.begin(); serving = true; Serial.printf("maison: %s\n", WiFi.localIP().toString().c_str()); }
   web.handleClient();
+  meetPoll();
   struct tm t;
   if (!timeDone && getLocalTime(&t, 0)) { timeDone = true; onTime(t); }
 }
@@ -262,6 +355,7 @@ void netToggle() {
 
 void netStop() {
   if (serving) { web.stop(); serving = false; }
+  if (meeting) { esp_now_deinit(); meeting = false; }
   WiFi.disconnect(true);
   WiFi.mode(WIFI_OFF);
 }

@@ -48,6 +48,9 @@ void aiSaveForm(WebServer &web) {
   load();
 }
 bool aiReady() { if (!loaded) load(); return cfg.url.length() && cfg.model.length(); }
+bool aiCanListen() { if (!loaded) load(); return cfg.sttUrl.length(); }
+static bool (*local)(const std::string &);
+void aiLocal(bool (*understood)(const std::string &)) { local = understood; }
 
 // ---------- HTTP ----------
 struct Buf : Stream {                            // réponse gardée en PSRAM (le son est volumineux)
@@ -150,6 +153,8 @@ static void task(void *) {
     if (said.empty()) { report(AI_LISTENING); said = listen(); }
     else report(AI_THINKING);
     if (said.empty()) report(AI_ERROR, "Je n'ai rien entendu.");
+    else if (local && local(said)) { delete j; busy = false; report(AI_COMMAND, said); continue; }   // ordre compris : pas d'IA
+    else if (j->system.empty() || !aiReady()) report(AI_ERROR, "Je n'ai pas compris.");
     else {
       bool claude = cfg.type == "anthropic";
       std::string body = aiBody(claude, cfg.model.c_str(), j->system, history, said);
@@ -185,7 +190,8 @@ bool aiSpeak(const std::string &text, int volume) {
   return true;
 }
 bool aiAsk(const std::string &system, const std::string &text, int volume) {
-  if (busy || WiFi.status() != WL_CONNECTED || !aiReady() || (text.empty() && !cfg.sttUrl.length())) return false;
+  if (!loaded) load();
+  if (busy || WiFi.status() != WL_CONNECTED || (text.empty() ? !cfg.sttUrl.length() : !aiReady())) return false;
   send(new Job{system, text, volume, false});
   return true;
 }

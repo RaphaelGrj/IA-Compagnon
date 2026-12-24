@@ -43,8 +43,19 @@ struct Companion {
   std::vector<HomeReaction> homeReactions;
   std::vector<HomeAction> homeActions;
   std::vector<HomeEntity> entities;
+  std::string progressState;     // capteur d'état de l'imprimante (facultatif)
   HomeEntity progress;           // capteur en % (impression 3D...) affiché en anneau ; id vide = aucun
+  std::string progressTime;      // capteur du temps restant (facultatif)
+  HomeEntity room;               // température d'une pièce, pour le point du matin (facultatif)
+  struct Tier { std::string expression = "content", move = "immobile"; std::vector<std::string> lines; };
+  Tier bond[4];                  // ce que débloquent les niveaux de complicité 2 à 5
   const HomeReaction *homeReaction(const std::string &id) const;
+  std::string todo, calendar;    // liste de courses et agenda de Home Assistant (facultatifs)
+  struct Watch { std::string id; char op = '='; std::string value; int minutes = 0; std::string text; };
+  std::vector<Watch> watches;    // il prévient quand la condition tient
+  struct Reminder { int at = -1, every = 0, day = 0; std::string expression, text; };   // at : minute du jour ; day : 1 lundi ... 7, 0 tous
+  std::vector<Reminder> reminders;
+  bool meet = false;             // saluer un autre compagnon proche
   std::vector<Care> care;
   std::vector<std::string> drunk;   // ce qu'il dit quand il a trop bu
   std::vector<std::string> high;    // ce qu'il dit quand il plane
@@ -142,7 +153,7 @@ bool keptBy(const std::string &list, const std::string &name);   // name est-il 
 
 // ---------- menu en bulles. Même calcul dans studio/index.html (bubbleLayout). ----------
 struct Spot { int x, y; };                                   // centre, en pixels de l'écran (466 x 466)
-std::vector<Spot> bubbleLayout(int n);                       // 1 à 9 bulles, en nid d'abeille
+std::vector<Spot> bubbleLayout(int n);                       // 1 à 10 bulles, en nid d'abeille
 int bubbleHit(const std::vector<Spot> &spots, int x, int y); // bulle touchée, ou -1
 
 // ---------- entités Home Assistant ----------
@@ -152,7 +163,104 @@ const char *haService(const std::string &id);                // « domaine/servi
 bool haOn(const HaState &s);                                 // allumé, ouvert, en lecture...
 std::string haShort(const HaState &s);                       // valeur courte à écrire dans la bulle
 int haPercent(const HaState &s);                             // 0 à 100, ou -1
-struct Progress { int last = -1; bool feed(int percent); };  // true quand le travail suivi vient de finir
+// état d'un travail (imprimante) : mots des intégrations Bambu Lab, Klipper (Moonraker), OctoPrint...
+enum { JOB_UNKNOWN, JOB_ACTIVE, JOB_PAUSED, JOB_DONE, JOB_FAILED, JOB_IDLE };
+int jobState(const HaState &s);
+int jobPercent(int percent, int job);                        // % à afficher, ou -1 quand rien n'est en cours
+enum { JOB_EV_NONE, JOB_EV_DONE, JOB_EV_STOPPED };
+struct Progress { int last = -1; bool seen = false, active = false; int feed(int percent, int job); };   // signale la fin ou l'arrêt
+
+int jobMinutes(const HaState &s);                            // temps restant en minutes, ou -1
+std::string durationText(int minutes, bool spoken = false);   // « 1 h 20 », « 45 min » ; spoken : en toutes lettres
+
+// ---------- minuteur, à la minute près ----------
+struct Countdown {
+  int minutes = 10;                      // durée réglée, 1 à 180
+  bool running = false, ringing = false;
+  uint32_t end = 0, rang = 0;            // fin prévue ; début de la sonnerie
+  float turned = 0;                      // degrés pas encore convertis en minutes
+  void add(int delta);                   // change la durée réglée
+  void turn(float degrees);              // tour du doigt sur le bord : 6° = 1 minute
+  void start(uint32_t now);
+  void stop();
+  int left(uint32_t now) const;          // secondes restantes
+  bool tick(uint32_t now);               // vrai une seule fois, quand le temps est écoulé
+};
+float dialAngle(int x0, int y0, int x1, int y1);   // angle parcouru autour du centre, en degrés (sens horaire : positif)
+std::string clockText(int seconds);                // « 9:05 », « 1:02:00 »
+
+// ---------- complicité : elle monte avec les jours passés ensemble et ne redescend jamais ----------
+struct Bond {
+  int points = 0, day = -1, today = 0;
+  int level() const;                     // 1 à 5
+  bool add(int n, int dayNow);           // 10 points par jour au plus ; vrai si un niveau est franchi
+};
+
+// ---------- commandes à la voix (ou tapées) : comprises par la carte, sans IA ----------
+enum { CMD_NONE, CMD_TIMER, CMD_TIMER_STOP, CMD_PRINT, CMD_ON, CMD_OFF, CMD_FOCUS, CMD_FOCUS_STOP, CMD_SHOP, CMD_AGENDA, CMD_PARK, CMD_CAR };
+struct Command { int kind = CMD_NONE, minutes = 0, entity = -1; std::string item; };
+std::string plainWords(const std::string &utf8);   // minuscules, sans accents ni ponctuation
+Command parseCommand(const std::string &said, const std::vector<HomeEntity> &entities);
+std::string haSetService(const std::string &id, bool on);   // « domaine/service » pour allumer ou éteindre, "" = impossible
+
+// ---------- souvenirs ----------
+struct Memory { int seen = -1, mealDay = -1, playDay = -1; char meal[24] = "", game[24] = ""; };
+int civilDay(int year, int month, int day);        // jours depuis 1970 : deux dates se soustraient
+void memoryNote(Memory &m, const Care &c, int today);
+std::string memoryLine(const Memory &m, int today, uint32_t rnd);   // "" s'il n'y a rien à raconter
+std::string missedLine(const Memory &m, int today);                 // après au moins deux jours sans le toucher
+
+// ---------- rappels : boire, pause, poubelles... ----------
+struct ReminderState { int day = -1, last = -1; };        // dernier jour (heure fixe) et dernière minute (périodique)
+bool reminderDue(const Companion::Reminder &r, ReminderState &s, int today, int minute);
+
+// ---------- concentration : 4 fois 25 minutes de travail et 5 de pause ----------
+enum { FOCUS_NONE, FOCUS_BREAK, FOCUS_WORK, FOCUS_DONE };
+struct Focus {
+  bool running = false, rest = false;
+  int round = 0;                         // 1 à 4
+  uint32_t end = 0;
+  void start(uint32_t now);
+  void stop() { running = false; }
+  int tick(uint32_t now);                // ce qui vient de commencer
+  int left(uint32_t now) const;
+};
+
+// ---------- surveillances de la maison ----------
+struct Watching { uint32_t since = 0; bool said = false; };
+bool watchFeed(Watching &w, const Companion::Watch &rule, const HaState &s, uint32_t now);   // vrai : à annoncer maintenant
+
+// ---------- agenda : l'entité calendrier de Home Assistant donne l'événement en cours ou le prochain ----------
+struct Appointment { bool known = false; int day = 0, minute = 0; std::string title; };
+Appointment appointmentParse(const std::string &json);
+std::string appointmentLine(const Appointment &a, int today);
+bool appointmentSoon(const Appointment &a, int today, int minute);      // dans le quart d'heure
+
+// ---------- voiture garée ----------
+struct Place { float lat = 0, lon = 0; bool known = false; };
+float distanceM(const Place &a, const Place &b);
+float bearingDeg(const Place &a, const Place &b);                       // 0 = nord, 90 = est
+std::string carLine(const Place &me, const Place &car, float course);   // course < 0 : on ne marche pas
+float nmeaCourse(const std::string &line);                              // cap en degrés, ou -1
+
+// ---------- vivant : bercement, rythme, petites occupations, rêves ----------
+struct Rocking {                         // balancement doux et régulier
+  float mean = 0;
+  bool init = false;
+  int side = 0, swings = 0;
+  uint32_t since = 0;
+  bool feed(float x, float y, float z, uint32_t now);   // vrai tant qu'on le berce
+};
+struct Beat {                            // coups réguliers au micro : de la musique
+  float floor = 100;
+  bool high = false, init = false;
+  uint32_t last = 0, gap = 0;
+  int count = 0;
+  bool feed(float rms, uint32_t now);    // vrai tant que le rythme tient
+};
+struct Activity { const char *expression, *move, *line; };
+Activity activityFor(int hour, uint32_t rnd);             // ce qu'il fait de lui-même selon l'heure (line peut être vide)
+std::string dreamLine(const Memory &m, uint32_t rnd);
 
 // ---------- heure et météo ----------
 int periodEvent(int hour);                                   // EV_bonjour, EV_midi, EV_bonsoir ou -1
@@ -161,6 +269,8 @@ struct Weather { bool known = false; int sky = SKY_NONE; float temp = 0; };
 Weather weatherParse(const std::string &json);               // réponse « current » d'Open-Meteo
 int weatherEvent(const Weather &w);                          // événement à jouer, ou -1
 const char *weatherName(int sky);
+// Point du matin : météo, température d'une pièce, impression. "" s'il n'y a rien à dire.
+std::string morningLine(const Weather &w, const std::string &room, const HaState &temp, const std::string &print);
 bool jsonNumber(const std::string &json, const char *key, float &out, size_t from = 0);
 bool nmeaPosition(const std::string &line, float &lat, float &lon);   // trame « RMC » avec position
 

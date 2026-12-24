@@ -67,7 +67,7 @@ def build(out=HERE / "dist"):
     shutil.rmtree(out, ignore_errors=True)
     out.mkdir(parents=True)
     data = {"events": model.EVENTS, "expressions": model.EXPRESSIONS, "fx": model.FX, "sounds": model.SOUNDS, "when": model.WHEN, "talk": model.TALK,
-            "views": model.VIEW_IMPORTANCE, "prefix": model.PREFIX, "moves": model.MOVES, "anims": anims.ANIMS, "sizes": model.SIZES, "default_move": model.DEFAULT_MOVE, "default_expr": model.DEFAULT_EXPR, "care_cats": model.CARE_CATS, "games": model.GAMES, "effects": model.EFFECTS, "default_care": model.DEFAULT_CARE, "default_drunk": model.DEFAULT_DRUNK, "boosts": model.BOOSTS, "ui_images": model.UI_IMAGES, "since_v2": model.SINCE_V2, "default_high": model.DEFAULT_HIGH, "menu": model.MENU, "default_phrases": model.DEFAULT_PHRASES, "phone": True}
+            "views": model.VIEW_IMPORTANCE, "prefix": model.PREFIX, "moves": model.MOVES, "anims": anims.ANIMS, "sizes": model.SIZES, "default_move": model.DEFAULT_MOVE, "default_expr": model.DEFAULT_EXPR, "care_cats": model.CARE_CATS, "games": model.GAMES, "effects": model.EFFECTS, "default_care": model.DEFAULT_CARE, "default_drunk": model.DEFAULT_DRUNK, "boosts": model.BOOSTS, "ui_images": model.UI_IMAGES, "since_v2": model.SINCE_V2, "default_high": model.DEFAULT_HIGH, "menu": model.MENU, "default_bond": model.DEFAULT_BOND, "default_reminders": model.DEFAULT_REMINDERS, "default_phrases": model.DEFAULT_PHRASES, "phone": True}
     (out / "data.js").write_text("window.MODEL = %s;\n" % json.dumps(data, ensure_ascii=False), encoding="utf-8")
     server.configure(ROOT)
     shutil.copy(HERE / "icons.js", out / "icons.js")
@@ -88,10 +88,17 @@ def build(out=HERE / "dist"):
     html = html[:a] + '<link rel="stylesheet" href="style.css">' + html[b + 8:]
     a, b = html.rindex("<script>"), html.rindex("</script>")
     js = html[a + 8:b]
-    cut = js.index("\n/* ---------- ", len(js) // 2)       # deux fichiers : chacun reste léger à mettre en ligne
-    (out / "app.js").write_text(js[:cut], encoding="utf-8")
-    (out / "app2.js").write_text(js[cut:], encoding="utf-8")
-    (out / "index.html").write_text(html[:a] + '<script src="app.js"></script>\n<script src="app2.js"></script>' + html[b + 9:], encoding="utf-8")
+    parts, rest = [], js                                 # plusieurs fichiers de moins de 64 Ko : chacun se met en ligne seul
+    while len(rest.encode()) > 60000:
+        cut = rest.rfind("\n/* ---------- ", 1, len(rest.encode()[:60000].decode(errors="ignore")))
+        if cut <= 0:
+            raise SystemExit("une partie de la page dépasse 60 Ko : ajoute un repère « /* ---------- » dedans")
+        parts.append(rest[:cut]); rest = rest[cut:]
+    names = ["app%s.js" % (i + 1 if i else "") for i in range(len(parts) + 1)]
+    for name, part in zip(names, parts + [rest]):
+        (out / name).write_text(part, encoding="utf-8")
+    tags = "\n".join('<script src="%s"></script>' % n for n in names)
+    (out / "index.html").write_text(html[:a] + tags + html[b + 9:], encoding="utf-8")
     for n in (192, 512):
         icon(n).save(out / ("icon-%d.png" % n))
     (out / "manifest.webmanifest").write_text(json.dumps({"name": "Studio Compagnon", "short_name": "Compagnon", "lang": "fr", "start_url": "./", "scope": "./",

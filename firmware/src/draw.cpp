@@ -197,6 +197,7 @@ void drawFace(const Companion &c, const std::string &expression, uint32_t now, c
   if (stage.woozy == 2) { dx += (int)(sinf(t * 0.8f) * 24); dy += (int)(sinf(t * 1.1f) * 6) + 6; }     // tout mou
   if (stage.woozy == 3) dy -= (int)fabsf(sinf(t * 14) * 12);                                          // secoué de rire
   if (stage.on) { dx = (int)stage.x + (int)lroundf(m.x); dy = (int)stage.y + (int)lroundf(m.y); }
+  dx += (int)lroundf(stage.px); dy += (int)lroundf(stage.py);
   float sx = life.sx, sy = life.sy;
   const Expr *rest = c.expr("neutre");
   if (rest && rest->frames.size() >= 3) sx = sy = 1;       // la respiration est déjà dessinée
@@ -264,8 +265,9 @@ void drawRing(int percent, const char *label, uint16_t accent) {
   drawCentered(t, 34, RGB565_WHITE);
 }
 void drawPill(const char *label, int y, uint16_t accent) {
-  canvas->drawRoundRect(183, y - 17, 100, 34, 17, accent);
   canvas->setFont(u8g2_font_helvB14_tf); canvas->setUTF8Print(true); canvas->setTextColor(RGB565_WHITE);
+  int w = width(label) + 36 > 100 ? width(label) + 36 : 100;
+  canvas->drawRoundRect(233 - w / 2, y - 17, w, 34, 17, accent);
   canvas->setCursor(233 - width(label) / 2, y + 6); canvas->print(label);
 }
 void drawSky(int sky, uint32_t now) {

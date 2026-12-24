@@ -139,6 +139,43 @@ def _lines(lst, chatter=False):
     return out
 
 
+# Complicité : ce que débloquent les niveaux 2 à 5 (expression, geste, phrases).
+DEFAULT_BOND = [{"expression": "content", "move": "salut", "phrases": ["Tiens, te revoilà ! Je commence à te reconnaître.", "On prend des habitudes, toi et moi."]},
+                {"expression": "content", "move": "saute", "phrases": ["Je t'ai gardé ma plus belle acrobatie.", "Toi, tu sais comment t'y prendre avec moi."]},
+                {"expression": "fermes_souriants", "move": "approche", "phrases": ["Approche... je te dis un secret : je t'aime bien.", "Je reconnaîtrais ta façon de taper entre mille."]},
+                {"expression": "fermes_souriants", "move": "tourne", "phrases": ["Ma boîte est petite, mais je n'en changerais plus.", "On fait une sacrée équipe, tous les deux."]}]
+
+
+def normalize_bond(b, ex):
+    out = []
+    for i, d in enumerate(DEFAULT_BOND):
+        x = b[i] if isinstance(b, list) and i < len(b) and isinstance(b[i], dict) else d
+        out.append({"expression": x.get("expression") if x.get("expression") in ex else "content",
+                    "move": x.get("move") if x.get("move") in MOVE_IDS else "immobile",
+                    "phrases": _phrases(x.get("phrases"), d["phrases"])[:10]})
+    return out
+
+
+# Rappels proposés, tous éteints : on coche ceux qu'on veut.
+DEFAULT_REMINDERS = [{"on": False, "at": "", "every": 90, "day": 0, "expression": "boit", "text": "Bois un verre d'eau !"},
+                     {"on": False, "at": "", "every": 60, "day": 0, "expression": "content", "text": "Pause ! Lève-toi et étire-toi."},
+                     {"on": False, "at": "19:00", "every": 0, "day": 2, "expression": "alertes", "text": "Les poubelles ! C'est ce soir."}]
+TIME_RE = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
+
+
+def normalize_reminders(r, ex):
+    out = []
+    for x in (r if isinstance(r, list) else DEFAULT_REMINDERS)[:8]:
+        if not isinstance(x, dict):
+            continue
+        at = str(x.get("at") or "")
+        at = at if TIME_RE.match(at) else ""
+        every = _int(x.get("every"), 0, 720, 0)
+        out.append({"on": bool(x.get("on")), "at": at, "every": 0 if at else (max(10, every) if every else 0), "day": _int(x.get("day"), 0, 7, 0),
+                    "expression": x.get("expression") if x.get("expression") in ex else "content", "text": _text(x.get("text"), 90)})
+    return out
+
+
 def normalize(d):
     """Renvoie un compagnon complet et sûr à partir d'un dictionnaire quelconque ; ValueError si ce n'en est pas un."""
     if not isinstance(d, dict) or d.get("format") != 1:
@@ -189,6 +226,9 @@ def normalize(d):
     out["home"] = normalize_home(d.get("home"), ex)
     out["care"] = normalize_care(d.get("care"), ex, out["private"])
     out["menu"] = normalize_menu(d.get("menu"))
+    out["bond"] = normalize_bond(d.get("bond"), ex)
+    out["reminders"] = normalize_reminders(d.get("reminders"), ex)
+    out["meet"] = bool(d.get("meet"))
     chat = d.get("chat") if isinstance(d.get("chat"), dict) else {}
     out["chat"] = {"enabled": bool(chat.get("enabled")), "persona": _text(chat.get("persona"), 600)}
     return out
@@ -202,9 +242,9 @@ MAX_CAT, MAX_CARE = 15, 48
 # Images du menu et des jauges ; chaque objet a en plus la sienne : i_<identifiant>.
 UI_IMAGES = [("m_parler", "Menu : Parler"), ("m_activites", "Menu : Activités"), ("m_manger", "Menu : Manger"), ("m_boire", "Menu : Boire"), ("m_fumer", "Menu : Fumer"),
              ("m_jauges", "Menu : Jauges"), ("m_reglages", "Menu : Réglages"), ("m_dormir", "Menu : Dormir"), ("m_lumiere", "Menu : Lumière"), ("m_son", "Menu : Son"), ("m_veille", "Menu : Veille"), ("m_bavardage", "Menu : Bavardage"),
-             ("m_maison", "Menu : Maison"), ("m_wifi", "Menu : Wi-Fi"), ("m_recevoir", "Menu : Recevoir"), ("g_bonheur", "Jauge : Bonheur"), ("g_humeur", "Jauge : Humeur"), ("g_faim", "Jauge : Faim"), ("g_soif", "Jauge : Soif")]
+             ("m_maison", "Menu : Maison"), ("m_minuteur", "Menu : Minuteur"), ("m_wifi", "Menu : Wi-Fi"), ("m_recevoir", "Menu : Recevoir"), ("g_bonheur", "Jauge : Bonheur"), ("g_humeur", "Jauge : Humeur"), ("g_faim", "Jauge : Faim"), ("g_soif", "Jauge : Soif")]
 # Bulles du menu principal, dans l'ordre d'origine. L'ordre et les noms se changent dans le Studio.
-MENU = [("parler", "Parler"), ("jeu", "Activités"), ("manger", "Manger"), ("boire", "Boire"), ("fumer", "Fumer"), ("jauges", "Jauges"), ("dormir", "Dormir"), ("maison", "Maison"), ("reglages", "Réglages")]
+MENU = [("parler", "Parler"), ("jeu", "Activités"), ("manger", "Manger"), ("boire", "Boire"), ("fumer", "Fumer"), ("jauges", "Jauges"), ("dormir", "Dormir"), ("maison", "Maison"), ("reglages", "Réglages"), ("minuteur", "Minuteur")]
 
 
 def normalize_menu(m):
@@ -322,6 +362,22 @@ def normalize_home(h, ex):
     pid = str(h.get("progress") or "").strip().lower()
     out["progress"] = pid if ENTITY_RE.match(pid) else ""
     out["progress_name"] = _text(h.get("progress_name"), 12)
+    sid = str(h.get("progress_state") or "").strip().lower()
+    out["progress_state"] = sid if ENTITY_RE.match(sid) else ""
+    for k in ("progress_time", "room"):
+        v = str(h.get(k) or "").strip().lower()
+        out[k] = v if ENTITY_RE.match(v) else ""
+    out["room_name"] = _text(h.get("room_name"), 12)
+    for k in ("todo", "calendar"):
+        v = str(h.get(k) or "").strip().lower()
+        out[k] = v if ENTITY_RE.match(v) else ""
+    out["watch"] = []
+    for w in (h.get("watch") if isinstance(h.get("watch"), list) else [])[:8]:
+        if not isinstance(w, dict):
+            continue
+        wid = str(w.get("id") or "").strip().lower()
+        out["watch"].append({"id": wid if ENTITY_RE.match(wid) else "", "op": w.get("op") if w.get("op") in ("=", ">", "<") else "=",
+                             "value": _text(w.get("value"), 24), "minutes": _int(w.get("minutes"), 0, 720, 0), "text": _text(w.get("text"), 90)})
     return out
 
 
@@ -333,7 +389,14 @@ def home_file(c):
     rows += [["HA", a["on"], a["webhook"], screen_text(a["label"]) or a["webhook"]] for a in h["actions"] if a["webhook"]]
     rows += [["HE", e["id"], screen_text(e["name"]) or e["id"].split(".")[1][:12]] for e in h["entities"] if e["id"]]
     if h["progress"]:
-        rows.append(["HP", h["progress"], screen_text(h["progress_name"]) or "Impression"])
+        more = [h["progress_state"], h["progress_time"]]
+        while more and not more[-1]:
+            more.pop()
+        rows.append(["HP", h["progress"], screen_text(h["progress_name"]) or "Impression"] + more)
+    if h["room"]:
+        rows.append(["HT", h["room"], screen_text(h["room_name"]) or "Pièce"])
+    rows += [[k, h[n]] for k, n in (("HL", "todo"), ("HC", "calendar")) if h[n]]
+    rows += [["HW", w["id"], w["op"], w["value"], w["minutes"], screen_text(w["text"])] for w in h["watch"] if w["id"] and w["value"] and w["text"]]
     return "".join("\t".join(str(v) for v in r) + "\n" for r in rows)
 
 
@@ -363,6 +426,14 @@ def device_file(c, have):
     rows += [["B", p["when"], p["level"], screen_text(p["text"])] for p in c["chatter"]]
     rows += [["A", int(c["chat"]["enabled"]), screen_text(c["chat"]["persona"])]]
     rows += [["M", x["id"], screen_text(x["name"])] for x in c["menu"]]
+    for r in c["reminders"]:
+        if r["on"] and r["text"] and (r["at"] or r["every"]):
+            at = int(r["at"][:2]) * 60 + int(r["at"][3:]) if r["at"] else -1
+            rows.append(["RM", at, r["every"], r["day"], r["expression"], screen_text(r["text"])])
+    rows += [["MT", int(c["meet"])]]
+    for level, t in enumerate(c["bond"], 2):
+        rows.append(["L", level, t["expression"], t["move"]])
+        rows += [["LP", level, screen_text(p)] for p in t["phrases"]]
     rows += [["Q", x["id"], x["cat"]] + [x[e] for e in EFFECTS] + [x["expression"], x["game"], x["boost"], screen_text(x["name"]), screen_text(x["text"])] for x in c["care"]["items"]]
     rows += [["QI", screen_text(t)] for t in c["care"]["drunk"]]
     rows += [["QH", screen_text(t)] for t in c["care"]["high"]]

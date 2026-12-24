@@ -24,9 +24,11 @@ size_t micRecord(int16_t *out, size_t max);                        // bloquant :
 void soundPcm(int16_t *pcm, size_t n, int rate, int volume);       // libère le tampon
 
 // conversation (ai.cpp)
-enum { AI_LISTENING, AI_THINKING, AI_REPLY, AI_ERROR };
+enum { AI_LISTENING, AI_THINKING, AI_REPLY, AI_ERROR, AI_COMMAND };
 void aiSaveForm(WebServer &web);
 bool aiReady();
+bool aiCanListen();                            // la transcription de la voix est réglée
+void aiLocal(bool (*understood)(const std::string &));   // phrases que la carte comprend seule, sans IA
 bool aiBusy();
 bool aiAsk(const std::string &system, const std::string &text, int volume);   // text vide = écouter au micro
 bool aiPoll(int &state, std::string &text);
@@ -48,11 +50,21 @@ void netSave(const String &ssid, const String &pass, const String &ssid2, const 
 void netSaveToken(const String &token);      // jeton d'accès Home Assistant (reste dans la carte)
 bool netHasToken();
 // entités Home Assistant : lues en tâche de fond, toutes les 5 s quand le panneau est ouvert
-void netHomeSetup(const std::string &url, const std::vector<HomeEntity> &entities, const std::string &progressId);
+void netHomeSetup(const Companion &c);
+HaState netHomeWatched(size_t index);        // état d'une entité surveillée
+Appointment netAppointment();                // événement en cours ou prochain de l'agenda
+void netTodo(const std::string &item);       // ajoute à la liste de courses
+bool netTodoFailed();                        // vrai une fois si Home Assistant a refusé
+void netMeet(const std::string &name);       // annonce ce compagnon aux voisins (ESP-NOW)
+std::string netPeer();                       // nom d'un voisin entendu, "" sinon
 void netHomeWatch(bool open);
 void netHomeCall(size_t index);              // touche une entité (allumer, éteindre...)
 HaState netHomeState(size_t index);
 HaState netHomeProgress();
+HaState netHomeJob();                        // état de l'imprimante
+HaState netHomeTime();                       // temps restant
+HaState netHomeRoom();                       // température de la pièce
+void netHomeSet(size_t index, bool on);      // allumer ou éteindre (commande à la voix)
 const char *netHomeError();                  // "" si tout va bien
 void netSetPosition(float lat, float lon);   // position du GPS, pour la météo
 Weather netWeather();                        // dernière météo reçue (Open-Meteo), known = false tant qu'il n'y en a pas
@@ -64,7 +76,7 @@ void netAction(const std::string &url, const std::string &body);   // appel d'un
 void receiveMode(bool hasCompanion, bool (*held)(), void (*setTime)(time_t));
 
 // dessin (draw.cpp)
-struct Stage { bool on = false; float x = 0, y = 0, zoom = 1; int woozy = 0; };   // place imposée (jeux) ; 1 ivre, 2 planant, 3 fou rire
+struct Stage { bool on = false; float x = 0, y = 0, zoom = 1; int woozy = 0; float px = 0, py = 0; };   // px, py : il glisse quand on penche la carte   // place imposée (jeux) ; 1 ivre, 2 planant, 3 fou rire
 extern Stage stage;
 bool drawIcon(const std::string &name, int cx, int cy, int size);   // image d'objet, de menu ou de jauge
 void drawAmbiance(const Companion &c, const std::string &expression, uint32_t now);   // fumée, rires

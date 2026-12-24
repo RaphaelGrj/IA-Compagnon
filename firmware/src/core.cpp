@@ -2,6 +2,8 @@
 #include <cstdio>
 #include <cmath>
 #include "core.h"
+#include <stdio.h>
+#include <initializer_list>
 #include <string.h>
 #include <math.h>
 #include <stdlib.h>
@@ -54,14 +56,22 @@ bool companionParse(const std::string &text, Companion &c) {
     else if (k == "HR" && n >= 5) c.homeReactions.push_back({f[1], f[2], f[3], f[4], n >= 6 ? f[5] : ""});
     else if (k == "HA" && n >= 3) c.homeActions.push_back({f[1], f[2], n >= 4 ? f[3] : f[2]});
     else if (k == "HE" && n >= 3) c.entities.push_back({f[1], f[2]});
-    else if (k == "HP" && n >= 3) c.progress = {f[1], f[2]};
+    else if (k == "HP" && n >= 3) { c.progress = {f[1], f[2]}; if (n >= 4) c.progressState = f[3]; if (n >= 5) c.progressTime = f[4]; }
+    else if (k == "HT" && n >= 3) c.room = {f[1], f[2]};
+    else if (k == "HL" && n >= 2) c.todo = f[1];
+    else if (k == "HC" && n >= 2) c.calendar = f[1];
+    else if (k == "HW" && n >= 6) c.watches.push_back({f[1], f[2].empty() ? '=' : f[2][0], f[3], num(f[4]), f[5]});
+    else if (k == "RM" && n >= 6) c.reminders.push_back({num(f[1]), num(f[2]), num(f[3]), f[4], f[5]});
+    else if (k == "MT" && n >= 2) c.meet = num(f[1]) != 0;
+    else if (k == "L" && n >= 4) { int l = num(f[1]) - 2; if (l >= 0 && l < 4) { c.bond[l].expression = f[2]; c.bond[l].move = f[3]; } }
+    else if (k == "LP" && n >= 3) { int l = num(f[1]) - 2; if (l >= 0 && l < 4) c.bond[l].lines.push_back(f[2]); }
     else if (k == "B" && n >= 4) c.chatter.push_back({num(f[2]), f[1], f[3]});
     else if (k == "Q" && n >= 14) c.care.push_back({f[1], f[2], f[12], f[9], f[10], f[13], num(f[3]), num(f[4]), num(f[5]), num(f[6]), num(f[7]), num(f[8]), f[11]});
     else if (k == "QH" && n >= 2) c.high.push_back(f[1]);
     else if (k == "M" && n >= 3) c.menu.push_back({f[1], f[2]});
     else if (k == "QI" && n >= 2) c.drunk.push_back(f[1]);
   }
-  if (c.menu.empty()) c.menu = {{"parler", "Parler"}, {"jeu", "Activités"}, {"manger", "Manger"}, {"boire", "Boire"}, {"fumer", "Fumer"}, {"jauges", "Jauges"}, {"dormir", "Dormir"}, {"maison", "Maison"}, {"reglages", "Réglages"}};
+  if (c.menu.empty()) c.menu = {{"parler", "Parler"}, {"jeu", "Activités"}, {"manger", "Manger"}, {"boire", "Boire"}, {"fumer", "Fumer"}, {"jauges", "Jauges"}, {"dormir", "Dormir"}, {"maison", "Maison"}, {"reglages", "Réglages"}, {"minuteur", "Minuteur"}};
   return version;
 }
 
@@ -291,13 +301,13 @@ float nmeaSpeedKmh(const std::string &line) {
 }
 
 std::vector<Spot> bubbleLayout(int n) {
-  static const int ROWS[10][3] = {{0}, {1}, {2}, {1, 2}, {2, 2}, {2, 3}, {3, 3}, {2, 3, 2}, {3, 2, 3}, {3, 3, 3}};
+  static const int ROWS[11][3] = {{0}, {1}, {2}, {1, 2}, {2, 2}, {2, 3}, {3, 3}, {2, 3, 2}, {3, 2, 3}, {3, 3, 3}, {3, 4, 3}};
   std::vector<Spot> out;
   if (n < 1) return out;
-  if (n > 9) n = 9;
+  if (n > 10) n = 10;
   int rows = 0; while (rows < 3 && ROWS[n][rows]) rows++;
   for (int r = 0; r < rows; r++) {
-    int k = ROWS[n][r], gap = n == 8 ? (k == 2 ? 130 : 118) : k == 3 ? 126 : n <= 4 ? 156 : 140;
+    int k = ROWS[n][r], gap = n == 10 ? 112 : n == 8 ? (k == 2 ? 130 : 118) : k == 3 ? 126 : n <= 4 ? 156 : 140;
     for (int i = 0; i < k; i++) out.push_back({233 + (2 * i - (k - 1)) * gap / 2, 222 + (2 * r - (rows - 1)) * (rows == 3 ? 112 : 124) / 2});
   }
   return out;
@@ -360,11 +370,39 @@ int haPercent(const HaState &s) {
   if (!s.known || !haNumber(s.state, v) || v < 0 || v > 100.5f) return -1;
   return (int)std::lround(v);
 }
-bool Progress::feed(int percent) {
-  if (percent < 0) return false;                       // injoignable : on garde la dernière valeur
-  bool done = last >= 1 && last < 100 && (percent >= 100 || (percent == 0 && last >= 98));
-  last = percent;
-  return done;
+int jobState(const HaState &s) {
+  if (!s.known) return JOB_UNKNOWN;
+  std::string t = s.state;
+  for (char &ch : t) if (ch >= 'A' && ch <= 'Z') ch += 32;
+  static const struct { const char *word; int job; } WORDS[] = {
+    {"printing", JOB_ACTIVE}, {"running", JOB_ACTIVE}, {"prepare", JOB_ACTIVE}, {"slicing", JOB_ACTIVE}, {"resuming", JOB_ACTIVE}, {"on", JOB_ACTIVE},
+    {"pause", JOB_PAUSED}, {"paused", JOB_PAUSED}, {"pausing", JOB_PAUSED},
+    {"finish", JOB_DONE}, {"finished", JOB_DONE}, {"complete", JOB_DONE}, {"completed", JOB_DONE},
+    {"failed", JOB_FAILED}, {"error", JOB_FAILED}, {"cancelled", JOB_FAILED}, {"canceled", JOB_FAILED}, {"cancelling", JOB_FAILED}, {"stopped", JOB_FAILED},
+    {"idle", JOB_IDLE}, {"standby", JOB_IDLE}, {"operational", JOB_IDLE}, {"off", JOB_IDLE}, {"ready", JOB_IDLE}};
+  for (const auto &w : WORDS) if (t == w.word) return w.job;
+  return JOB_UNKNOWN;                                  // mot inconnu : on se fie au pourcentage
+}
+int jobPercent(int percent, int job) {
+  if (job == JOB_ACTIVE || job == JOB_PAUSED) return percent;
+  return job == JOB_UNKNOWN && percent > 0 && percent < 100 ? percent : -1;
+}
+int Progress::feed(int percent, int job) {
+  if (job == JOB_UNKNOWN) {                            // sans capteur d'état, seul le pourcentage parle
+    if (seen || percent < 0) return JOB_EV_NONE;       // état ou mesure momentanément perdus : on attend
+    bool done = last >= 1 && last < 100 && (percent >= 100 || (percent == 0 && last >= 98));
+    last = percent;
+    return done ? JOB_EV_DONE : JOB_EV_NONE;
+  }
+  seen = true;
+  if (job == JOB_ACTIVE || job == JOB_PAUSED) {
+    active = true;
+    if (percent >= 0) last = percent;
+    return JOB_EV_NONE;
+  }
+  if (!active) return JOB_EV_NONE;
+  active = false;
+  return job == JOB_DONE || (job == JOB_IDLE && last >= 98) ? JOB_EV_DONE : JOB_EV_STOPPED;
 }
 Weather weatherParse(const std::string &json) {
   Weather w;
@@ -597,4 +635,391 @@ int wavData(const uint8_t *w, size_t n, size_t &from) {
     i += 8 + len + (len & 1);
   }
   return 0;
+}
+
+// ---------- temps restant d'impression ----------
+int jobMinutes(const HaState &s) {
+  if (!s.known || s.state.empty()) return -1;
+  const std::string &t = s.state;
+  if (t.find(':') != std::string::npos) {                   // « 1:20:00 » ; une date complète n'est pas comprise
+    int h = 0, m = 0; char extra = 0;
+    if (t.find('-') != std::string::npos || sscanf(t.c_str(), "%d:%d%c", &h, &m, &extra) < 2 || h < 0 || m < 0 || m > 59) return -1;
+    return h * 60 + m;
+  }
+  char *end = nullptr;
+  double v = strtod(t.c_str(), &end);
+  if (end == t.c_str() || *end || !(v >= 0)) return -1;
+  if (s.unit == "s") v /= 60; else if (s.unit == "h") v *= 60; else if (s.unit == "d") v *= 1440;
+  return v > 100000 ? -1 : (int)(v + 0.5);
+}
+std::string durationText(int minutes, bool spoken) {
+  int h = minutes / 60, m = minutes % 60;
+  if (!h) return std::to_string(m) + (spoken ? (m > 1 ? " minutes" : " minute") : " min");
+  std::string out = std::to_string(h) + (spoken ? (h > 1 ? " heures" : " heure") : " h");
+  if (m) out += std::string(" ") + (!spoken && m < 10 ? "0" : "") + std::to_string(m);
+  return out;
+}
+
+// ---------- minuteur ----------
+void Countdown::add(int delta) { minutes += delta; if (minutes < 1) minutes = 1; if (minutes > 180) minutes = 180; }
+void Countdown::turn(float degrees) {
+  turned += degrees;
+  int steps = (int)(turned / 6);
+  if (steps) { turned -= steps * 6; add(steps); }
+}
+void Countdown::start(uint32_t now) { running = true; ringing = false; end = now + (uint32_t)minutes * 60000u; }
+void Countdown::stop() { running = ringing = false; }
+int Countdown::left(uint32_t now) const { return running && (int32_t)(end - now) > 0 ? (int)((end - now + 999) / 1000) : 0; }
+bool Countdown::tick(uint32_t now) {
+  if (!running || (int32_t)(end - now) > 0) return false;
+  running = false; ringing = true; rang = now;
+  return true;
+}
+float dialAngle(int x0, int y0, int x1, int y1) {
+  float d = (atan2f((float)(y1 - 233), (float)(x1 - 233)) - atan2f((float)(y0 - 233), (float)(x0 - 233))) * 57.29578f;
+  while (d > 180) d -= 360;
+  while (d < -180) d += 360;
+  return d;
+}
+std::string clockText(int seconds) {
+  char b[16];
+  if (seconds >= 3600) snprintf(b, sizeof b, "%d:%02d:%02d", seconds / 3600, seconds / 60 % 60, seconds % 60);
+  else snprintf(b, sizeof b, "%d:%02d", seconds / 60, seconds % 60);
+  return b;
+}
+
+// ---------- complicité ----------
+int Bond::level() const { return points >= 240 ? 5 : points >= 120 ? 4 : points >= 60 ? 3 : points >= 20 ? 2 : 1; }
+bool Bond::add(int n, int dayNow) {
+  if (dayNow != day) { day = dayNow; today = 0; }
+  if (n > 10 - today) n = 10 - today;
+  if (n <= 0) return false;
+  int before = level();
+  today += n; points += n;
+  return level() > before;
+}
+
+// ---------- point du matin ----------
+std::string morningLine(const Weather &w, const std::string &room, const HaState &temp, const std::string &print) {
+  std::string out;
+  if (w.known) out += " Dehors " + std::to_string((int)lroundf(w.temp)) + "°, " + weatherName(w.sky) + ".";
+  std::string t = temp.known ? haShort(temp) : "?";
+  if (!room.empty() && t != "?" && t != "-") out += " " + room + " : " + t + ".";
+  if (!print.empty()) out += " " + print + ".";
+  return out.empty() ? "" : "Bonjour !" + out;
+}
+
+// ---------- commandes à la voix ----------
+std::string plainWords(const std::string &s) {
+  std::string out = " ";
+  auto space = [&] { if (out.back() != ' ') out += ' '; };
+  for (size_t i = 0; i < s.size(); i++) {
+    unsigned char c = (unsigned char)s[i];
+    if (c < 128) {
+      if (c >= 'A' && c <= 'Z') out += (char)(c + 32);
+      else if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')) out += (char)c;
+      else space();
+    } else if (c == 0xC3 && i + 1 < s.size()) {           // lettres accentuées (latin-1 en UTF-8)
+      unsigned char d = (unsigned char)s[++i] | 0x20;
+      if (d >= 0xA0 && d <= 0xA5) out += 'a'; else if (d == 0xA7) out += 'c'; else if (d >= 0xA8 && d <= 0xAB) out += 'e';
+      else if (d >= 0xAC && d <= 0xAF) out += 'i'; else if (d >= 0xB2 && d <= 0xB6) out += 'o'; else if (d >= 0xB9 && d <= 0xBC) out += 'u';
+    } else if (c == 0xC5 && i + 1 < s.size()) { unsigned char d = (unsigned char)s[++i]; if (d == 0x92 || d == 0x93) out += "oe"; }
+    else { space(); while (i + 1 < s.size() && ((unsigned char)s[i + 1] & 0xC0) == 0x80) i++; }
+  }
+  space();
+  return out;
+}
+static bool has(const std::string &text, const char *word) { return text.find(std::string(" ") + word + " ") != std::string::npos; }
+static bool hasAny(const std::string &text, std::initializer_list<const char *> words) { for (const char *w : words) if (has(text, w)) return true; return false; }
+// « ajoute du lait à la liste (de courses) » -> « lait ». "" si ce n'est pas ça. Les accents sont gardés.
+static std::string shopItem(const std::string &said) {
+  std::vector<std::string> words, plain;
+  std::string cur;
+  for (size_t i = 0; i <= said.size(); i++) {
+    char ch = i < said.size() ? said[i] : ' ';
+    if (ch == ' ' || ch == ',' || ch == '.' || ch == '!' || ch == '?') {
+      if (!cur.empty()) { words.push_back(cur); std::string p = plainWords(cur); plain.push_back(p.size() > 2 ? p.substr(1, p.size() - 2) : ""); cur.clear(); }
+    } else cur += ch;
+  }
+  size_t verb = words.size(), list = words.size();
+  for (size_t i = 0; i < words.size() && i < 4 && verb == words.size(); i++)
+    for (const char *v : {"ajoute", "ajouter", "rajoute", "rajouter", "mets", "mettre", "note", "noter"}) if (plain[i] == v) verb = i;
+  for (size_t i = verb + 1; i + 1 < words.size() && list == words.size(); i++) {
+    bool to = plain[i] == "a" || plain[i] == "sur" || plain[i] == "dans";
+    if (!to) continue;
+    if (plain[i + 1] == "la" && i + 2 < words.size() && plain[i + 2] == "liste") list = i;
+    else if (plain[i + 1] == "ma" && i + 2 < words.size() && plain[i + 2] == "liste") list = i;
+    else if (plain[i + 1] == "liste") list = i;
+  }
+  if (verb >= words.size() || list >= words.size()) return "";
+  size_t from = verb + 1;
+  while (from < list && (plain[from] == "du" || plain[from] == "des" || plain[from] == "de" || plain[from] == "la" || plain[from] == "un" || plain[from] == "une" || plain[from] == "le" || plain[from] == "les")) from++;
+  std::string out;
+  for (size_t i = from; i < list; i++) {
+    std::string w = words[i];
+    if (i == from) for (const char *p : {"l'", "d'", "l\xE2\x80\x99", "d\xE2\x80\x99", "L'", "D'"}) if (w.rfind(p, 0) == 0) { w = w.substr(std::string(p).size()); break; }
+    if (!w.empty()) out += (out.empty() ? "" : " ") + w;
+  }
+  return out.size() > 60 ? "" : out;
+}
+static int numberWord(const std::string &w) {
+  static const char *const N[] = {"zero", "un", "deux", "trois", "quatre", "cinq", "six", "sept", "huit", "neuf", "dix", "onze", "douze", "treize", "quatorze", "quinze", "seize"};
+  if (!w.empty() && w.size() < 5 && w.find_first_not_of("0123456789") == std::string::npos) return atoi(w.c_str());
+  if (w == "une") return 1;
+  for (int i = 0; i < 17; i++) if (w == N[i]) return i;
+  return w == "vingt" ? 20 : w == "trente" ? 30 : w == "quarante" ? 40 : w == "cinquante" ? 50 : w == "soixante" ? 60 : -1;
+}
+// durée dite : « 12 minutes », « vingt cinq minutes », « une heure et demie », « 1h20 », « un quart d'heure »
+static int spokenMinutes(const std::string &text) {
+  std::vector<std::string> w;
+  std::string cur;
+  for (char ch : text) {
+    bool digit = ch >= '0' && ch <= '9';
+    if (ch == ' ' || (!cur.empty() && digit != (cur.back() >= '0' && cur.back() <= '9'))) { if (!cur.empty()) w.push_back(cur); cur.clear(); }
+    if (ch != ' ') cur += ch;
+  }
+  int total = 0, value = -1;
+  bool hours = false, found = false;
+  for (size_t i = 0; i < w.size(); i++) {
+    int n = numberWord(w[i]);
+    if (n >= 0) {                                          // « vingt (et) cinq » s'additionnent
+      if (value >= 20 && value % 10 == 0 && n < 20) value += n; else if (value == 10 && n >= 7 && n <= 9) value += n; else value = n;
+    } else if (w[i] == "et" && value >= 20) continue;
+    else if (w[i] == "heure" || w[i] == "heures" || w[i] == "h") {
+      if (i >= 2 && w[i - 1] == "d" && w[i - 2] == "quart") { total += 15; found = true; }
+      else if (i >= 1 && (w[i - 1] == "demi" || w[i - 1] == "demie")) { total += 30; found = true; }
+      else if (value >= 0) { total += value * 60; found = hours = true; }
+      value = -1;
+    } else if (w[i] == "minute" || w[i] == "minutes" || w[i] == "min" || w[i] == "mn") {
+      if (value >= 0) { total += value; found = true; hours = false; }
+      value = -1;
+    } else if ((w[i] == "demie" || w[i] == "demi") && hours) { total += 30; hours = false; }
+    else if (w[i] != "et") value = -1;
+  }
+  if (hours && value > 0 && value < 60) total += value;    // « une heure vingt »
+  return found ? total : 0;
+}
+std::string haSetService(const std::string &id, bool on) {
+  std::string d = id.substr(0, id.find('.'));
+  if (d == "light" || d == "switch" || d == "input_boolean" || d == "fan" || d == "media_player") return d + (on ? "/turn_on" : "/turn_off");
+  if (d == "cover") return on ? "cover/open_cover" : "cover/close_cover";
+  if (on && (d == "scene" || d == "script")) return d + "/turn_on";
+  if (on && (d == "button" || d == "input_button")) return d + "/press";
+  return "";                                               // serrures, alarmes, capteurs : jamais à la voix
+}
+Command parseCommand(const std::string &said, const std::vector<HomeEntity> &entities) {
+  Command c;
+  std::string t = plainWords(said);
+  bool stop = hasAny(t, {"arrete", "annule", "stop", "coupe", "eteins", "eteint"});
+  if ((c.item = shopItem(said)).size()) { c.kind = CMD_SHOP; return c; }
+  if (hasAny(t, {"concentration", "pomodoro"}) || t.find(" on travaille ") != std::string::npos || t.find(" on bosse ") != std::string::npos) { c.kind = stop ? CMD_FOCUS_STOP : CMD_FOCUS; return c; }
+  bool car = has(t, "voiture");
+  if ((car && t.find(" ou est ") != std::string::npos) || t.find(" ou je suis gare ") != std::string::npos || t.find(" ou suis je gare ") != std::string::npos) { c.kind = CMD_CAR; return c; }
+  if (t.find(" je suis gare ") != std::string::npos || t.find(" j ai gare ") != std::string::npos || t.find(" voiture garee ici ") != std::string::npos) { c.kind = CMD_PARK; return c; }
+  if ((hasAny(t, {"rdv", "agenda"}) || t.find(" rendez vous ") != std::string::npos) && hasAny(t, {"prochain", "quand", "quel", "quoi", "ai", "agenda"})) { c.kind = CMD_AGENDA; return c; }
+  bool timer = hasAny(t, {"minuteur", "minuterie", "chrono", "chronometre", "timer"}) || t.find(" compte a rebours ") != std::string::npos;
+  int minutes = spokenMinutes(t);
+  if (!timer && minutes && t.find(" dans ") != std::string::npos && hasAny(t, {"previens", "rappelle", "sonne", "reveille"})) timer = true;
+  if (timer) {
+    c.kind = stop ? CMD_TIMER_STOP : CMD_TIMER;
+    c.minutes = minutes > 180 ? 180 : minutes;
+    if (c.kind == CMD_TIMER && !c.minutes) {              // « minuteur 12 » : des minutes
+      std::string w = t.substr(0, t.size() - 1);
+      int n = numberWord(w.substr(w.rfind(' ') + 1));
+      if (n > 0) c.minutes = n > 180 ? 180 : n;
+    }
+    return c;
+  }
+  if (hasAny(t, {"impression", "imprimante"}) && (t.find(" ou en ") != std::string::npos || hasAny(t, {"combien", "avancement", "reste", "temps", "pourcentage", "avance", "quand"}))) { c.kind = CMD_PRINT; return c; }
+  // « allume le salon » : un ordre (le verbe au début), et le nom d'une entité
+  std::vector<std::string> w;
+  for (size_t a = 1; a < t.size();) { size_t b = t.find(' ', a); w.push_back(t.substr(a, b - a)); a = b + 1; }
+  if (hasAny(t, {"pas", "ne", "n", "jamais"})) return c;     // « n'allume pas » n'est pas un ordre
+  int on = -1;
+  for (size_t i = 0; i < w.size() && i < 4 && on < 0; i++) {
+    if (w[i] == "je" || w[i] == "j") return c;
+    for (const char *v : {"allume", "allumer", "ouvre", "ouvrir", "active", "activer", "lance", "lancer"}) if (w[i] == v) on = 1;
+    for (const char *v : {"eteins", "eteint", "eteindre", "ferme", "fermer", "desactive", "desactiver", "coupe", "couper", "arrete"}) if (w[i] == v) on = 0;
+  }
+  if (on < 0) return c;
+  size_t best = 0;
+  int lights = 0, light = -1;
+  for (size_t i = 0; i < entities.size(); i++) {
+    std::string name = plainWords(entities[i].name);
+    if (name.size() > 2 && name.size() > best && t.find(name) != std::string::npos && !haSetService(entities[i].id, on == 1).empty()) { best = name.size(); c.entity = (int)i; }
+    if (entities[i].id.rfind("light.", 0) == 0) { lights++; light = (int)i; }
+  }
+  if (c.entity < 0 && lights == 1 && hasAny(t, {"lumiere", "lampe"})) c.entity = light;
+  if (c.entity >= 0) c.kind = on ? CMD_ON : CMD_OFF;
+  return c;
+}
+
+// ---------- souvenirs ----------
+int civilDay(int y, int m, int d) {
+  y -= m <= 2;
+  int era = y / 400, yoe = y - era * 400;
+  int doy = (153 * (m + (m > 2 ? -3 : 9)) + 2) / 5 + d - 1;
+  return era * 146097 + yoe * 365 + yoe / 4 - yoe / 100 + doy - 719468;
+}
+void memoryNote(Memory &m, const Care &c, int today) {
+  if (today <= 0) return;
+  if (c.cat == "manger" || c.cat == "boire") { m.mealDay = today; snprintf(m.meal, sizeof m.meal, "%s", c.name.c_str()); }
+  else if (c.cat == "jeu") { m.playDay = today; snprintf(m.game, sizeof m.game, "%s", c.name.c_str()); }
+}
+static std::string ago(int days) { return days == 1 ? "Hier" : "Il y a " + std::to_string(days) + " jours"; }
+std::string memoryLine(const Memory &m, int today, uint32_t rnd) {
+  std::vector<std::string> v;
+  int meal = m.mealDay < 0 ? 0 : today - m.mealDay, play = m.playDay < 0 ? 0 : today - m.playDay;
+  if (meal >= 1 && meal <= 7) v.push_back(ago(meal) + ", au menu : " + m.meal + ". J'y pense encore.");
+  if (play == 1) v.push_back(std::string("Hier on a joué : ") + m.game + ". Revanche ?");
+  if (play >= 2) v.push_back("Ça fait " + std::to_string(play) + " jours qu'on n'a pas joué...");
+  return v.empty() ? "" : v[rnd % v.size()];
+}
+std::string missedLine(const Memory &m, int today) {
+  int days = m.seen < 0 ? 0 : today - m.seen;
+  return days >= 2 ? "Te revoilà ! " + std::to_string(days) + " jours sans toi." : "";
+}
+
+// ---------- rappels ----------
+bool reminderDue(const Companion::Reminder &r, ReminderState &s, int today, int minute) {
+  if (today <= 0 || minute < 0 || (r.day && r.day != (today + 3) % 7 + 1)) return false;   // le 1er janvier 1970 était un jeudi
+  if (r.every > 0) {
+    int stamp = today * 1440 + minute;
+    if (s.last < 0 || minute < 8 * 60 || minute >= 22 * 60) { s.last = stamp; return false; }   // la nuit, rien ; on recompte le matin
+    if (stamp - s.last < r.every) return false;
+    s.last = stamp;
+    return true;
+  }
+  if (r.at < 0 || s.day == today || minute < r.at || minute > r.at + 5) return false;
+  s.day = today;
+  return true;
+}
+// ---------- concentration ----------
+void Focus::start(uint32_t now) { running = true; rest = false; round = 1; end = now + 25 * 60000u; }
+int Focus::tick(uint32_t now) {
+  if (!running || (int32_t)(now - end) < 0) return FOCUS_NONE;
+  if (rest) { rest = false; round++; end = now + 25 * 60000u; return FOCUS_WORK; }
+  if (round >= 4) { running = false; return FOCUS_DONE; }
+  rest = true; end = now + 5 * 60000u;
+  return FOCUS_BREAK;
+}
+int Focus::left(uint32_t now) const { return running && (int32_t)(end - now) > 0 ? (int)((end - now + 999) / 1000) : 0; }
+// ---------- surveillances ----------
+bool watchFeed(Watching &w, const Companion::Watch &rule, const HaState &s, uint32_t now) {
+  bool real = s.known && s.state != "unavailable" && s.state != "unknown", ok = false;
+  if (!real) return false;                                  // capteur muet : on garde ce qu'on savait
+  if (rule.op == '=') ok = s.state == rule.value;
+  else {
+    char *end = nullptr, *end2 = nullptr;
+    float v = strtof(s.state.c_str(), &end), ref = strtof(rule.value.c_str(), &end2);
+    ok = *end == 0 && !rule.value.empty() && *end2 == 0 && (rule.op == '>' ? v > ref : v < ref);
+  }
+  if (!ok) { w.since = 0; w.said = false; return false; }
+  if (!w.since) w.since = now ? now : 1;
+  if (w.said || now - w.since < (uint32_t)rule.minutes * 60000u) return false;
+  w.said = true;
+  return true;
+}
+// ---------- agenda ----------
+Appointment appointmentParse(const std::string &json) {
+  Appointment a;
+  std::string title = jsonString(json, "message"), start = jsonString(json, "start_time");
+  int y, m, d, h = 0, mi = 0;
+  if (title.empty() || sscanf(start.c_str(), "%d-%d-%d %d:%d", &y, &m, &d, &h, &mi) < 3) return a;
+  a.known = true; a.title = cleanText(title, 40); a.day = civilDay(y, m, d); a.minute = h * 60 + mi;
+  return a;
+}
+std::string appointmentLine(const Appointment &a, int today) {
+  if (!a.known || today <= 0 || a.day < today) return "";
+  char at[24];
+  snprintf(at, sizeof at, "%d h %02d", a.minute / 60, a.minute % 60);
+  std::string when = a.day == today ? "aujourd'hui" : a.day == today + 1 ? "demain" : "dans " + std::to_string(a.day - today) + " jours";
+  return "Rendez-vous " + when + " à " + at + " : " + a.title;
+}
+bool appointmentSoon(const Appointment &a, int today, int minute) {
+  if (!a.known || today <= 0 || minute < 0) return false;
+  int in = (a.day - today) * 1440 + a.minute - minute;
+  return in > 0 && in <= 15;
+}
+// ---------- voiture garée ----------
+static const float RAD = 0.01745329252f;
+float distanceM(const Place &a, const Place &b) {
+  float x = (b.lon - a.lon) * RAD * cosf((a.lat + b.lat) / 2 * RAD), y = (b.lat - a.lat) * RAD;
+  return sqrtf(x * x + y * y) * 6371000.0f;
+}
+float bearingDeg(const Place &a, const Place &b) {
+  float x = (b.lon - a.lon) * cosf((a.lat + b.lat) / 2 * RAD), y = b.lat - a.lat;
+  float d = atan2f(x, y) / RAD;
+  return d < 0 ? d + 360 : d;
+}
+std::string carLine(const Place &me, const Place &car, float course) {
+  if (!car.known) return "Tu ne m'as pas dit où tu étais garé.";
+  if (!me.known) return "Je cherche les satellites...";
+  float d = distanceM(me, car);
+  if (d < 15) return "La voiture est juste là !";
+  int rounded = d < 100 ? (int)lroundf(d / 5) * 5 : (int)lroundf(d / 10) * 10;
+  std::string far = d < 950 ? std::to_string(rounded) + " m" : std::to_string((int)(d / 1000)) + "," + std::to_string((int)(d / 100) % 10) + " km";
+  float b = bearingDeg(me, car);
+  if (course >= 0) {                                       // en marchant : par rapport à la direction suivie
+    float rel = fmodf(b - course + 360, 360);
+    const char *side = rel < 45 || rel >= 315 ? "devant toi" : rel < 135 ? "sur ta droite" : rel < 225 ? "derrière toi" : "sur ta gauche";
+    return "Voiture à " + far + ", " + side + ".";
+  }
+  static const char *const N[] = {"le nord", "le nord-est", "l'est", "le sud-est", "le sud", "le sud-ouest", "l'ouest", "le nord-ouest"};
+  return "Voiture à " + far + ", vers " + N[(int)((b + 22.5f) / 45) % 8] + ".";
+}
+float nmeaCourse(const std::string &line) {
+  std::vector<std::string> f = rmc(line);
+  if (f.size() < 9 || f[2] != "A" || f[8].empty()) return -1;
+  return (float)atof(f[8].c_str());
+}
+// ---------- bercement : l'axe x oscille doucement, une demi-oscillation toutes les 0,3 à 1,5 s ----------
+bool Rocking::feed(float x, float y, float z, uint32_t now) {
+  float mag = sqrtf(x * x + y * y + z * z);
+  if (!init) { init = true; mean = x; since = now; return false; }
+  mean += 0.01f * (x - mean);
+  float d = x - mean;
+  if (fabsf(mag - 1.0f) > 0.25f || fabsf(d) > 0.6f) { swings = 0; side = 0; return false; }   // trop brusque
+  int now_side = d > 0.06f ? 1 : d < -0.06f ? -1 : 0;
+  if (now_side && now_side != side) {
+    uint32_t half = now - since;
+    swings = side && half > 300 && half < 1500 ? swings + 1 : 0;
+    side = now_side; since = now;
+  }
+  if (side && now - since > 1500) { swings = 0; side = 0; }
+  return swings >= 6;
+}
+// ---------- rythme : des pics de son à intervalles réguliers (60 à 200 par minute) ----------
+bool Beat::feed(float rms, uint32_t now) {
+  if (!init) { init = true; floor = rms; return false; }
+  floor += (rms - floor) * (rms < floor ? 0.2f : 0.01f);
+  float over = floor * 1.6f > 500 ? floor * 1.6f : 500;
+  if (!high && rms > over) {
+    high = true;
+    uint32_t g = now - last;
+    if (last && g > 250 && g < 1100) {
+      if (gap && g > gap * 0.8f && g < gap * 1.2f) count++; else count = 0;
+      gap = g;
+      last = now;
+    } else if (!last || g >= 1100) { count = 0; gap = 0; last = now; }
+  } else if (rms < over * 0.75f) high = false;
+  if (last && now - last > 2000) { count = 0; gap = 0; last = 0; }
+  return count >= 6;
+}
+// ---------- petites occupations ----------
+Activity activityFor(int hour, uint32_t rnd) {
+  static const Activity MORNING[] = {{"mi_clos", "immobile", "Haaa... *bâille*"}, {"fermes", "saute", "Un, deux... je m'étire."}, {"content", "marche", ""}, {"boit", "immobile", "Petit café imaginaire."}};
+  static const Activity DAY[] = {{"concentres", "assis", "Je lis un truc passionnant."}, {"content", "marche", ""}, {"cherchent", "toque", "Toc toc. Il y a quelqu'un ?"}, {"fermes_souriants", "tourne", "La la la..."}};
+  static const Activity EVENING[] = {{"fermes", "assis", "Je repense à ma journée."}, {"mi_clos", "couche", "Je m'installe..."}, {"content", "salut", ""}, {"concentres", "assis", "Encore une page."}};
+  static const Activity NIGHT[] = {{"mi_clos", "couche", "Il est tard..."}, {"endormi", "couche", ""}, {"mi_clos", "immobile", "*bâille*"}};
+  if (hour >= 6 && hour < 11) return MORNING[rnd % 4];
+  if (hour >= 22 || (hour >= 0 && hour < 6)) return NIGHT[rnd % 3];
+  if (hour >= 18) return EVENING[rnd % 4];
+  return DAY[rnd % 4];
+}
+std::string dreamLine(const Memory &m, uint32_t rnd) {
+  std::vector<std::string> v = {"J'ai rêvé que l'écran était carré. Un cauchemar.", "J'ai rêvé que je sortais... et que je revenais pour la batterie."};
+  if (m.meal[0]) { v.push_back(std::string("J'ai rêvé d'un plat géant : ") + m.meal + ". Il me poursuivait."); v.push_back(std::string("Dans mon rêve, il pleuvait : ") + m.meal + ". Partout !"); }
+  if (m.game[0]) v.push_back(std::string("J'ai rêvé que je gagnais à « ") + m.game + " » mille fois de suite.");
+  return v[rnd % v.size()];
 }

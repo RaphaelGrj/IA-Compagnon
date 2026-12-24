@@ -56,7 +56,9 @@ sensor:
 4. Sur la carte : appui long → **Maison**. Une bulle teintée = allumé. Les capteurs affichent leur valeur.
    L'état est relu toutes les 5 secondes tant que le panneau est ouvert (il se ferme après 20 s sans toucher).
 
-**Impression 3D** : indique dans « Progression » le capteur en % fourni par l'intégration de ton imprimante.
+**Impression 3D** : indique dans « Progression » le capteur en % fourni par l'intégration de ton imprimante, et de
+préférence son capteur d'**état** (Bambu Lab : `running`, `pause`, `finish`, `failed` ; Klipper/Moonraker : `printing`,
+`paused`, `complete`, `cancelled`...). Avec lui, une impression annulée retire l'anneau et le compagnon le signale.
 Il est relu toutes les 20 secondes ; un anneau se remplit et le compagnon annonce la fin.
 
 **« Où en est l'impression ? »** : tant qu'elle tourne (entre 1 et 99 %), une simple tape sur le personnage lui fait
@@ -85,3 +87,41 @@ la réaction n'est pas instantanée et un geste peut être écrasé par le suiva
 ## À savoir
 - Wi-Fi allumé en permanence : l'autonomie sur batterie baisse nettement. La ligne « Maison » du menu permet de le couper.
 - La clé passe en clair sur ton réseau local : ne publie pas ces adresses sur internet.
+
+## Temps restant et point du matin
+
+Dans le Studio, onglet **Maison**, deux champs facultatifs :
+
+- **Temps restant** (carte Progression) : le capteur de durée restante de l'imprimante, en minutes, heures ou « 1:20:00 ». Une tape donne alors « 47 %, encore 1 h 20 ». Une heure de fin (date complète) n'est pas comprise.
+- **Point du matin** : un capteur de température. À la première tape entre 5 h et midi, le compagnon donne la météo, cette température et l'impression en cours.
+
+## Liste de courses, agenda et surveillances
+
+Onglet **Maison** du Studio, puis envoie sur la carte. Le jeton (partie 4) est nécessaire.
+
+- **Liste** : une entité `todo.…` (l'intégration « Liste de tâches locale » convient).
+- **Agenda** : une entité `calendar.…`. Home Assistant ne donne que l'événement en cours ou le prochain. Il le dit au point du matin, sur demande, et l'annonce 15 minutes avant.
+- **Surveillances** (8 au plus) : une entité, une condition (vaut, dépasse, passe sous), une durée et la phrase à dire. Par exemple `cover.garage` vaut `open` depuis 10 minutes. La valeur est l'état brut de Home Assistant (`on`, `off`, `open`, `closed`...). Il le dit une fois, puis attend que la condition cesse.
+
+L'état est relu toutes les 20 secondes.
+
+## Lui parler
+
+La carte comprend ces phrases toute seule, sans IA :
+
+| Tu dis | Il fait |
+|---|---|
+| « minuteur 12 minutes », « un minuteur d'une heure et demie », « préviens-moi dans 10 minutes » | lance le minuteur (180 min au plus) |
+| « annule le minuteur » | l'arrête |
+| « où en est l'impression ? » | dit le pourcentage et le temps restant |
+| « allume le salon », « ferme le volet » | agit sur l'entité qui porte ce nom dans le Studio |
+| « ajoute du lait à la liste » | ajoute à la liste de courses |
+| « quel est mon prochain rendez-vous ? » | lit l'agenda |
+| « on travaille », « arrête la concentration » | lance ou arrête la concentration |
+| « je suis garé ici », « où est la voiture ? » | retient la place, puis donne la distance |
+
+- Le nom à dire est le **nom court** de l'entité (rubrique Maison du Studio).
+- Serrures, alarmes et capteurs ne se commandent jamais à la voix.
+- Une phrase avec « pas » ou « ne » n'est pas prise pour un ordre.
+- À la voix, il faut avoir réglé l'adresse de transcription. L'IA n'est pas nécessaire pour ces ordres.
+- Tu peux aussi les taper depuis le téléphone, là où tu lui écris d'habitude.

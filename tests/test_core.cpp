@@ -115,7 +115,7 @@ int main(int argc, char **argv) {
     assert(g.over && g.score == 0);
     gameStart(g, GAME_DANCE, 0, 0); gameTap(g, 200, 200, 10, 2); assert(g.move == "salut"); gameUpdate(g, 30000, 0); assert(g.over);
     gameStart(g, GAME_CATCH, 0, 0); for (uint32_t x = 0; x < 20000; x += 100) gameUpdate(g, x, x); assert(g.over && g.score == 0); }
-  { for (int n = 1; n <= 9; n++) {                      // bulles : dans l'écran rond, sans se chevaucher
+  { for (int n = 1; n <= 10; n++) {                      // bulles : dans l'écran rond, sans se chevaucher
       auto s = bubbleLayout(n); assert((int)s.size() == n);
       for (int i = 0; i < n; i++) {
         float d = sqrtf((s[i].x - 233.f) * (s[i].x - 233) + (s[i].y - 233.f) * (s[i].y - 233));
@@ -129,7 +129,8 @@ int main(int argc, char **argv) {
     w.sky = SKY_RAIN; assert(weatherEvent(w) == EV_pluie);
     assert(!weatherParse("{\"error\":true}").known);
     float la, lo; assert(nmeaPosition("$GPRMC,123519,A,4807.038,N,01131.000,E,022.4,084.4,230394,003.1,W*6A", la, lo) && fabsf(la - 48.1173f) < .001f && fabsf(lo - 11.5167f) < .001f); }
-  { Companion h; assert(companionParse("V\t1\nI\tabc\tAbc\nH\t1\thttp://ha:8123\nHE\tlight.salon\tSalon\nHP\tsensor.x_progress\tImpression\n", h));
+  { Companion h; assert(companionParse("V\t1\nI\tabc\tAbc\nH\t1\thttp://ha:8123\nHE\tlight.salon\tSalon\nHP\tsensor.x_progress\tImpression\tsensor.x_status\n", h));
+    assert(h.progressState == "sensor.x_status");
     assert(h.entities.size() == 1 && h.entities[0].name == "Salon" && h.progress.id == "sensor.x_progress");
     HaState s = haParse("{\"entity_id\":\"light.salon\",\"state\":\"on\",\"attributes\":{\"friendly_name\":\"Salon\"}}");
     assert(s.known && haOn(s) && std::string(haService("light.salon")) == "homeassistant/toggle" && haShort(s) == "oui");
@@ -137,11 +138,82 @@ int main(int argc, char **argv) {
     assert(haShort(s) == "21.5°" && !haOn(s) && !*haService("sensor.t") && !*haService("lock.porte") && !*haService("alarm_control_panel.a"));
     s = haParse("{\"state\":\"47.6\",\"attributes\":{\"unit_of_measurement\":\"%\"}}"); assert(haPercent(s) == 48 && haShort(s) == "48%");
     assert(haShort(haParse("{\"state\":\"unavailable\"}")) == "?" && haPercent(haParse("{\"message\":\"Entity not found.\"}")) == -1);
-    Progress p; assert(!p.feed(100) && !p.feed(0) && !p.feed(40) && !p.feed(-1) && p.feed(100) && !p.feed(100));
-    Progress q; q.feed(99); assert(q.feed(0)); }
+    const int U = JOB_UNKNOWN;                          // sans capteur d'état
+    Progress p; assert(!p.feed(100, U) && !p.feed(0, U) && !p.feed(40, U) && !p.feed(-1, U) && p.feed(100, U) == JOB_EV_DONE && !p.feed(100, U));
+    Progress q; q.feed(99, U); assert(q.feed(0, U) == JOB_EV_DONE); }
+  { auto st = [](const char *w) { HaState s; s.known = true; s.state = w; return jobState(s); };
+    assert(st("RUNNING") == JOB_ACTIVE && st("printing") == JOB_ACTIVE && st("pause") == JOB_PAUSED && st("finish") == JOB_DONE && st("complete") == JOB_DONE);
+    assert(st("failed") == JOB_FAILED && st("cancelled") == JOB_FAILED && st("standby") == JOB_IDLE && st("unavailable") == JOB_UNKNOWN && jobState(HaState()) == JOB_UNKNOWN);
+    assert(jobPercent(47, JOB_ACTIVE) == 47 && jobPercent(0, JOB_ACTIVE) == 0 && jobPercent(47, JOB_FAILED) == -1 && jobPercent(47, JOB_IDLE) == -1 && jobPercent(100, JOB_UNKNOWN) == -1);
+    Progress p; assert(!p.feed(100, JOB_DONE));          // fini avant l'allumage : on ne l'annonce pas
+    assert(!p.feed(47, JOB_ACTIVE) && !p.feed(47, JOB_PAUSED) && !p.feed(-1, JOB_UNKNOWN) && p.feed(47, JOB_FAILED) == JOB_EV_STOPPED && p.last == 47 && !p.feed(47, JOB_IDLE));
+    assert(!p.feed(99, JOB_ACTIVE) && !p.feed(100, JOB_ACTIVE) && p.feed(100, JOB_DONE) == JOB_EV_DONE);
+    assert(!p.feed(30, JOB_ACTIVE) && p.feed(0, JOB_IDLE) == JOB_EV_STOPPED); }
+  { auto ha = [](const char *v, const char *u) { HaState s; s.known = true; s.state = v; s.unit = u; return s; };
+    assert(jobMinutes(ha("80", "min")) == 80 && jobMinutes(ha("1.5", "h")) == 90 && jobMinutes(ha("600", "s")) == 10 && jobMinutes(ha("1:20:00", "")) == 80);
+    assert(jobMinutes(ha("unknown", "")) == -1 && jobMinutes(ha("2026-12-24T10:00:00+00:00", "")) == -1 && jobMinutes(HaState()) == -1);
+    assert(durationText(80) == "1 h 20" && durationText(65) == "1 h 05" && durationText(45) == "45 min" && durationText(60) == "1 h" && durationText(61, true) == "1 heure 1" && durationText(1, true) == "1 minute");
+    Countdown t; t.add(-20); assert(t.minutes == 1); t.turn(4); assert(t.minutes == 1); t.turn(4); assert(t.minutes == 2); t.turn(-9); assert(t.minutes == 1); t.add(500); assert(t.minutes == 180);
+    t.minutes = 7; t.start(1000); assert(t.running && t.left(1000) == 420 && !t.tick(420999) && t.tick(421000) && t.ringing && !t.tick(422000) && t.left(422000) == 0);
+    t.stop(); assert(!t.ringing);
+    assert(clockText(545) == "9:05" && clockText(3720) == "1:02:00");
+    assert(fabsf(dialAngle(233, 33, 433, 233) - 90) < .1f && fabsf(dialAngle(33, 223, 33, 243) + 5.7f) < .2f);
+    Bond b; assert(b.level() == 1 && !b.add(8, 1) && !b.add(8, 1) && b.points == 10 && b.add(10, 2) && b.level() == 2 && !b.add(5, 2));
+    for (int d = 3; d < 40; d++) b.add(10, d);
+    assert(b.level() == 5);
+    Weather w; assert(morningLine(w, "Salon", HaState(), "").empty());
+    w.known = true; w.sky = SKY_RAIN; w.temp = 6.6f;
+    std::string m = morningLine(w, "Salon", ha("19.5", "°C"), "Impression : 47 %");
+    assert(m.find("Bonjour ! Dehors 7°") == 0 && m.find("Salon : 19.5°.") != std::string::npos && m.find("47 %.") != std::string::npos); }
+  { Companion h; assert(companionParse("V\t1\nI\tabc\tAbc\nHP\tsensor.p\tImpression\t\tsensor.reste\nHT\tsensor.salon\tSalon\nL\t3\trire\tsaute\nLP\t3\tHé !\n", h));
+    assert(h.progressState.empty() && h.progressTime == "sensor.reste" && h.room.id == "sensor.salon" && h.bond[1].move == "saute" && h.bond[1].lines.size() == 1); }
+  { std::vector<HomeEntity> e = {{"light.salon", "Salon"}, {"cover.volet", "Volet"}, {"lock.porte", "Porte"}, {"light.bureau", "Bureau"}};
+    auto p = [&](const char *s) { return parseCommand(s, e); };
+    assert(plainWords("Éteins-le, où ?") == " eteins le ou ");
+    assert(p("Minuteur 12 minutes").kind == CMD_TIMER && p("Minuteur 12 minutes").minutes == 12 && p("mets un minuteur de vingt-cinq minutes").minutes == 25);
+    assert(p("minuteur 7").minutes == 7 && p("Lance un minuteur d'une heure et demie").minutes == 90 && p("minuteur 1h20").minutes == 80 && p("un minuteur d'un quart d'heure").minutes == 15);
+    assert(p("préviens-moi dans 10 minutes").kind == CMD_TIMER && p("annule le minuteur").kind == CMD_TIMER_STOP && p("minuteur").minutes == 0);
+    assert(p("Où en est l'impression ?").kind == CMD_PRINT && p("j'aime bien mon imprimante").kind == CMD_NONE);
+    Command c = p("Allume le salon, s'il te plaît."); assert(c.kind == CMD_ON && c.entity == 0);
+    assert(p("tu peux éteindre le bureau").kind == CMD_OFF && p("tu peux éteindre le bureau").entity == 3 && p("ferme le volet").entity == 1);
+    assert(p("ouvre la porte").kind == CMD_NONE && p("je ferme le salon à clé").kind == CMD_NONE && p("n'allume pas le salon").kind == CMD_NONE && p("raconte-moi le salon").kind == CMD_NONE);
+    assert(p("allume la lumière").kind == CMD_NONE && parseCommand("allume la lumière", {{"light.x", "Plafond"}}).entity == 0);
+    assert(haSetService("cover.v", false) == "cover/close_cover" && haSetService("lock.p", true).empty() && haSetService("scene.s", false).empty());
+    assert(civilDay(1970, 1, 1) == 0 && civilDay(2027, 1, 1) - civilDay(2026, 12, 31) == 1 && civilDay(2028, 3, 1) - civilDay(2028, 2, 28) == 2);
+    Memory m; assert(memoryLine(m, 100, 0).empty() && missedLine(m, 100).empty());
+    Care pizza; pizza.cat = "manger"; pizza.name = "Pizza"; memoryNote(m, pizza, 100); assert(memoryLine(m, 100, 0).empty() && memoryLine(m, 101, 0) == "Hier, au menu : Pizza. J'y pense encore.");
+    Care jeu; jeu.cat = "jeu"; jeu.name = "Danse"; memoryNote(m, jeu, 90); assert(memoryLine(m, 110, 0).find("20 jours") != std::string::npos);
+    m.seen = 100; assert(missedLine(m, 101).empty() && missedLine(m, 103).find("3 jours") != std::string::npos); }
+  { auto p = [](const char *s) { return parseCommand(s, {}); };
+    assert(p("ajoute du lait à la liste de courses").kind == CMD_SHOP && p("ajoute du lait à la liste de courses").item == "lait");
+    assert(p("Mets des œufs frais sur la liste.").item == "œufs frais" && p("note de l'huile dans ma liste").item == "huile" && p("ajoute du lait").kind == CMD_NONE);
+    assert(p("mode concentration").kind == CMD_FOCUS && p("on travaille").kind == CMD_FOCUS && p("arrête la concentration").kind == CMD_FOCUS_STOP);
+    assert(p("je suis garé ici").kind == CMD_PARK && p("j'ai garé la voiture").kind == CMD_PARK && p("où est ma voiture ?").kind == CMD_CAR && p("où je suis garé").kind == CMD_CAR && p("je vais à la gare").kind == CMD_NONE);
+    assert(p("quel est mon prochain rendez-vous ?").kind == CMD_AGENDA && p("j'ai un rdv quand").kind == CMD_AGENDA);
+    Companion::Reminder water; water.every = 90; ReminderState rs; int thu = civilDay(2026, 12, 24);
+    assert(!reminderDue(water, rs, thu, 540) && !reminderDue(water, rs, thu, 600) && reminderDue(water, rs, thu, 630) && !reminderDue(water, rs, thu, 640) && !reminderDue(water, rs, thu, 1400));
+    Companion::Reminder bin; bin.at = 19 * 60; bin.day = 4; ReminderState bs;
+    assert(!reminderDue(bin, bs, thu + 1, 1140) && reminderDue(bin, bs, thu, 1141) && !reminderDue(bin, bs, thu, 1142) && reminderDue(bin, bs, thu + 7, 1140));
+    Focus f; f.start(0); assert(f.tick(1000) == FOCUS_NONE && f.tick(25 * 60000) == FOCUS_BREAK && f.tick(30 * 60000) == FOCUS_WORK && f.round == 2 && f.left(30 * 60000) == 1500);
+    f.round = 4; assert(f.tick(f.end) == FOCUS_DONE && !f.running);
+    Companion::Watch w{"sensor.lave", '=', "off", 2, "Linge fini !"}; Watching ws; HaState off{true, "off", ""}, on{true, "on", ""}, gone{true, "unavailable", ""};
+    assert(!watchFeed(ws, w, off, 1000) && !watchFeed(ws, w, gone, 2000) && watchFeed(ws, w, off, 121000) && !watchFeed(ws, w, off, 500000) && !watchFeed(ws, w, on, 600000) && !watchFeed(ws, w, off, 700000) && watchFeed(ws, w, off, 900000));
+    Companion::Watch hot{"sensor.t", '>', "25", 0, "Chaud"}; Watching hs; assert(!watchFeed(hs, hot, {true, "abc", ""}, 1) && watchFeed(hs, hot, {true, "26.5", "°C"}, 2));
+    Appointment a = appointmentParse(R"({"state":"off","attributes":{"message":"Dentiste","start_time":"2026-12-24 14:30:00"}})");
+    assert(a.known && appointmentLine(a, thu) == "Rendez-vous aujourd'hui à 14 h 30 : Dentiste" && appointmentLine(a, thu - 1).find("demain") != std::string::npos && appointmentLine(a, thu + 1).empty());
+    assert(appointmentSoon(a, thu, 14 * 60 + 20) && !appointmentSoon(a, thu, 14 * 60) && !appointmentSoon(a, thu, 15 * 60));
+    Place me{48.0f, 2.0f, true}, car{48.002f, 2.0f, true};
+    assert(fabsf(distanceM(me, car) - 222) < 5 && carLine(me, car, -1).find("vers le nord") != std::string::npos && carLine(me, car, 90).find("sur ta gauche") != std::string::npos && carLine(me, Place(), -1).find("pas dit") != std::string::npos);
+    Rocking r; bool rocked = false; for (int t = 0; t < 8000; t += 20) rocked = r.feed(0.3f * sinf(t * 6.2831853f / 1600), 0, 0.95f, t) || rocked; assert(rocked);
+    Rocking still; for (int t = 0; t < 8000; t += 20) assert(!still.feed(0.01f, 0, 1.0f, t));
+    Beat b; bool music = false; for (int t = 0; t < 8000; t += 50) music = b.feed(t % 500 < 100 ? 3000 : 200, t) || music; assert(music);
+    Beat talk; int at = 0; const int gaps[] = {300, 900, 350, 700, 1000, 400, 850, 300, 950, 500}; for (int g : gaps) { talk.feed(3000, at); assert(!talk.feed(200, at + 100)); at += g; }
+    for (int h = 0; h < 24; h++) assert(*activityFor(h, h).expression);
+    Memory m; assert(!dreamLine(m, 3).empty()); snprintf(m.meal, sizeof m.meal, "Pizza"); assert(dreamLine(m, 2).find("Pizza") != std::string::npos);
+    Companion c; assert(companionParse("V\t1\nRM\t-1\t90\t0\tboit\tBois !\nMT\t1\nHL\ttodo.courses\nHC\tcalendar.moi\nHW\tsensor.x\t=\toff\t2\tFini\n", c) && c.reminders.size() == 1 && c.reminders[0].every == 90 && c.meet && c.todo == "todo.courses" && c.calendar == "calendar.moi" && c.watches[0].minutes == 2); }
   for (int i = 1; i < argc; i++) {                      // fichiers générés par le Studio
     std::ifstream f(argv[i], std::ios::binary); std::stringstream ss; ss << f.rdbuf();
-    assert(companionParse(ss.str(), c) && c.exprs.size() >= 10 && c.care.size() >= 3 && !c.drunk.empty() && !c.high.empty() && c.menu.size() == 9 && gameByName(c.care.back().game) != GAME_NONE);
+    assert(companionParse(ss.str(), c) && c.exprs.size() >= 10 && c.care.size() >= 3 && !c.drunk.empty() && !c.high.empty() && c.menu.size() == 10 && !c.bond[0].lines.empty() && !c.bond[3].lines.empty() && gameByName(c.care.back().game) != GAME_NONE);
     for (int e = 0; e < EV_COUNT; e++) assert(pickLine(c, e, 0, 1) && c.expr(c.react[e].expression));
     printf("  %s : %zu expressions, lecture OK\n", c.name.c_str(), c.exprs.size());
   }
