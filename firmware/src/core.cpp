@@ -1275,6 +1275,119 @@ size_t voiceStart(const int16_t *s, size_t n) {
   return 0;
 }
 
+int Taps::feed(uint32_t now) {
+  n = n && n < 5 && now - last <= 500 ? n + 1 : 1;
+  last = now;
+  return n;
+}
+
+// ---------- téléphone ----------
+static void addUtf8(std::string &out, uint32_t c) {       // l'écran ne sait dessiner que le latin-1
+  if (c == 0x2018 || c == 0x2019) c = '\'';
+  else if (c == 0x201C || c == 0x201D) c = '"';
+  else if (c == 0x2013 || c == 0x2014) c = '-';
+  else if (c == 0x0153 || c == 0x0152) { out += c == 0x0153 ? "oe" : "OE"; return; }
+  else if (c == 0x2026) { out += "..."; return; }
+  else if (c == '\n' || c == '\t') c = ' ';
+  if (c < 32 || c > 255) return;                          // les émojis disparaissent
+  if (c < 128) out += (char)c; else { out += (char)(0xC0 | (c >> 6)); out += (char)(0x80 | (c & 63)); }
+}
+static int hexAt(const std::string &s, size_t i, int n) {
+  int v = 0;
+  for (int k = 0; k < n; k++) {
+    char c = i + k < s.size() ? s[i + k] : 0;
+    int d = c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : c >= 'A' && c <= 'F' ? c - 'A' + 10 : -1;
+    if (d < 0) return -1;
+    v = v * 16 + d;
+  }
+  return v;
+}
+// La valeur d'un champ : "texte" (avec échappements), atob("base64") ou un mot (nombre, true).
+static std::string field(const std::string &s, const char *key) {
+  std::string tag = std::string("\"") + key + "\":";
+  size_t i = 0;
+  bool quoted = false;                                     // on ne cherche jamais à l'intérieur d'un texte
+  for (;; i++) {
+    if (i >= s.size()) return "";
+    if (quoted) { if (s[i] == '\\') i++; else if (s[i] == '"') quoted = false; continue; }
+    if (s.compare(i, tag.size(), tag) == 0) break;
+    if (s[i] == '"') quoted = true;
+  }
+  i += tag.size();
+  std::string out;
+  if (s.compare(i, 6, "atob(\"") == 0) {
+    uint32_t bits = 0; int have = 0;
+    for (i += 6; i < s.size() && s[i] != '"' && s[i] != '='; i++) {
+      char c = s[i];
+      int d = c >= 'A' && c <= 'Z' ? c - 'A' : c >= 'a' && c <= 'z' ? c - 'a' + 26 : c >= '0' && c <= '9' ? c - '0' + 52 : c == '+' ? 62 : c == '/' ? 63 : -1;
+      if (d < 0) continue;
+      bits = (bits << 6) | d; have += 6;
+      if (have >= 8) { have -= 8; addUtf8(out, (bits >> have) & 255); }
+    }
+    return out;
+  }
+  if (i >= s.size() || s[i] != '"') {
+    while (i < s.size() && s[i] != ',' && s[i] != '}') out += s[i++];
+    return out;
+  }
+  for (i++; i < s.size() && s[i] != '"'; i++) {
+    unsigned char c = s[i];
+    if (c == '\\' && i + 1 < s.size()) {
+      char n = s[++i];
+      int v = -1;
+      if (n == 'x') { v = hexAt(s, i + 1, 2); if (v >= 0) i += 2; }
+      else if (n == 'u') { v = hexAt(s, i + 1, 4); if (v >= 0) i += 4; }
+      else v = n == 'n' || n == 'r' || n == 't' ? ' ' : (unsigned char)n;
+      if (v >= 0) addUtf8(out, v);
+    } else if (c < 128) addUtf8(out, c);
+    else {                                                 // déjà en UTF-8, ou un octet latin-1 brut
+      int extra = (c & 0xE0) == 0xC0 ? 1 : (c & 0xF0) == 0xE0 ? 2 : (c & 0xF8) == 0xF0 ? 3 : 0;
+      uint32_t v = extra ? c & (0x3F >> extra) : c;
+      bool ok = extra && i + extra < s.size();
+      for (int k = 1; ok && k <= extra; k++) { unsigned char d = s[i + k]; if ((d & 0xC0) != 0x80) ok = false; else v = (v << 6) | (d & 63); }
+      if (ok) i += extra; else v = c;
+      addUtf8(out, v);
+    }
+  }
+  return out;
+}
+
+PhoneMsg phoneParse(const std::string &line) {
+  PhoneMsg m;
+  size_t at = line.find("setTime(");
+  if (at != std::string::npos && line.find("GB(") == std::string::npos) {
+    long long t = atoll(line.c_str() + at + 8);
+    size_t z = line.find("setTimeZone(");
+    double zone = z == std::string::npos ? 0 : atof(line.c_str() + z + 12);
+    if (t > 1700000000 && zone > -15 && zone < 15) { m.kind = PH_TIME; m.time = t + (long long)(zone * 3600); }
+    return m;
+  }
+  at = line.find("GB({");
+  if (at == std::string::npos) return m;
+  std::string s = line.substr(at + 3);
+  std::string t = field(s, "t");
+  m.id = atol(field(s, "id").c_str());
+  if (t == "notify") {
+    m.kind = PH_NOTIFY;
+    m.app = field(s, "src"); m.title = field(s, "title"); m.body = field(s, "body");
+    if (m.title.empty()) m.title = field(s, "sender");
+    if (m.title.empty()) m.title = field(s, "subject");
+  } else if (t == "notify-") m.kind = PH_GONE;
+  else if (t == "call") {
+    std::string cmd = field(s, "cmd");
+    if (cmd == "incoming") { m.kind = PH_CALL; m.title = field(s, "name"); if (m.title.empty()) m.title = field(s, "number"); }
+    else if (cmd == "accept" || cmd == "start" || cmd == "end" || cmd == "reject") m.kind = PH_CALL_END;
+  } else if (t == "find") { m.kind = PH_FIND; m.on = field(s, "n") == "true"; }
+  return m;
+}
+
+std::string phoneLine(const PhoneMsg &m, bool showText) {
+  std::string line = cleanText(m.app.empty() ? std::string("Téléphone") : m.app, 24);
+  if (!m.title.empty()) line += " : " + cleanText(m.title, 40);
+  if (showText && !m.body.empty()) line += " - " + cleanText(m.body, 90);
+  return line;
+}
+
 // ---------- journal ----------
 void dayRoll(DayLog &log, int today) { if (today > 0 && log.day != today) { log = DayLog(); log.day = today; } }
 static void count(std::string &out, int n, const char *one, const char *many) {

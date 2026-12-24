@@ -275,6 +275,24 @@ struct Rocking {
   uint32_t since = 0;
   bool feed(float x, float y, float z, uint32_t now);   // vrai tant qu'on le berce
 };
+// Tapes rapprochées : renvoie 1, 2, 3... tant qu'elles se suivent. Une seule tape n'agit pas sur lui.
+struct Taps {
+  int n = 0;
+  uint32_t last = 0;
+  int feed(uint32_t now);
+  void reset() { n = 0; }
+};
+// Ce qu'envoie le téléphone (protocole « Bangle.js » de Gadgetbridge), une ligne à la fois.
+enum { PH_NONE, PH_NOTIFY, PH_GONE, PH_CALL, PH_CALL_END, PH_TIME, PH_FIND };
+struct PhoneMsg {
+  int kind = PH_NONE;
+  long id = 0;
+  std::string app, title, body;                 // appel : title = qui appelle ; PH_FIND : on = sonner
+  long long time = 0;                           // PH_TIME : secondes, déjà à l'heure locale
+  bool on = false;
+};
+PhoneMsg phoneParse(const std::string &line);
+std::string phoneLine(const PhoneMsg &m, bool showText);   // ce qu'il annonce
 struct Beat {
   int level = 2;                         // sensibilité, 1 à 3                            // coups réguliers au micro : de la musique
   float floor = 100;

@@ -175,7 +175,7 @@ function vPerso() {
       <p class="hint">Chaque réplique peut exiger un niveau de confiance (onglet Réactions) : de nouvelles phrases apparaissent à mesure qu'il te connaît.</p></div>
     <div class="card"><h2>Complicité (ce qu'il débloque avec toi)</h2><p class="hint">La complicité monte quand on s'occupe de lui (tape, caresse, repas, jeu), 10 points par jour au plus, et ne redescend jamais : niveau 2 à 20 points, 3 à 60, 4 à 120, 5 à 240. De temps en temps, il prend alors l'une de ces habitudes : une phrase et un geste.</p>
       ${D.bond.map((t, i) => `<h3 style="margin:10px 0 4px">Niveau ${i + 2}</h3><div class="row"><label>Expression <select data-p="bond.${i}.expression">${opts(Object.keys(D.expressions).map(n => [n, L(n)]), t.expression)}</select></label><label>Geste <select data-p="bond.${i}.move">${opts(S.model.moves, t.move)}</select></label></div><textarea rows="3" data-bond="${i}" placeholder="Une phrase par ligne">${esc(t.phrases.join("\n"))}</textarea>`).join("")}</div>
-      <div class="card"><h2>Rappels</h2><p class="hint">Il mime, sonne et attend une tape pour confirmer (il insiste trois fois). Soit à heure fixe, soit toutes les X minutes entre 8 h et 22 h. La carte doit être à l'heure.</p>
+      <div class="card"><h2>Rappels</h2><p class="hint">Il mime, sonne et attend deux tapes pour confirmer (il insiste trois fois). Soit à heure fixe, soit toutes les X minutes entre 8 h et 22 h. La carte doit être à l'heure.</p>
       ${D.reminders.map((r, i) => `<div class="row"><label><input type="checkbox" data-p="reminders.${i}.on" ${r.on ? "checked" : ""}> Actif</label><input class="grow" data-p="reminders.${i}.text" value="${esc(r.text)}" maxlength="90" placeholder="Phrase du rappel"><button class="b sec s" data-rem="${i}">✕</button></div>
         <div class="row"><label>Heure <input type="time" data-p="reminders.${i}.at" value="${esc(r.at)}"></label><label>ou toutes les (min) <input type="number" min="0" max="720" data-p="reminders.${i}.every" value="${r.every}" style="width:74px"></label><label>Jour <select data-p="reminders.${i}.day">${opts(["tous les jours", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche"].map((n, k) => [k, n]), +r.day)}</select></label><label>Mime ${`<select data-p="reminders.${i}.expression">${opts(Object.keys(D.expressions).map(n => [n, L(n)]), r.expression)}</select>`}</label></div>`).join("")}
       <div class="row"><button class="b sec s" id="addrem" ${D.reminders.length >= 8 ? "disabled" : ""}>＋ Rappel</button></div></div>
@@ -312,8 +312,8 @@ function sheetPrompt(n) {
     + side(n) + held(n) + "\n" + base() + "\n" + (en ? "Frames (small, progressive changes between neighbours; head size and position stay stable):" : "Images (petits changements progressifs ; la tête garde la même taille et la même place) :") + "\n" + p.map((x, i) => `${i + 1}. ${x}`).join("\n");
 }
 // Icônes : une image carrée par objet ou bulle, nommée comme le fichier attendu (« Importer plusieurs fichiers » les range).
-const ICON_HINT = { m_lieux: ["map location pin", "repère de carte"], m_capteurs: ["small radar gauge", "petit radar"], m_costume: ["red Santa hat", "bonnet de Noël"], m_apropos: ["letter i inside a circle", "lettre i dans un rond"], i_labyrinthe: ["small round maze with a star in the middle", "petit labyrinthe rond avec une étoile"], m_outils: ["small toolbox", "petite boîte à outils"], m_reveil: ["twin bell alarm clock", "réveil à deux cloches"], m_veilleuse: ["glowing crescent moon night light", "veilleuse en croissant de lune"], m_blague: ["laughing speech bubble", "bulle qui rit"], m_devinette: ["big question mark", "gros point d'interrogation"], m_de: ["white die showing five", "dé blanc montrant cinq"], m_piece: ["golden coin with a star", "pièce d'or avec une étoile"], m_pas: ["two footprints", "deux empreintes de pas"], m_dates: ["calendar page with a heart", "page de calendrier avec un cœur"], i_chifumi: ["hand making the scissors sign", "main qui fait ciseaux"], i_simon: ["round toy with four colored quarters", "jouet rond à quatre quartiers colorés"], i_boule: ["purple crystal ball with stars", "boule de cristal violette"], i_perroquet: ["colorful parrot head", "tête de perroquet colorée"], i_chaudfroid: ["half red half blue thermometer", "thermomètre rouge et bleu"], m_niveau: ["spirit level with a green bubble", "niveau à bulle vert"], m_respirer: ["soft blue concentric breathing circles", "cercles de respiration bleus"], m_compteur: ["hand tally counter", "compteur à main"], m_message: ["microphone with a heart", "micro avec un cœur"] };
-const NEW_ICONS = ["i_labyrinthe", "m_lieux", "m_capteurs", "m_costume", "m_apropos", "i_chifumi", "m_outils", "m_reveil", "m_veilleuse", "m_blague", "m_devinette", "m_de", "m_piece", "m_pas", "m_dates", "i_simon", "i_boule", "i_perroquet", "i_chaudfroid", "m_niveau", "m_respirer", "m_compteur", "m_message"];
+const ICON_HINT = { m_telephone: ["smartphone with a small bluetooth symbol", "téléphone avec un petit symbole Bluetooth"], m_lieux: ["map location pin", "repère de carte"], m_capteurs: ["small radar gauge", "petit radar"], m_costume: ["red Santa hat", "bonnet de Noël"], m_apropos: ["letter i inside a circle", "lettre i dans un rond"], i_labyrinthe: ["small round maze with a star in the middle", "petit labyrinthe rond avec une étoile"], m_outils: ["small toolbox", "petite boîte à outils"], m_reveil: ["twin bell alarm clock", "réveil à deux cloches"], m_veilleuse: ["glowing crescent moon night light", "veilleuse en croissant de lune"], m_blague: ["laughing speech bubble", "bulle qui rit"], m_devinette: ["big question mark", "gros point d'interrogation"], m_de: ["white die showing five", "dé blanc montrant cinq"], m_piece: ["golden coin with a star", "pièce d'or avec une étoile"], m_pas: ["two footprints", "deux empreintes de pas"], m_dates: ["calendar page with a heart", "page de calendrier avec un cœur"], i_chifumi: ["hand making the scissors sign", "main qui fait ciseaux"], i_simon: ["round toy with four colored quarters", "jouet rond à quatre quartiers colorés"], i_boule: ["purple crystal ball with stars", "boule de cristal violette"], i_perroquet: ["colorful parrot head", "tête de perroquet colorée"], i_chaudfroid: ["half red half blue thermometer", "thermomètre rouge et bleu"], m_niveau: ["spirit level with a green bubble", "niveau à bulle vert"], m_respirer: ["soft blue concentric breathing circles", "cercles de respiration bleus"], m_compteur: ["hand tally counter", "compteur à main"], m_message: ["microphone with a heart", "micro avec un cœur"] };
+const NEW_ICONS = ["i_labyrinthe", "m_lieux", "m_capteurs", "m_costume", "m_apropos", "i_chifumi", "m_outils", "m_reveil", "m_veilleuse", "m_blague", "m_devinette", "m_de", "m_piece", "m_pas", "m_dates", "i_simon", "i_boule", "i_perroquet", "i_chaudfroid", "m_niveau", "m_respirer", "m_compteur", "m_message", "m_telephone"];
 function iconList() {
   const en = iaLang === "en", items = D.care.items.map(x => ["i_" + x.id, x.name]), ui = S.model.ui_images.map(([n, l]) => [n, l.replace("Menu : ", "").replace("Jauge : ", en ? "gauge: " : "jauge ")]);
   return [...items, ...ui].map(([n, l]) => ({ file: n + ".png", name: n, text: ICON_HINT[n]?.[en ? 0 : 1] || l }));
@@ -615,7 +615,7 @@ function vMaison() {
       <div class="row"><label>Nom <input data-p="home.progress_name" value="${esc(h.progress_name || "")}" maxlength="12" placeholder="Impression" style="width:130px"></label><input class="grow" data-p="home.progress" value="${esc(h.progress || "")}" maxlength="96" placeholder="sensor.imprimante_progression" autocapitalize="off" autocomplete="off" spellcheck="false"></div>
       <p class="hint">Conseillé : le capteur d'<b>état</b> de l'imprimante. Sans lui, une impression annulée laisse l'anneau affiché. Avec lui, l'anneau disparaît, le compagnon signale l'arrêt, et il n'annonce « terminé » que quand l'imprimante le dit.</p>
       <div class="row"><label class="grow">État <input data-p="home.progress_state" value="${esc(h.progress_state || "")}" maxlength="96" placeholder="sensor.imprimante_etat" autocapitalize="off" autocomplete="off" spellcheck="false" style="width:100%"></label></div>
-      <p class="hint">Facultatif : le capteur du <b>temps restant</b> (en minutes, heures ou « 1:20:00 »). Une tape donne alors « 47 %, encore 1 h 20 ».</p>
+      <p class="hint">Facultatif : le capteur du <b>temps restant</b> (en minutes, heures ou « 1:20:00 »). Deux tapes donnent alors « 47 %, encore 1 h 20 ».</p>
       <div class="row"><label class="grow">Temps restant <input data-p="home.progress_time" value="${esc(h.progress_time || "")}" maxlength="96" placeholder="sensor.imprimante_temps_restant" autocapitalize="off" autocomplete="off" spellcheck="false" style="width:100%"></label></div></div>
     <div class="card"><h2>Point du matin</h2><p class="hint">À ta première tape entre 5 h et midi, il donne la météo (Wi-Fi), la température d'une pièce et l'impression en cours. La pièce est facultative.</p>
       <div class="row"><label>Nom <input data-p="home.room_name" value="${esc(h.room_name || "")}" maxlength="12" placeholder="Salon" style="width:130px"></label><input class="grow" data-p="home.room" value="${esc(h.room || "")}" maxlength="96" placeholder="sensor.salon_temperature" autocapitalize="off" autocomplete="off" spellcheck="false"></div></div>
@@ -1135,7 +1135,7 @@ function alive(id) {                                            // boutons d'ess
   else if (id === "saison") { if (!D.behave.season) return toast("Les fêtes de saison sont coupées dans Personnalité", true); sim.season = (sim.season + 1) % 3; toast(["Hors saison", "Décembre", "Fin octobre"][sim.season]); if (sim.season) announce(SEASON_LINES[sim.season][sim.nagAt++ % 4], "content", "salut", "bip", 6000); }
   else if (id === "chezmoi") announce(setHome(), "content", "salut", "chirp", 5000);
   else if (id === "partir") { if (!sim.home.known) setHome(); sim.home.far = 900; announce("Bonne route !", "content", "salut", "bip", 4000); }
-  else if (id === "rentrer") { if (!sim.home.far) return toast("Il faut d'abord partir", true); sim.home.far = 0; announce(sim.notes.length ? "Te voilà rentré ! J'ai un mot pour toi, touche-moi." : "Te voilà ! Bienvenue à la maison.", "content", "saute", "melodie", 12000); }
+  else if (id === "rentrer") { if (!sim.home.far) return toast("Il faut d'abord partir", true); sim.home.far = 0; announce(sim.notes.length ? "Te voilà rentré ! J'ai un mot pour toi, tape deux fois." : "Te voilà ! Bienvenue à la maison.", "content", "saute", "melodie", 12000); }
   else if (id === "lumiere") { if (!D.home.enabled || !D.home.night) return toast("Règle la « Lumière du soir » dans l'onglet Maison", true); if (!sim.asleep) announce("Tu éteins ? Alors bonne nuit...", "mi_clos", "couche", "ronron", 8000); }
   else if (id === "rappel") {
     const all = D.reminders.filter(r => r.text), on = all.filter(r => r.on), list = on.length ? on : all;
@@ -1149,13 +1149,47 @@ function alive(id) {                                            // boutons d'ess
   else if (id === "marcher") { if (sim.car.known) sim.car.far += 100; announce(carText(), "cherchent", "marche", "bip", 5000); }
   else if (id === "copain") announce("Oh ! Salut Copain !", "content", "salut", "chirp", 8000);
   else if (id === "sonne") ringAlarm();
+  else if (id === "notif") phoneNotify();
+  else if (id === "appel") phoneCall();
   else if (id === "pas500") walk(500);
   else if (id === "lundi") weekdayMood();
+}
+// Le téléphone : mêmes règles que sur la carte (handlePhone).
+const tel = { on: true, text: false, queue: [], call: 0, caller: "", quiet: false, rang: 0 };
+const PHONE_DEMO = [["WhatsApp", "Camille", "On mange ensemble ce midi ?"], ["Snapchat", "Alex", "t'envoie un Snap"], ["SMS", "Maman", "Appelle-moi quand tu peux"], ["Gmail", "La mairie", "Votre rendez-vous de lundi"]];
+function phoneNotify() {
+  if (!tel.on) return toast("Active d'abord le téléphone (Outils)", true);
+  if (sim.asleep) return toast("Il dort : le téléphone s'en charge");
+  tel.queue.push(PHONE_DEMO[Math.floor(Math.random() * PHONE_DEMO.length)]); if (tel.queue.length > 5) tel.queue.shift();
+}
+function phoneCall() {
+  if (!tel.on) return toast("Active d'abord le téléphone (Outils)", true);
+  if (sim.asleep) return toast("Il dort : le téléphone s'en charge");
+  setMode("appel"); tel.call = performance.now(); tel.caller = "Camille"; tel.quiet = false; tel.rang = 0; sim.until = 0; sim.rec = "";
+}
+function phoneTick(ms) {
+  if (sim.mode === "appel") {
+    if (!tel.quiet && ms - tel.rang > 2000) { tel.rang = ms; if ($("#snd")?.checked) beep("melodie"); }
+    if (ms - tel.call > 45000) sim.mode = "";
+    return;
+  }
+  if (sim.asleep) tel.queue = [];
+  // une notification attend qu'il ait fini ce qu'il fait
+  const busy = sim.menu || sim.mode || sim.game || sim.rec || sim.lamp || sim.alarm || sim.timer.ringing || sim.find || (sim.focus.running && !sim.focus.rest) || sim.until > ms;
+  if (!tel.queue.length || busy) return;
+  const [app, who, body] = tel.queue.shift();
+  const line = `${app} : ${who}${tel.text ? " - " + body : ""}${tel.queue.length ? ` (+${tel.queue.length})` : ""}`;
+  announce(line, "alertes", "approche", "chirp", 4000 + line.length * 70);
 }
 // Niveau, respiration, compteur : mêmes écrans que sur la carte.
 function setMode(m) { sim.menu = false; sim.game = null; sim.lamp = 0; sim.riddle = null; sim.napUntil = 0; sim.sulking = false; sim.mode = m; sim.modeAt = performance.now(); if ($("#snd")?.checked) beep("chirp"); }
 function breathAt(ms) { const t = ms % 10000, inhale = t < 4000, u = inhale ? t / 4000 : 1 - (t - 4000) / 6000; return { inhale, size: u * u * (3 - 2 * u) }; }
 function modeTap(x, y, moved) {
+  if (sim.mode === "appel") {                                          // deux pastilles : rien par accident
+    if (!moved && Math.abs(x - 233) < 90 && Math.abs(y - 366) < 28) tel.quiet = true;
+    else if (!moved && Math.abs(x - 233) < 90 && Math.abs(y - 426) < 28) { sim.mode = ""; toast("Appel refusé sur le téléphone"); }
+    return;
+  }
   if (y > 408 && Math.abs(x - 233) < 75) { sim.mode = ""; return; }
   if (sim.mode === "compteur") {
     if (y < 80 && Math.abs(x - 233) < 80) sim.counter = 0;
@@ -1168,6 +1202,13 @@ function drawMode(c, ms) {
   const pill = (l, y) => { c.strokeStyle = D.accent; c.lineWidth = 2; c.beginPath(); c.roundRect(183, y - 17, 100, 34, 17); c.stroke(); c.fillStyle = "#fff"; c.font = "bold 17px Helvetica,Arial"; c.fillText(l, 233, y + 6); };
   const ring = (r, w, color) => { c.strokeStyle = color; c.lineWidth = w; c.beginPath(); c.arc(233, 233, r, 0, 7); c.stroke(); };
   const text = (t, y, color) => { c.fillStyle = color; c.font = "bold 24px Helvetica,Arial"; c.fillText(t, 233, y); };
+  if (sim.mode === "appel") {
+    stage = { on: true, x: 0, y: -15, zoom: .4, woozy: 0 };
+    screenFrame(c, "grands_ouverts", "", ms, "saute", ms - tel.call, false);
+    c.textAlign = "center"; text("Appel", 56, D.accent); text(tel.caller, 310, "#fff"); pill("Silence", 366);
+    c.fillStyle = "#e6463c"; c.beginPath(); c.roundRect(183, 409, 100, 34, 17); c.fill(); c.fillStyle = "#fff"; c.font = "bold 17px Helvetica,Arial"; c.fillText("Refuser", 233, 432);
+    return;
+  }
   if (sim.mode === "niveau") {
     const { x, y } = sim.tilt, flat = Math.abs(x) < 1 && Math.abs(y) < 1, color = flat ? "#3cdc64" : D.accent;
     const clamp = v => Math.max(-120, Math.min(120, v));
@@ -1201,7 +1242,7 @@ function recordTick(ms) {
   const r = sim.rec; if (!r || ms < r.at) return;
   sim.rec = null;
   if (r.kind === "parrot") { show("rire", "Coco ! (sur la carte, il répète ta voix)", "saute"); if ($("#snd")?.checked) beep("chirp"); }
-  else { sim.voice = true; show("content", "C'est gardé. Une tape et je le répète."); if ($("#snd")?.checked) beep("bip"); }
+  else { sim.voice = true; show("content", "C'est gardé. Deux tapes et je le répète."); if ($("#snd")?.checked) beep("bip"); }
 }
 // Chaud-froid : même règle que Seek::feed sur la carte (ici, des boutons font bouger le chercheur).
 function seekFeed(s, d) {
@@ -1316,8 +1357,9 @@ function openPage(p) { sim.page = p; sim.since = performance.now(); }
 function bubbles() {                                           // [nom, image, action, objet, signe]
   if (sim.page === "root") return D.menu.filter(m => !(sim.asleep && !["dormir", "jauges", "reglages", "maison"].includes(m.id)) && !(m.id === "maison" && !(D.home.enabled && panel().length)) && !(m.id === "fumer" && !careList("fumer").length))
     .map(m => m.id === "dormir" && sim.asleep ? ["Réveiller", "m_lumiere", "dormir"] : m.id === "minuteur" && (sim.timer.running || sim.focus.running) ? [clockText(sim.timer.running ? timerLeft() : focusLeft()), "m_minuteur", m.id] : [m.name, menuIcon(m.id), m.id]);
-  if (sim.page === "outils") return [["Minuteur", "m_minuteur", "compte"], ["Réveil", "m_reveil", "reveil"], ["Veilleuse", "m_veilleuse", "veilleuse"], ...(D.jokes.length ? [["Blague", "m_blague", "blague"]] : []), ...(D.riddles.length ? [["Devinette", "m_devinette", "devinette"]] : []), ["Dé", "m_de", "de"], ["Pile ou face", "m_piece", "piece"], ["Pas", "m_pas", "pas"], ...(D.dates.length ? [["Dates", "m_dates", "dates"]] : []), ["Niveau", "m_niveau", "niveau"], ["Respirer", "m_respirer", "respirer"], ["Compteur", "m_compteur", "compteur"], ["Message", "m_message", "message"]].reduce((all, b, i, a) => { if (a.length <= 8) return a; const per = 7; if (sim.part * per >= a.length) sim.part = 0; return i ? all : [...a.slice(sim.part * per, (sim.part + 1) * per), [`Suite ${sim.part + 1}/${Math.ceil(a.length / per)}`, "", "suite", null, "»"]]; }, []);
+  if (sim.page === "outils") return [["Minuteur", "m_minuteur", "compte"], ["Réveil", "m_reveil", "reveil"], ["Veilleuse", "m_veilleuse", "veilleuse"], ...(D.jokes.length ? [["Blague", "m_blague", "blague"]] : []), ...(D.riddles.length ? [["Devinette", "m_devinette", "devinette"]] : []), ["Dé", "m_de", "de"], ["Pile ou face", "m_piece", "piece"], ["Pas", "m_pas", "pas"], ...(D.dates.length ? [["Dates", "m_dates", "dates"]] : []), ["Niveau", "m_niveau", "niveau"], ["Respirer", "m_respirer", "respirer"], ["Compteur", "m_compteur", "compteur"], ["Message", "m_message", "message"], ["Téléphone", "m_telephone", "telephone"]].reduce((all, b, i, a) => { if (a.length <= 8) return a; const per = 7; if (sim.part * per >= a.length) sim.part = 0; return i ? all : [...a.slice(sim.part * per, (sim.part + 1) * per), [`Suite ${sim.part + 1}/${Math.ceil(a.length / per)}`, "", "suite", null, "»"]]; }, []);
   if (sim.page === "reveil") { const d = alarmDays(); return [["-1 h", "", "h-", null, "−"], ["+1 h", "", "h+", null, "+"], ["-5 min", "", "m-", null, "−"], [["Coupé", "Chaque jour", "En semaine"][d], "m_reveil", "jours", null, "", d > 0], ["+5 min", "", "m+", null, "+"]]; }
+  if (sim.page === "telephone") return [[tel.on ? "Activé" : "Coupé", "m_telephone", "tel"], [tel.text ? "Texte visible" : "Texte caché", "", "teltxt", null, "T", tel.text], ...(tel.on ? [["Le faire sonner", "", "telsonne", null, "!"]] : []), ["Oublier", "", "teloubli", null, "x"]];
   if (sim.page === "lieux") return [["Garer ici", "", "garer", null, "P"], ["Chez moi", "m_maison", "chezmoi"]];
   if (sim.page === "diag" || sim.page === "apropos") return [];
   if (sim.page === "minuteur") return sim.timer.running ? [["Arrêter", "m_minuteur", "arreter"]] : sim.focus.running ? [["Arrêter", "m_minuteur", "finir"]] : [["", "", "moins", null, "−"], ["Lancer", "m_minuteur", "lancer"], ["", "", "plus", null, "+"]];
@@ -1361,6 +1403,7 @@ function drawMenu(c) {
   list.forEach((b, i) => drawBubble(c, spots[i], b, room, grow));
   c.textAlign = "center"; c.font = "bold 22px Helvetica,Arial";
   if (sim.page === "reglages") { c.fillStyle = "#888"; c.fillText("Maison : sur la carte", 233, 52); }
+  if (sim.page === "telephone") { c.fillStyle = tel.on ? "#fff" : "#888"; c.fillText(tel.on ? "Téléphone relié (essai)" : "Bluetooth coupé", 233, 52); }
   if (sim.page === "lieux") { const [a, b] = (sim.car.known ? carText() : "Aucune place enregistrée").split(", ");
     c.fillStyle = D.accent; c.fillText("Voiture", 233, 96); c.fillStyle = "#fff"; c.fillText(a, 233, 136); if (b) c.fillText(b, 233, 168);
     c.fillStyle = "#888"; c.fillText(!sim.home.known ? "Maison non enregistrée" : `Maison à ${sim.home.far} m`, 233, 216); }
@@ -1384,7 +1427,7 @@ function drawMenu(c) {
 }
 function menuTap(x, y) {
   if (sim.page === "jauges") return openPage("root");
-  if (y > 408 && Math.abs(x - 233) < 75) { if (sim.page === "root") sim.menu = false; else openPage(["regler", "lieux", "diag", "apropos"].includes(sim.page) ? "reglages" : ["minuteur", "reveil"].includes(sim.page) ? "outils" : "root"); return; }
+  if (y > 408 && Math.abs(x - 233) < 75) { if (sim.page === "root") sim.menu = false; else openPage(["regler", "lieux", "diag", "apropos"].includes(sim.page) ? "reglages" : ["minuteur", "reveil", "telephone"].includes(sim.page) ? "outils" : "root"); return; }
   if (sim.page === "minuteur" && !sim.timer.running && !sim.focus.running && Math.abs(y - 96) < 26 && Math.abs(x - 233) < 100) return alive("focus");
   const list = bubbles(), k = spotsFor(list.length).findIndex(([a, b]) => (x - a) ** 2 + (y - b - 8) ** 2 <= 3600);
   if (k < 0) return;
@@ -1392,6 +1435,10 @@ function menuTap(x, y) {
   if (act === "objet") give(item);
   else if (act === "costume") { opt.costume = (costumeChoice() + 1) % 4; sim.since = performance.now(); }
   else if (act === "lieux") openPage("lieux");
+  else if (act === "telephone") openPage("telephone");
+  else if (act === "tel") { tel.on = !tel.on; if (!tel.on) tel.queue = []; sim.since = performance.now(); }
+  else if (act === "teltxt") { tel.text = !tel.text; sim.since = performance.now(); }
+  else if (act === "telsonne" || act === "teloubli") toast("Sur la carte uniquement");
   else if (act === "diag") openPage("diag");
   else if (act === "apropos") openPage("apropos");
   else if (act === "chezmoi") { sim.menu = false; show("content", setHome()); beep("chirp"); }
@@ -1456,9 +1503,9 @@ function fire(id) {
 function gauges() { const e = $("#gg"); if (e) e.innerHTML = G.map(([k, l]) => `<div class="row"><span style="width:120px">${l}</span><input type="range" min="0" max="100" value="${sim.g[k]}" data-g="${k}"><b>${sim.g[k]}</b></div>`).join(""); }
 function vEssai() {
   if (!sim || sim.id !== D.id) newSim();
-  $("#main").innerHTML = `<div class="split"><div class="card"><canvas id="cv" width="466" height="466"></canvas><p class="hint" style="text-align:center">Clique = tape · cinq clics = tapes répétées · glisse = caresse · <b>reste appuyé</b> = menu caché</p></div>
+  $("#main").innerHTML = `<div class="split"><div class="card"><canvas id="cv" width="466" height="466"></canvas><p class="hint" style="text-align:center">Double clic = double tape · cinq clics = tapes répétées · glisse = caresse · <b>reste appuyé</b> = menu caché</p></div>
     <div><div class="card"><h2>Événements</h2><div class="row">${S.model.events.map(([id, l]) => `<button class="b sec s" data-ev="${id}">${l}</button>`).join("")}<button class="b s" data-ev="bavarde">Bavardage</button><button class="b s" data-ev="retourner">Retourner la carte à l'endroit</button></div><div class="row"><label>Complicité <select id="niveau">${opts([[1, "niveau 1"], [2, "niveau 2"], [3, "niveau 3"], [4, "niveau 4"], [5, "niveau 5"]], sim.level)}</select></label>${D.home.progress && D.home.progress_time ? `<label>Reste (min) <input type="number" id="reste" min="0" max="6000" value="${sim.left}" style="width:74px"></label>` : ""}<label><input type="checkbox" id="snd" checked> sons</label><label>Heure <input type="number" id="heure" min="0" max="23" value="${sim.hour}" style="width:62px"></label><label>Météo <select id="ciel">${opts([["", "inconnue"], ["soleil", "soleil"], ["nuages", "nuages"], ["pluie", "pluie"], ["orage", "orage"], ["neige", "neige"]], sim.sky)}</select></label>${D.home.progress ? `<label>${esc(D.home.progress_name || "Impression")} <input type="range" id="prog" min="0" max="100" value="${sim.progress}" style="width:110px"></label>` : ""}${D.home.progress && D.home.progress_state ? `<label>État <select id="job">${opts([["printing", "en cours"], ["paused", "en pause"], ["complete", "terminée"], ["cancelled", "annulée"]], sim.job)}</select></label>` : ""}</div></div>
-    <div class="card"><h2>Vivant et utile</h2><div class="row">${[["bercer", "Le bercer"], ["musique", "Musique"], ["pencheg", "Pencher à gauche"], ["penched", "Pencher à droite"], ["oubli", "L'oublier 6 h"], ["reve", "Un rêve"], ["occupation", "Une occupation"], ["rappel", "Un rappel"], ["focus", "Concentration"], ["etape", "Finir l'étape"], ["garer", "Garer la voiture"], ["marcher", "Marcher 100 m"], ["rdv", "Rendez-vous"], ["copain", "Un autre compagnon"], ["mot", "Laisser un mot"], ["journal", "Journal du soir"], ["fete", "Une date"], ["saison", "Saison"], ["chezmoi", "Ici c'est chez moi"], ["partir", "Quitter la maison"], ["rentrer", "Rentrer"], ["lumiere", "Lumière éteinte le soir"], ["sonne", "Le réveil sonne"], ["pas500", "Marcher 500 pas"], ["lundi", "Humeur du jour"], ["ou", "Où es-tu ?"], ["froid", "Chercheur : +30 m"], ["chaud", "Chercheur : -30 m"]].map(([id, l]) => `<button class="b sec s" data-ev="vif:${id}">${l}</button>`).join("")}${(D.home.watch || []).map((w, i) => `<button class="b sec s" data-ev="vif:watch${i}">Surveillance : ${esc(w.id || "?")}</button>`).join("")}</div><p class="hint">Sur la carte, tout cela se déclenche tout seul. Quand il boude, glisse sur lui pour vous réconcilier.</p></div>
+    <div class="card"><h2>Vivant et utile</h2><div class="row">${[["bercer", "Le bercer"], ["musique", "Musique"], ["pencheg", "Pencher à gauche"], ["penched", "Pencher à droite"], ["oubli", "L'oublier 6 h"], ["reve", "Un rêve"], ["occupation", "Une occupation"], ["rappel", "Un rappel"], ["focus", "Concentration"], ["etape", "Finir l'étape"], ["garer", "Garer la voiture"], ["marcher", "Marcher 100 m"], ["rdv", "Rendez-vous"], ["copain", "Un autre compagnon"], ["mot", "Laisser un mot"], ["journal", "Journal du soir"], ["fete", "Une date"], ["saison", "Saison"], ["chezmoi", "Ici c'est chez moi"], ["partir", "Quitter la maison"], ["rentrer", "Rentrer"], ["lumiere", "Lumière éteinte le soir"], ["sonne", "Le réveil sonne"], ["pas500", "Marcher 500 pas"], ["lundi", "Humeur du jour"], ["ou", "Où es-tu ?"], ["notif", "Recevoir un message"], ["appel", "Recevoir un appel"], ["froid", "Chercheur : +30 m"], ["chaud", "Chercheur : -30 m"]].map(([id, l]) => `<button class="b sec s" data-ev="vif:${id}">${l}</button>`).join("")}${(D.home.watch || []).map((w, i) => `<button class="b sec s" data-ev="vif:watch${i}">Surveillance : ${esc(w.id || "?")}</button>`).join("")}</div><p class="hint">Sur la carte, tout cela se déclenche tout seul. Quand il boude, glisse sur lui pour vous réconcilier.</p></div>
     <div class="card"><h2>Parle-lui</h2><div class="row"><input class="grow" id="dit" maxlength="200" placeholder="Minuteur 12 minutes · ajoute du lait à la liste · on travaille"><button class="b s" id="direok">Dire</button></div><p class="hint">Sur la carte, ces phrases sont comprises sans IA : à la voix (bulle « Parler », une fois la transcription réglée) ou tapées depuis le téléphone.</p><div class="row"><button class="b sec s" data-ev="lendemain">Passer au lendemain</button><button class="b sec s" data-ev="souvenir">Se souvenir</button><span class="hint" id="jour"></span></div></div>
     <div class="card"><h2>Jauges (essai, non enregistrées)</h2><div id="gg"></div><div class="row"><button class="b sec s" id="rz">Remettre à zéro</button><button class="b sec s" id="hr1">Avancer d'1 heure</button></div></div></div></div>`;
   gauges();
@@ -1484,7 +1531,9 @@ function vEssai() {
   $("#hr1").onclick = () => { needsTick(3600); gauges(); };
   $("#direok").onclick = () => { tell($("#dit").value); $("#dit").value = ""; };
   $("#dit").onkeydown = e => { if (e.key === "Enter") $("#direok").click(); };
-  const cv = $("#cv"), c = cv.getContext("2d"); let start = null, taps = [], timerLong = 0, last = performance.now();
+  const cv = $("#cv"), c = cv.getContext("2d"); let start = null, timerLong = 0, last = performance.now();
+  const tapper = { n: 0, last: 0 };                       // même règle que Taps sur la carte
+  const feedTap = ms => { tapper.n = tapper.n && tapper.n < 5 && ms - tapper.last <= 500 ? tapper.n + 1 : 1; tapper.last = ms; return tapper.n; };
   const at = e => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) * 466 / r.width, (e.clientY - r.top) * 466 / r.height]; };
   cv.style.touchAction = "none"; cv.oncontextmenu = e => e.preventDefault();
   let dial = null;                                          // minuteur : le doigt tourne sur le bord
@@ -1498,20 +1547,30 @@ function vEssai() {
     if (sim.menu) return menuTap(px, py);
     if (sim.mode) return modeTap(px, py, far);
     if (sim.rec) return;
-    if (!far && !sim.game && !sim.asleep && sim.voice) { sim.voice = false; show("content", "Un message pour toi !", "approche"); if ($("#snd")?.checked) beep("melodie"); return; }
+    if (sim.game) { tapper.n = 0; return gameTap(px, py, performance.now()); }
+    const sleeping = () => show("endormi", "Chut... je dors. Appui long pour me réveiller.");
+    if (far) { tapper.n = 0;                                 // la caresse
+      if (sim.napUntil > performance.now()) return wakeNap();
+      if (sim.asleep) return sleeping();
+      if (sim.sulking) return makeUp();
+      if (reunion()) return;
+      sim.log.strokes++; return fire("caresse"); }
+    const n = feedTap(performance.now());                    // une tape seule ne le dérange pas
+    if (n === 5 && !sim.asleep && !sim.sulking) return fire("tapes_repetees");
+    if (n !== 2) return;
     if (sim.napUntil > performance.now()) return wakeNap();
-    if (sim.sulking && !sim.asleep) { if (far) return makeUp(); show("fronces", "Hmpf."); if ($("#snd")?.checked) beep("grogne"); return; }
-    if (!far && sim.nag) { sim.nag = false; show("content", "C'est noté, bravo !", "saute"); if ($("#snd")?.checked) beep("chirp"); return; }
-    if (!far && !sim.game && !sim.asleep && sim.notes.length) { show("content", "Un mot pour toi : " + sim.notes.shift(), "approche"); if ($("#snd")?.checked) beep("chirp"); return; }
-    if (!far && !sim.game && (sim.timer.running || sim.focus.running || printing() >= 0)) { show(sim.asleep ? "endormi" : "content", [sim.focus.running ? focusLine() : "", sim.timer.running ? "Minuteur : encore " + clockText(timerLeft()) : "", printing() >= 0 ? progressLine() : ""].filter(x => x).join(". ")); if (!sim.asleep && $("#snd")?.checked) beep("bip"); return; }
-    if (!sim.game && reunion()) return;
-    if (!far && !sim.game && morning()) return;
-    if (!far && !sim.game && !sim.asleep && D.behave.journal && sim.hour >= 21 && sim.told !== sim.day) { sim.told = sim.day; show("fermes_souriants", journalLine(sim.log), "assis"); sim.until = performance.now() + 9000; return; }
-    if (sim.asleep) return show("endormi", "Chut... je dors. Appui long pour me réveiller."); if (sim.game) return gameTap(px, py, performance.now());
-    if (far) { sim.log.strokes++; return fire("caresse"); } const now = Date.now(); taps = [...taps.filter(t => now - t < 3000), now]; if (taps.length >= 5) { taps = []; fire("tapes_repetees"); } else fire("tape_douce"); };
+    if (sim.sulking && !sim.asleep) { show("fronces", "Hmpf."); if ($("#snd")?.checked) beep("grogne"); return; }
+    if (sim.nag) { sim.nag = false; show("content", "C'est noté, bravo !", "saute"); if ($("#snd")?.checked) beep("chirp"); return; }
+    if (!sim.asleep && sim.voice) { sim.voice = false; show("content", "Un message pour toi !", "approche"); if ($("#snd")?.checked) beep("melodie"); return; }
+    if (!sim.asleep && sim.notes.length) { show("content", "Un mot pour toi : " + sim.notes.shift(), "approche"); if ($("#snd")?.checked) beep("chirp"); return; }
+    if (sim.timer.running || sim.focus.running || printing() >= 0) { show(sim.asleep ? "endormi" : "content", [sim.focus.running ? focusLine() : "", sim.timer.running ? "Minuteur : encore " + clockText(timerLeft()) : "", printing() >= 0 ? progressLine() : ""].filter(x => x).join(". ")); if (!sim.asleep && $("#snd")?.checked) beep("bip"); return; }
+    if (!sim.asleep && D.behave.journal && sim.hour >= 21 && sim.told !== sim.day) { sim.told = sim.day; show("fermes_souriants", journalLine(sim.log), "assis"); sim.until = performance.now() + 9000; return; }
+    if (morning()) return;
+    if (sim.asleep) return sleeping();
+    if (!reunion()) fire("tape_douce"); };
   animate(cv, () => { const ms = performance.now();
     const sec = Math.floor((ms - last) / 1000); if (sec > 0) { needsTick(sec); last += sec * 1000; }
-    timerTick(ms); focusTick(ms); alarmTick(ms); recordTick(ms); findTick(ms);
+    timerTick(ms); focusTick(ms); phoneTick(ms); alarmTick(ms); recordTick(ms); findTick(ms);
     if (sim.riddle && ms >= sim.riddle.at && !sim.menu && !sim.game) { const a = sim.riddle.answer; sim.riddle = null; telling("Réponse : " + a, "content"); sim.move = "saute"; }
     if (sim.lamp && ms >= sim.lamp) sim.lamp = 0;
     if (sim.lamp && !sim.menu && !sim.timer.ringing && !sim.alarm) return drawLamp(c);
@@ -1539,7 +1598,7 @@ function vEssai() {
     if (g) e = g.kind === "devine" ? (g.look ? (g.look < 0 ? "regard_gauche" : "regard_droite") : "concentres") : g.kind === "simon" ? "concentres" : g.kind === "chifumi" ? (g.look ? "content" : "concentres") : talking ? sim.expr : "content";
     if (g?.kind === "chifumi" && stage) { stage.y = -38; stage.zoom = .66; }
     if (g?.kind === "simon" && stage) { stage.y = -20; stage.zoom = .42; }
-    if (!sim.asleep && !g && (sim.finger.held || ms - sim.finger.at < 700) && (e === "neutre" || (talking && !sim.text && sim.move === "immobile")) && Math.abs(sim.finger.x - 233) > 55) e = sim.finger.x < 233 ? "regard_gauche" : "regard_droite";
+    if (!sim.asleep && !g && (sim.finger.held || ms - sim.finger.at < 700) && (e === "neutre" || (talking && !sim.text && !sim.item && sim.move === "immobile")) && Math.abs(sim.finger.x - 233) > 55) e = sim.finger.x < 233 ? "regard_gauche" : "regard_droite";
     const hop = !sim.asleep && !talking && !g && n.boost === "energie" && ms % 3000 < 900;
     const step = dancing && !napping && !sim.asleep && !g ? ["saute", "tourne", "salut", "secoue"][Math.floor(ms / 2000) % 4] : "";
     const choice = costumeChoice(), dress = choice === 1 ? (D.behave.season ? sim.season : 0) : choice ? choice - 1 : 0, costume = dress === 1 ? "noel" : "halloween";

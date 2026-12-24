@@ -6,7 +6,7 @@ import re
 from anims import ANIMS, frame_names
 
 EVENTS = [
-    ("reveil", "Réveil", "Allumage ou fin de veille", True), ("tape_douce", "Tape", "Un appui court sur l'écran", True),
+    ("reveil", "Réveil", "Allumage ou fin de veille", True), ("tape_douce", "Double tape", "Deux appuis rapides sur l'écran", True),
     ("tapes_repetees", "Tapes répétées", "Cinq appuis de suite", True), ("caresse", "Caresse", "Le doigt glisse sur l'écran", True),
     ("secoue", "Secoué", "Plusieurs à-coups (capteur de mouvement)", True), ("incline", "Incliné", "La carte change nettement de position", True),
     ("face_contre_table", "Face contre table", "Écran vers le bas", True), ("pose_45", "Posé à 45°", "Stable sur sa béquille", True),
@@ -314,7 +314,7 @@ MAX_CAT, MAX_CARE = 15, 48
 # Images du menu et des jauges ; chaque objet a en plus la sienne : i_<identifiant>.
 UI_IMAGES = [("m_parler", "Menu : Parler"), ("m_activites", "Menu : Activités"), ("m_manger", "Menu : Manger"), ("m_boire", "Menu : Boire"), ("m_fumer", "Menu : Fumer"),
              ("m_jauges", "Menu : Jauges"), ("m_reglages", "Menu : Réglages"), ("m_dormir", "Menu : Dormir"), ("m_lumiere", "Menu : Lumière"), ("m_son", "Menu : Son"), ("m_veille", "Menu : Veille"), ("m_bavardage", "Menu : Bavardage"),
-             ("m_maison", "Menu : Maison"), ("m_minuteur", "Menu : Minuteur"), ("m_wifi", "Menu : Wi-Fi"), ("m_recevoir", "Menu : Recevoir"), ("m_lieux", "Menu : Lieux"), ("m_capteurs", "Menu : Capteurs"), ("m_costume", "Menu : Costume"), ("m_apropos", "Menu : À propos"), ("m_outils", "Menu : Outils"), ("m_reveil", "Menu : Réveil"), ("m_veilleuse", "Menu : Veilleuse"), ("m_blague", "Menu : Blague"), ("m_devinette", "Menu : Devinette"), ("m_de", "Menu : Dé"), ("m_piece", "Menu : Pile ou face"), ("m_pas", "Menu : Pas"), ("m_dates", "Menu : Compte à rebours"), ("m_niveau", "Menu : Niveau à bulle"), ("m_respirer", "Menu : Respirer"), ("m_compteur", "Menu : Compteur"), ("m_message", "Menu : Message vocal"), ("g_bonheur", "Jauge : Bonheur"), ("g_humeur", "Jauge : Humeur"), ("g_faim", "Jauge : Faim"), ("g_soif", "Jauge : Soif")]
+             ("m_maison", "Menu : Maison"), ("m_minuteur", "Menu : Minuteur"), ("m_wifi", "Menu : Wi-Fi"), ("m_recevoir", "Menu : Recevoir"), ("m_lieux", "Menu : Lieux"), ("m_capteurs", "Menu : Capteurs"), ("m_costume", "Menu : Costume"), ("m_apropos", "Menu : À propos"), ("m_outils", "Menu : Outils"), ("m_reveil", "Menu : Réveil"), ("m_veilleuse", "Menu : Veilleuse"), ("m_blague", "Menu : Blague"), ("m_devinette", "Menu : Devinette"), ("m_de", "Menu : Dé"), ("m_piece", "Menu : Pile ou face"), ("m_pas", "Menu : Pas"), ("m_dates", "Menu : Compte à rebours"), ("m_niveau", "Menu : Niveau à bulle"), ("m_respirer", "Menu : Respirer"), ("m_compteur", "Menu : Compteur"), ("m_message", "Menu : Message vocal"), ("m_telephone", "Menu : Téléphone"), ("g_bonheur", "Jauge : Bonheur"), ("g_humeur", "Jauge : Humeur"), ("g_faim", "Jauge : Faim"), ("g_soif", "Jauge : Soif")]
 # Bulles du menu principal, dans l'ordre d'origine. L'ordre et les noms se changent dans le Studio.
 MENU = [("parler", "Parler"), ("jeu", "Activités"), ("manger", "Manger"), ("boire", "Boire"), ("fumer", "Fumer"), ("jauges", "Jauges"), ("dormir", "Dormir"), ("maison", "Maison"), ("reglages", "Réglages"), ("minuteur", "Outils")]
 

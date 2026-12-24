@@ -292,6 +292,23 @@ int main(int argc, char **argv) {
     p.lat = 48.00003f; assert(std::string(seek.feed(p)) == "Trouvé ! Bravo !" && seek.found && !seek.feed(p));
   }
   { std::vector<int16_t> s(16000, 0); assert(voiceStart(s.data(), s.size()) == 0); for (int i = 8000; i < 9000; i++) s[i] = 2000; size_t at = voiceStart(s.data(), s.size()); assert(at >= 6000 && at <= 6500); }
+  { Taps t; assert(t.feed(1000) == 1 && t.feed(1300) == 2 && t.feed(1600) == 3 && t.feed(3000) == 1 && t.feed(3200) == 2); t.feed(3300); t.feed(3400); assert(t.feed(3500) == 5 && t.feed(3600) == 1); t.reset(); assert(t.feed(3700) == 1); }
+  { // téléphone
+    PhoneMsg m = phoneParse("\x10GB({\"t\":\"notify\",\"id\":12,\"src\":\"WhatsApp\",\"title\":\"L\xc3\xa9" "a\",\"body\":\"\\\"id\\\":9 \\xe0 ce soir \\ud83d\\ude00\"})");
+    assert(m.kind == PH_NOTIFY && m.id == 12 && m.app == "WhatsApp" && m.title == "L\xc3\xa9" "a");
+    assert(m.body == "\"id\":9 \xc3\xa0 ce soir ");
+    assert(phoneLine(m, false) == "WhatsApp : L\xc3\xa9" "a" && phoneLine(m, true).find("ce soir") != std::string::npos);
+    m = phoneParse("GB({\"t\":\"notify\",\"id\":3,\"src\":\"Snapchat\",\"sender\":atob(\"6WzpbmE=\")})");
+    assert(m.title == "\xc3\xa9l\xc3\xa9na");
+    assert(phoneParse("GB({\"t\":\"notify-\",\"id\":3})").kind == PH_GONE);
+    m = phoneParse("GB({\"t\":\"call\",\"cmd\":\"incoming\",\"name\":\"\",\"number\":\"0600000000\"})");
+    assert(m.kind == PH_CALL && m.title == "0600000000");
+    assert(phoneParse("GB({\"t\":\"call\",\"cmd\":\"end\"})").kind == PH_CALL_END);
+    m = phoneParse("\x10setTime(1800000000);E.setTimeZone(1.0);(s=>{})");
+    assert(m.kind == PH_TIME && m.time == 1800003600);
+    assert(phoneParse("GB({\"t\":\"find\",\"n\":true})").on);
+    assert(phoneParse("n'importe quoi").kind == PH_NONE && phoneParse("GB({\"t\":").kind == PH_NONE);
+  }
   { // commandes
     std::vector<HomeEntity> none;
     auto k = [&](const char *s) { return parseCommand(s, none).kind; };

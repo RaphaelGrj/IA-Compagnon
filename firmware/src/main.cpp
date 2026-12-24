@@ -5,6 +5,7 @@
 #include <LittleFS.h>
 #include <WiFi.h>
 #include <Preferences.h>
+#include "phone.h"
 #include "TouchDrvCSTXXX.hpp"
 #include "SensorPCF85063.hpp"
 #include "SensorQMI8658.hpp"
@@ -36,7 +37,7 @@ static bool sulking = false;           // il boude : on l'a oublié trop longtem
 static uint32_t lastCare = 0;          // dernier geste envers lui
 static uint32_t danceUntil = 0;        // il entend de la musique
 static uint32_t sleptAt = 0;           // début du « Dormir », pour les rêves
-static struct { int index = -1, count = 0; uint32_t at = 0; } nag;   // rappel en attente d'une tape
+static struct { int index = -1, count = 0; uint32_t at = 0; } nag;   // rappel en attente de deux tapes
 static ReminderState remindState[8];
 static Watching watching[8];
 static Place here, car;                // position GPS, et voiture garée
@@ -83,8 +84,14 @@ static std::string riddle(uint32_t now) {
   return r.first;
 }
 // ---------- niveau, respiration, compteur ; perroquet et message vocal ; chaud-froid ; « où es-tu ? » ----------
-enum { M_NONE, M_LEVEL, M_BREATH, M_COUNTER };                  // écrans à part : il ne réagit plus au reste
+enum { M_NONE, M_LEVEL, M_BREATH, M_COUNTER, M_CALL };                  // écrans à part : il ne réagit plus au reste
 static int mode = M_NONE, counter = 0;
+static bool telOn = false, telText = false;                       // Bluetooth, et montrer le texte des messages
+static uint32_t telPin = 0, callAt = 0;
+static bool callQuiet = false;
+static uint32_t telRing = 0;                                     // on fait sonner le téléphone : arrêt tout seul
+static std::string caller;
+static std::vector<PhoneMsg> inbox;                              // cinq notifications au plus, en attente
 static uint32_t modeAt = 0;
 static float levelX = 0, levelY = 0, zeroX = 0, zeroY = 0;     // inclinaison lissée et « zéro » choisi d'une tape
 enum { R_NONE, R_PARROT, R_MESSAGE };
@@ -257,7 +264,7 @@ static void homeTime(const struct tm &t) {
   if (hasRtc) rtc.setDateTime(t.tm_year + 1900, t.tm_mon + 1, t.tm_mday, t.tm_hour, t.tm_min, t.tm_sec);
   readClock();
 }
-// ---------- « où en est l'impression ? » : une tape pendant qu'elle tourne ----------
+// ---------- « où en est l'impression ? » : deux tapes pendant qu'elle tourne ----------
 static int jobNow() { return jobState(netHomeJob()); }
 static int printing() {                                  // % pendant le travail, sinon -1
   return comp.home && !comp.progress.id.empty() ? jobPercent(haPercent(netHomeProgress()), jobNow()) : -1;
@@ -301,7 +308,7 @@ static std::string setHome() {
   home = here; away = Away(); prefs.putBytes("maison", &home, sizeof home);
   return "C'est noté : ici, c'est chez nous.";
 }
-// Une tape pendant un minuteur ou une impression : il dit où on en est.
+// Deux tapes pendant un minuteur ou une impression : il dit où on en est.
 static bool tellNow(uint32_t now) {
   int percent = printing();
   std::string line, voice;
@@ -383,7 +390,7 @@ static void handleRecord() {
   if (kind == R_PARROT) {                                   // lu plus vite : une petite voix
     soundPcm(pcm, n, 24000, max(volume, 2));
     say("Coco !", "rire", now); shownMove = "saute"; closer(1);
-  } else { voiceWaiting = true; say("C'est gardé. Une tape et je le répète.", "content", now); soundPlay("bip", volume); }
+  } else { voiceWaiting = true; say("C'est gardé. Deux tapes et je le répète.", "content", now); soundPlay("bip", volume); }
 }
 static bool playMessage(uint32_t now) {
   if (!voiceWaiting) return false;
@@ -395,7 +402,7 @@ static bool playMessage(uint32_t now) {
   if (f) f.close();
   LittleFS.remove(VOICE_FILE);
   if (!pcm) return false;
-  soundPcm(pcm, n, 16000, max(volume, 3));                 // une tape pour écouter : on l'entend même en sourdine
+  soundPcm(pcm, n, 16000, max(volume, 3));                 // on l'a demandé : on l'entend même en sourdine
   say("Un message pour toi !", "content", now); shownMove = "approche"; shownUntil = now + 2000 + n / 16; screenUntil = shownUntil + 3000;
   return true;
 }
@@ -414,6 +421,11 @@ static void found(uint32_t now) {
   say("Ah, te voilà !", asleep ? "endormi" : "content", now); shownMove = "saute";
 }
 static void modeTap(int x, int y, bool moved) {
+  if (mode == M_CALL) {                                                 // deux pastilles : rien par accident
+    if (!moved && abs(x - 233) < 90 && abs(y - 366) < 28) callQuiet = true;
+    else if (!moved && abs(x - 233) < 90 && abs(y - 426) < 28) { phoneSend("{\"t\":\"call\",\"n\":\"REJECT\"}"); mode = M_NONE; }
+    return;
+  }
   if (y > 408 && abs(x - 233) < 75) { mode = M_NONE; return; }         // pastille « Fermer »
   if (mode == M_COUNTER) {
     if (y < 80 && abs(x - 233) < 80) counter = 0;
@@ -422,6 +434,48 @@ static void modeTap(int x, int y, bool moved) {
     prefs.putInt("cpt", counter); soundPlay("bip", volume);
   } else if (mode == M_LEVEL) { zeroX = levelX; zeroY = levelY; soundPlay("bip", volume); }
   else mode = M_NONE;
+}
+
+// ---------- le téléphone relié en Bluetooth ----------
+static void handlePhone(uint32_t now) {
+  std::string raw;
+  while (telOn && phonePoll(raw)) {
+    PhoneMsg m = phoneParse(raw);
+    if (m.kind == PH_TIME) setClock((time_t)m.time);
+    else if (m.kind == PH_GONE) { for (size_t i = inbox.size(); i--;) if (inbox[i].id == m.id) inbox.erase(inbox.begin() + i); }
+    else if (m.kind == PH_CALL_END) { if (mode == M_CALL) mode = M_NONE; }
+    else if (m.kind == PH_FIND) { if (m.on) ringMe(); else findUntil = 0; }
+    else if (asleep) continue;                               // il dort : le téléphone s'en charge
+    else if (m.kind == PH_CALL) {
+      caller = m.title.empty() ? "Numéro masqué" : cleanText(m.title, 30);
+      menu = false; game = Game(); lampUntil = 0; napUntil = 0; recording = R_NONE; shownUntil = 0;
+      mode = M_CALL; modeAt = callAt = lastActivity = now; callQuiet = false; setScreen(true);
+    } else if (m.kind == PH_NOTIFY) {
+      for (size_t i = inbox.size(); i--;) if (inbox[i].id == m.id) inbox.erase(inbox.begin() + i);
+      inbox.push_back(m);
+      if (inbox.size() > 5) inbox.erase(inbox.begin());
+    }
+  }
+  if (mode == M_CALL) {
+    lastActivity = now; screenUntil = now + 5000;
+    static uint32_t rang = 0;
+    if (!callQuiet && now - rang > 2000) { rang = now; soundPlay("melodie", volume); }
+    if (now - callAt > 45000) mode = M_NONE;
+    return;
+  }
+  if (asleep) inbox.clear();
+  // Une notification attend qu'il ait fini ce qu'il fait : elle ne coupe ni un repas ni un jeu.
+  bool busy = menu || mode || game.kind || recording || aiBusy() || lampUntil || alarmSince || timer.ringing || findUntil ||
+              (focus.running && !focus.rest) || (int32_t)(shownUntil - now) > 0;
+  if (inbox.empty() || busy) return;
+  std::string line = phoneLine(inbox.front(), telText);
+  if (inbox.size() > 1) line += " (+" + std::to_string(inbox.size() - 1) + ")";
+  inbox.erase(inbox.begin());
+  announce(line, "alertes", "approche", "chirp", 4000 + line.size() * 70);
+}
+static void phoneApply() {
+  if (!telPin) { telPin = 100000 + esp_random() % 900000; prefs.putUInt("telPin", telPin); }
+  if (telOn) phoneStart(telPin); else { phoneStop(); inbox.clear(); }
 }
 
 // ---------- commandes à la voix ou tapées sur le téléphone ----------
@@ -521,7 +575,7 @@ static bool longPress() {
 }
 
 // ---------- menu caché (appui long) : bulles rondes, comme sur une montre ----------
-enum { P_ROOT, P_LIST, P_GAUGES, P_SETTINGS, P_ADJUST, P_HOME, P_TIMER, P_PLACES, P_DIAG, P_ABOUT, P_TOOLS, P_ALARM };
+enum { P_ROOT, P_LIST, P_GAUGES, P_SETTINGS, P_ADJUST, P_HOME, P_TIMER, P_PLACES, P_DIAG, P_ABOUT, P_TOOLS, P_ALARM, P_PHONE };
 enum { A_LIGHT, A_SOUND, A_SLEEP };
 static int page = P_ROOT, part = 0, adjusting = A_LIGHT;
 static uint32_t menuSince = 0;                              // les bulles grossissent à l'ouverture de chaque page
@@ -605,6 +659,7 @@ static std::vector<Bubble> bubbles() {
     add("Respirer", "m_respirer", "respirer");
     add("Compteur", "m_compteur", "compteur");
     if (micReady()) add("Message", "m_message", "message");
+    add("Téléphone", "m_telephone", "telephone");
     if (r.size() > 8) {
       std::vector<Bubble> all;
       all.swap(r);
@@ -613,6 +668,11 @@ static std::vector<Bubble> bubbles() {
       for (size_t i = part * per; i < all.size() && i < (part + 1) * per; i++) r.push_back(all[i]);
       r.push_back({"Suite " + std::to_string(part + 1) + "/" + std::to_string((all.size() + per - 1) / per), "", "suite", nullptr, nullptr, "»", false, -1});
     }
+  } else if (page == P_PHONE) {
+    add(telOn ? "Activé" : "Coupé", "m_telephone", "tel");
+    r.push_back({telText ? "Texte visible" : "Texte caché", "", "teltxt", nullptr, nullptr, "T", telText, -1});
+    if (phoneLinked()) r.push_back({"Le faire sonner", "", "telsonne", nullptr, nullptr, "!", false, -1});
+    r.push_back({"Oublier", "", "teloubli", nullptr, nullptr, "x", false, -1});
   } else if (page == P_ALARM) {
     r.push_back({"-1 h", "", "h-", nullptr, nullptr, "-", false, -1});
     r.push_back({"+1 h", "", "h+", nullptr, nullptr, "+", false, -1});
@@ -759,6 +819,15 @@ static void drawDiag() {
 static void drawMode(uint32_t now) {
   canvas->fillScreen(comp.bg);
   stage = Stage(); stage.on = true;
+  if (mode == M_CALL) {
+    stage.zoom = 0.4f; stage.y = -15;
+    drawFace(comp, "grands_ouverts", now, "saute", now - callAt, false);
+    drawCentered("Appel", 56, comp.accent);
+    drawCentered(caller.c_str(), 310, RGB565_WHITE);
+    drawPill("Silence", 366, comp.accent);
+    drawPill("Refuser", 426, RGB565(230, 70, 60));
+    return;
+  }
   if (mode == M_LEVEL) {                                   // il est la bulle : il monte du côté le plus haut
     float ax = levelX - zeroX, ay = levelY - zeroY;
     bool flat = fabsf(ax) < 1 && fabsf(ay) < 1;
@@ -825,6 +894,10 @@ static void drawMenu() {
     drawCentered("RaphaelGrj - R-Bot", 250, RGB565_WHITE);
     drawCentered("Tous droits réservés", 305, 0x8410);
   }
+  if (page == P_PHONE) {
+    std::string top = !telOn ? "Bluetooth coupé" : phoneLinked() ? "Téléphone relié" : "Code : " + std::to_string(telPin);
+    drawCentered(top.c_str(), 46, telOn && !phoneLinked() ? RGB565_WHITE : 0x8410);
+  }
   if (page == P_SETTINGS) {
     std::string top = netLabel();                          // une seule ligne : dessous, ce sont les bulles
     if (gPow.pct >= 0) { char p[16]; snprintf(p, sizeof p, " · %d %%", gPow.pct); top += p; }
@@ -840,7 +913,7 @@ static void adjust(int way) {
 static void menuTap(int x, int y) {
   if (page == P_GAUGES) { open(P_ROOT); return; }
   if (y > 408 && abs(x - 233) < 75) {                     // la pastille du bas : Fermer ou Retour
-    if (page == P_ROOT) menu = false; else open(page == P_ADJUST || page == P_PLACES || page == P_DIAG || page == P_ABOUT ? P_SETTINGS : page == P_TIMER || page == P_ALARM ? P_TOOLS : P_ROOT);
+    if (page == P_ROOT) menu = false; else open(page == P_ADJUST || page == P_PLACES || page == P_DIAG || page == P_ABOUT ? P_SETTINGS : page == P_TIMER || page == P_ALARM || page == P_PHONE ? P_TOOLS : P_ROOT);
     return;
   }
   if (page == P_TIMER && !timer.running && !focus.running && abs(y - 96) < 26 && abs(x - 233) < 100) {
@@ -871,6 +944,11 @@ static void menuTap(int x, int y) {
   else if (act == "compteur") setMode(M_COUNTER);
   else if (act == "message") startRecord(R_MESSAGE);
   else if (act == "compte") open(P_TIMER);
+  else if (act == "telephone") open(P_PHONE);
+  else if (act == "tel") { telOn = !telOn; prefs.putBool("tel", telOn); phoneApply(); menuSince = millis(); soundPlay("bip", volume); }
+  else if (act == "teltxt") { telText = !telText; prefs.putBool("telTxt", telText); menuSince = millis(); soundPlay("bip", volume); }
+  else if (act == "telsonne") { phoneSend("{\"t\":\"findPhone\",\"n\":true}"); telRing = millis(); menuSince = millis(); soundPlay("bip", volume); }
+  else if (act == "teloubli") { phoneForget(); menuSince = millis(); soundPlay("bip", volume); }
   else if (act == "reveil") open(P_ALARM);
   else if (act == "h-" || act == "h+" || act == "m-" || act == "m+") { setAlarm(alarmAt() + (act[0] == 'h' ? 60 : 5) * (act[1] == '+' ? 1 : -1), alarmDays() ? alarmDays() : 1); soundPlay("bip", volume); }
   else if (act == "jours") { setAlarm(alarmAt(), (alarmDays() + 1) % 3); soundPlay("bip", volume); }
@@ -912,11 +990,12 @@ static bool reunion(uint32_t now) {
   return true;
 }
 
-// ---------- tactile : tape, tapes répétées, caresse, appui long ----------
+// ---------- tactile : double tape, tapes répétées, caresse, appui long ----------
 static void handleTouch(uint32_t now) {
   static bool was = false, moved = false, longDone = false, swallow = false;
-  static int sx, sy, lx, ly, taps = 0;
-  static uint32_t since = 0, firstTap = 0;
+  static int sx, sy, lx, ly;
+  static uint32_t since = 0;
+  static Taps tapper;
   int16_t x[1], y[1];
   bool down = hasTouch && touch.getPoint(x, y, 1) > 0;
   static bool dialing = false;
@@ -932,7 +1011,7 @@ static void handleTouch(uint32_t now) {
     else if (swallow) {
       if (asleep) { setScreen(true); say("Chut... je dors. Appui long pour me réveiller.", "endormi", now); }
       else if (!reunion(now) && !tellMorning(now)) trigger(EV_reveil, true);
-    } else if (!game.kind && !mode && reunion(now)) swallow = true;
+    }
   }
   if (down && (abs(lx - sx) > 60 || abs(ly - sy) > 60)) moved = true;
   // minuteur : le doigt qui tourne sur le bord règle les minutes
@@ -947,37 +1026,42 @@ static void handleTouch(uint32_t now) {
     else if (game.kind) { game = Game(); }                  // appui long pendant un jeu : on arrête
     else menu = !menu;
   }
+  // Une seule tape ne dérange pas ce qu'il est en train de faire : il faut en donner deux. La caresse reste.
+  // Les menus, les jeux, le compteur et l'arrêt d'une sonnerie réagissent toujours à la première.
   if (!down && was && !swallow && !longDone) {
-    bool tap = !game.kind && !moved && now - since < 600;
-    if (timer.ringing) { timer.stop(); shownUntil = 0; }
-    else if (menu) menuTap(lx, ly);
-    else if (mode) modeTap(lx, ly, moved);
+    bool tap = !moved && now - since < 600;
+    if (timer.ringing) { timer.stop(); shownUntil = 0; tapper.reset(); }
+    else if (menu) { menuTap(lx, ly); tapper.reset(); }
+    else if (mode) { modeTap(lx, ly, moved); tapper.reset(); }
     else if (recording) {}                              // il écoute
-    else if (sulking && !asleep) {                        // une caresse pour se faire pardonner
-      if (moved) { sulking = false; say("Bon... ça va. Mais ne recommence pas.", "fermes_souriants", now); shownMove = "approche"; soundPlay("ronron", volume); closer(1); }
-      else { say("Hmpf.", "fronces", now); soundPlay("grogne", volume); }
-    }
-    else if (tap && nag.index >= 0) { nag.index = -1; say("C'est noté, bravo !", "content", now); shownMove = "saute"; soundPlay("chirp", volume); closer(1); }
-    else if (tap && !asleep && !game.kind && playMessage(now)) {}
-    else if (tap && !asleep && !game.kind && giveNote(now)) {}
-    else if (tap && tellNow(now)) {}
-    else if (tap && !asleep && comp.behave.journal && hourNow >= 21 && prefs.getInt("recit", 0) != today) {
-      prefs.putInt("recit", today);
-      std::string line = journalLine(dayLog);
-      say(line.c_str(), "fermes_souriants", now); shownMove = "assis"; shownUntil = now + 9000;
-    }
-    else if (tap && tellMorning(now)) closer(1);
-    else if (asleep) say("Chut... je dors. Appui long pour me réveiller.", "endormi", now);
     else if (game.kind) {
+      tapper.reset();
       gameTap(game, lx, ly, now, esp_random());
       if (!game.move.empty()) { shownMove = game.move; shownExpr = "content"; shownFrom = now; shownUntil = now + 1600; shownText.clear(); game.move.clear(); soundPlay("bip", volume); }
     }
-    else if (moved) { trigger(EV_caresse, true); closer(1); dayLog.strokes++; saveLog(); }
-    else if (now - since < 600) {
-      if (now - firstTap > 3000) { firstTap = now; taps = 0; }
-      if (++taps >= 5) { taps = 0; trigger(EV_tapes_repetees, true); }
-      else trigger(EV_tape_douce, true);
-      closer(1);
+    else if (moved) {                                    // la caresse
+      tapper.reset();
+      if (asleep) say("Chut... je dors. Appui long pour me réveiller.", "endormi", now);
+      else if (sulking) { sulking = false; say("Bon... ça va. Mais ne recommence pas.", "fermes_souriants", now); shownMove = "approche"; soundPlay("ronron", volume); closer(1); }
+      else if (!reunion(now)) { trigger(EV_caresse, true); closer(1); dayLog.strokes++; saveLog(); }
+    }
+    else if (tap) {
+      int n = tapper.feed(now);
+      if (n == 5 && !asleep && !sulking) { trigger(EV_tapes_repetees, true); closer(1); }
+      else if (n != 2) {}                                // une tape seule (ou en trop) : il continue
+      else if (sulking && !asleep) { say("Hmpf.", "fronces", now); soundPlay("grogne", volume); }
+      else if (nag.index >= 0) { nag.index = -1; say("C'est noté, bravo !", "content", now); shownMove = "saute"; soundPlay("chirp", volume); closer(1); }
+      else if (!asleep && playMessage(now)) {}
+      else if (!asleep && giveNote(now)) {}
+      else if (tellNow(now)) {}
+      else if (!asleep && comp.behave.journal && hourNow >= 21 && prefs.getInt("recit", 0) != today) {
+        prefs.putInt("recit", today);
+        std::string line = journalLine(dayLog);
+        say(line.c_str(), "fermes_souriants", now); shownMove = "assis"; shownUntil = now + 9000;
+      }
+      else if (tellMorning(now)) closer(1);
+      else if (asleep) say("Chut... je dors. Appui long pour me réveiller.", "endormi", now);
+      else if (!reunion(now)) { trigger(EV_tape_douce, true); closer(1); }
     }
   }
   was = down;
@@ -1173,6 +1257,8 @@ void setup() {
   Serial1.begin(9600, SERIAL_8N1, PIN_GPS_RX, PIN_GPS_TX);
   readClock();
   netInit(homeEvent, homeState, homeTime, talkTo, replyText, showStatus);
+  telOn = prefs.getBool("tel", false); telText = prefs.getBool("telTxt", false); telPin = prefs.getUInt("telPin", 0);
+  if (telOn) phoneApply();
   aiLocal(understood);
   if (comp.home) netHomeSetup(comp);
   if (comp.meet) netMeet(comp.name);
@@ -1189,6 +1275,8 @@ void loop() {
   static int nightDay = 0;
 
   handleTouch(now);
+  handlePhone(now);
+  if (telRing && now - telRing > 20000) { telRing = 0; phoneSend("{\"t\":\"findPhone\",\"n\":false}"); }
   handleMotion(now);
   handleFlip();
   handleSound(now);
@@ -1293,7 +1381,7 @@ void loop() {
     int move = away.wifi(netConnected(), now);
     if (move == HOME_NONE && comp.home && !comp.person.empty()) move = away.presence(netHomePerson(), now);
     if (move == HOME_NONE) move = away.gps(here, home, now);
-    if (move == HOME_BACK && !asleep) announce(noteCount(notes) || voiceWaiting ? "Te voilà rentré ! J'ai un mot pour toi, touche-moi." : "Te voilà ! Bienvenue à la maison.", "content", "saute", "melodie", 12000);
+    if (move == HOME_BACK && !asleep) announce(noteCount(notes) || voiceWaiting ? "Te voilà rentré ! J'ai un mot pour toi, tape deux fois." : "Te voilà ! Bienvenue à la maison.", "content", "saute", "melodie", 12000);
     else if (move == HOME_LEFT && !asleep && screenOn) announce("Bonne route !", "content", "salut", "bip", 4000);
     if (comp.home && !comp.night.empty()) {              // la lumière du soir s'éteint : il bâille
       static int lamp = -1;
@@ -1443,7 +1531,7 @@ void loop() {
   }
   // il suit le doigt du regard
   bool gaze = false;
-  if (!asleep && !game.kind && fingerAt && now - fingerAt < 700 && (e == "neutre" || (reacting && shownText.empty() && shownMove == "immobile")) && abs(fingerX - 233) > 55) {
+  if (!asleep && !game.kind && fingerAt && now - fingerAt < 700 && (e == "neutre" || (reacting && shownText.empty() && shownItem.empty() && shownMove == "immobile")) && abs(fingerX - 233) > 55) {
     e = fingerX < 233 ? "regard_gauche" : "regard_droite"; gaze = true;
   }
   if (e == "neutre" && !gaze) {

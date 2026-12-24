@@ -346,7 +346,7 @@ void netInit(int (*event)(const std::string &, const char *), std::string (*stat
   web.on("/mot", HTTP_POST, []() {
     if (!netAllowed(web)) return;
     bool ok = onNote && onNote(web.arg("texte").c_str());
-    web.send(ok ? 200 : 409, "text/plain; charset=utf-8", ok ? "C'est noté : il le donnera à la prochaine tape." : "Pas enregistré : mot vide, ou déjà 5 mots en attente.");
+    web.send(ok ? 200 : 409, "text/plain; charset=utf-8", ok ? "C'est noté : il le donnera au prochain double appui." : "Pas enregistré : mot vide, ou déjà 5 mots en attente.");
   });
   web.on("/ou", HTTP_GET, []() {                         // « Où es-tu ? » : à garder en favori
     if (!netAllowed(web)) return;

@@ -42,14 +42,16 @@ Il n'est jamais immobile : il respire, cligne, regarde sur les côtés et sautil
 - **Heure et météo** : il salue le matin, à midi et le soir, somnole la nuit, et réagit au soleil, à la pluie, à l'orage, à la neige, au froid et au chaud. La météo vient d'[Open-Meteo](https://open-meteo.com) : il faut le Wi-Fi, et une ville saisie sur la page Wi-Fi de la carte (ou une position GPS). La ville, ou la position arrondie à environ 1 km, est envoyée à ce service.
 
 - **Vivant** : bercé doucement, il s'endort (une secousse le réveille, ronchon) ; il danse quand il entend un rythme ; il glisse quand on penche la carte ; il a de petites occupations selon l'heure ; au réveil, il raconte un rêve fait de la veille ; oublié six heures en journée, il boude jusqu'à une caresse.
-- **Rappels** (onglet Personnalité, 8 au plus) : à heure fixe ou toutes les x minutes, jusqu'à une tape ; il insiste trois fois, toutes les 5 minutes.
+- **Rappels** (onglet Personnalité, 8 au plus) : à heure fixe ou toutes les x minutes, jusqu'à deux tapes ; il insiste trois fois, toutes les 5 minutes.
 - **Concentration** : 4 fois 25 minutes avec 5 minutes de pause (pastille en haut de la page Outils → Minuteur, ou « on travaille »). Il se tait pendant le travail.
 - **Outils** (bulle du menu, à la place de « Minuteur ») : minuteur, réveil, veilleuse, blague, devinette, dé, pile ou face, pas, dates, niveau à bulle, respiration, compteur, message vocal.
 - **Réveil** : heure réglable sur la carte, dans le Studio ou à la voix (« réveille-moi à 7 h 30 »), tous les jours ou en semaine. La lumière et le son montent ; on le touche ou on le secoue pour l'arrêter. Il sonne même si le son est coupé. La carte doit rester allumée et à l'heure.
 - **Veilleuse** : lumière chaude qui s'éteint toute seule après 30 minutes, ou d'une tape.
+- **Téléphone (Android)** : messages, WhatsApp, Snapchat et appels s'affichent comme sur une montre connectée, via l'appli libre [Gadgetbridge](https://gadgetbridge.org). Sur la carte : appui long → Outils → Téléphone → Activé ; dans Gadgetbridge, ajouter l'appareil « Espruino Compagnon » (type Bangle.js), saisir le code affiché, puis autoriser l'accès aux notifications. Le texte des messages reste caché tant que tu ne l'actives pas.
+- **Toucher** : une tape seule ne l'interrompt pas. Deux tapes rapides le font réagir, la caresse (glisser) marche comme avant. Menus, jeux, compteur et sonneries réagissent à la première tape.
 - **Simon** : quatre zones de couleur et quatre sons, la suite s'allonge (12 au maximum).
 - **Boule magique** : pose ta question, secoue-le.
-- **Perroquet** : parle, il répète avec une petite voix. **Message vocal** (Outils, ou « enregistre un message ») : il le rejoue à la prochaine tape. Les deux utilisent le micro de la carte.
+- **Perroquet** : parle, il répète avec une petite voix. **Message vocal** (Outils, ou « enregistre un message ») : il le rejoue au prochain double appui. Les deux utilisent le micro de la carte.
 - **Chaud-froid** : va à la cachette, lance l'activité, éloigne-toi et passe-le à quelqu'un qui cherche (GPS, en extérieur).
 - **Niveau à bulle** : il roule comme la bulle ; une tape fait le zéro.
 - **Respiration** : deux minutes, un cercle qui gonfle et dégonfle.
