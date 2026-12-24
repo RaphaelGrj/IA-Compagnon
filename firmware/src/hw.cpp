@@ -2,6 +2,7 @@
 // Son (codec ES8311 + I2S) et batterie (PMU AXP2101). Repris du firmware du Tamagotchi ; non testé sur carte.
 #include <Wire.h>
 #include <ESP_I2S.h>
+#include <LittleFS.h>
 #include "app.h"
 
 static I2SClass i2s;
@@ -91,6 +92,40 @@ size_t micRecord(int16_t *out, size_t room) {
   return lastVoice ? n : 0;
 }
 
+bool micReady() { return hasMic; }
+
+// Enregistrement en tâche de fond (perroquet, message vocal) : path = fichier à écrire, nullptr = garder en mémoire.
+static volatile int recState = REC_NONE;
+static int16_t *recPcm = nullptr;
+static size_t recCount = 0;
+static void recTask(void *arg) {
+  const char *path = (const char *)arg;
+  const size_t max = 16000 * 8;
+  int16_t *pcm = (int16_t *)ps_malloc(max * 2);
+  size_t n = pcm ? micRecord(pcm, max) : 0;
+  if (n) { size_t from = voiceStart(pcm, n); n -= from; memmove(pcm, pcm + from, n * 2); }
+  if (path && n) {
+    File f = LittleFS.open(path, "w");
+    if (!f || f.write((uint8_t *)pcm, n * 2) != n * 2) n = 0;          // mémoire pleine
+    if (f) f.close();
+    if (!n) LittleFS.remove(path);
+  }
+  if (path || !n) { free(pcm); pcm = nullptr; }
+  recPcm = pcm; recCount = n; recState = REC_DONE;
+  vTaskDelete(nullptr);
+}
+bool recordStart(const char *path) {
+  if (!hasMic || recState != REC_NONE) return false;
+  recState = REC_BUSY;
+  if (xTaskCreatePinnedToCore(recTask, "enreg", 6144, (void *)path, 1, nullptr, 0) != pdPASS) { recState = REC_NONE; return false; }
+  return true;
+}
+int recordPoll(int16_t *&pcm, size_t &n) {
+  if (recState != REC_DONE) return recState;
+  pcm = recPcm; n = recCount; recPcm = nullptr; recState = REC_NONE;
+  return REC_DONE;
+}
+
 struct Note { uint8_t wave; float f0, f1; uint16_t at, dur; float vol; };   // 0 scie, 1 triangle, 2 ronron
 struct Sound { const char *name; uint8_t n; Note notes[3]; };
 static const Sound SOUNDS[] = {
@@ -100,6 +135,10 @@ static const Sound SOUNDS[] = {
   {"ronron", 1, {{2, 70, 70, 0, 1400, .6f}}},
   {"alarme", 3, {{1, 880, 660, 0, 160, .6f}, {1, 880, 660, 220, 160, .6f}, {1, 880, 660, 440, 160, .6f}}},
   {"melodie", 3, {{1, 523, 523, 0, 180, .5f}, {1, 659, 659, 200, 180, .5f}, {1, 784, 784, 400, 320, .5f}}},
+  {"ton1", 1, {{1, 392, 392, 0, 260, .6f}}},          // les quatre zones de Simon
+  {"ton2", 1, {{1, 523, 523, 0, 260, .6f}}},
+  {"ton3", 1, {{1, 659, 659, 0, 260, .6f}}},
+  {"ton4", 1, {{1, 784, 784, 0, 260, .6f}}},
 };
 struct Job { uint8_t sound, volume; int16_t *pcm; size_t n; int rate; };
 

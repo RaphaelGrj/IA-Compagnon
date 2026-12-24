@@ -307,14 +307,14 @@ def normalize(d):
 
 
 CARE_CATS = [("manger", "Manger"), ("boire", "Boire"), ("fumer", "Fumer"), ("jeu", "Activités")]
-GAMES = [("attrape", "Attrape-moi (le toucher avant qu'il s'échappe)"), ("devine", "Gauche ou droite (deviner où il regarde)"), ("danse", "Danse (taper pour le faire bouger)"), ("labyrinthe", "Labyrinthe (pencher la carte)"), ("chifumi", "Pierre-feuille-ciseaux")]
+GAMES = [("attrape", "Attrape-moi (le toucher avant qu'il s'échappe)"), ("devine", "Gauche ou droite (deviner où il regarde)"), ("danse", "Danse (taper pour le faire bouger)"), ("labyrinthe", "Labyrinthe (pencher la carte)"), ("chifumi", "Pierre-feuille-ciseaux"), ("simon", "Simon (suite de couleurs)"), ("boule", "Boule magique (secouer)"), ("perroquet", "Perroquet (il répète)"), ("chaudfroid", "Chaud-froid (GPS)")]
 EFFECTS = ["faim", "soif", "bonheur", "humeur", "alcool", "herbe"]      # ce qui bouge dans ses jauges
 BOOSTS = [("", "Aucun"), ("rire", "Fou rire"), ("dodo", "Somnolent"), ("energie", "Surexcité"), ("calin", "Aux anges"), ("etourdi", "Étourdi")]  # pendant 90 s
 MAX_CAT, MAX_CARE = 15, 48
 # Images du menu et des jauges ; chaque objet a en plus la sienne : i_<identifiant>.
 UI_IMAGES = [("m_parler", "Menu : Parler"), ("m_activites", "Menu : Activités"), ("m_manger", "Menu : Manger"), ("m_boire", "Menu : Boire"), ("m_fumer", "Menu : Fumer"),
              ("m_jauges", "Menu : Jauges"), ("m_reglages", "Menu : Réglages"), ("m_dormir", "Menu : Dormir"), ("m_lumiere", "Menu : Lumière"), ("m_son", "Menu : Son"), ("m_veille", "Menu : Veille"), ("m_bavardage", "Menu : Bavardage"),
-             ("m_maison", "Menu : Maison"), ("m_minuteur", "Menu : Minuteur"), ("m_wifi", "Menu : Wi-Fi"), ("m_recevoir", "Menu : Recevoir"), ("m_lieux", "Menu : Lieux"), ("m_capteurs", "Menu : Capteurs"), ("m_costume", "Menu : Costume"), ("m_apropos", "Menu : À propos"), ("m_outils", "Menu : Outils"), ("m_reveil", "Menu : Réveil"), ("m_veilleuse", "Menu : Veilleuse"), ("m_blague", "Menu : Blague"), ("m_devinette", "Menu : Devinette"), ("m_de", "Menu : Dé"), ("m_piece", "Menu : Pile ou face"), ("m_pas", "Menu : Pas"), ("m_dates", "Menu : Compte à rebours"), ("g_bonheur", "Jauge : Bonheur"), ("g_humeur", "Jauge : Humeur"), ("g_faim", "Jauge : Faim"), ("g_soif", "Jauge : Soif")]
+             ("m_maison", "Menu : Maison"), ("m_minuteur", "Menu : Minuteur"), ("m_wifi", "Menu : Wi-Fi"), ("m_recevoir", "Menu : Recevoir"), ("m_lieux", "Menu : Lieux"), ("m_capteurs", "Menu : Capteurs"), ("m_costume", "Menu : Costume"), ("m_apropos", "Menu : À propos"), ("m_outils", "Menu : Outils"), ("m_reveil", "Menu : Réveil"), ("m_veilleuse", "Menu : Veilleuse"), ("m_blague", "Menu : Blague"), ("m_devinette", "Menu : Devinette"), ("m_de", "Menu : Dé"), ("m_piece", "Menu : Pile ou face"), ("m_pas", "Menu : Pas"), ("m_dates", "Menu : Compte à rebours"), ("m_niveau", "Menu : Niveau à bulle"), ("m_respirer", "Menu : Respirer"), ("m_compteur", "Menu : Compteur"), ("m_message", "Menu : Message vocal"), ("g_bonheur", "Jauge : Bonheur"), ("g_humeur", "Jauge : Humeur"), ("g_faim", "Jauge : Faim"), ("g_soif", "Jauge : Soif")]
 # Bulles du menu principal, dans l'ordre d'origine. L'ordre et les noms se changent dans le Studio.
 MENU = [("parler", "Parler"), ("jeu", "Activités"), ("manger", "Manger"), ("boire", "Boire"), ("fumer", "Fumer"), ("jauges", "Jauges"), ("dormir", "Dormir"), ("maison", "Maison"), ("reglages", "Réglages"), ("minuteur", "Outils")]
 
@@ -355,10 +355,15 @@ DEFAULT_CARE = [
     _care("danse", "jeu", "Danse", game="danse"),
     _care("labyrinthe", "jeu", "Labyrinthe", game="labyrinthe"),
     _care("chifumi", "jeu", "Chifumi", game="chifumi"),
+    _care("simon", "jeu", "Simon", game="simon"),
+    _care("boule", "jeu", "Boule magique", game="boule"),
+    _care("perroquet", "jeu", "Perroquet", game="perroquet"),
+    _care("chaudfroid", "jeu", "Chaud-froid", game="chaudfroid"),
 ]
 SINCE_V2 = ["hamburger", "tacos", "pizza", "frites", "glace", "pomme", "jus", "cafe", "joint"]   # ajoutés aux compagnons existants
 SINCE_V3 = ["labyrinthe"]
 SINCE_V4 = ["chifumi"]
+SINCE_V5 = ["simon", "boule", "perroquet", "chaudfroid"]
 DEFAULT_DRUNK = ["Hips ! Tout va très bien !", "Tu sais que je t'aime bien, toi ?", "L'écran tourne... ou c'est moi ?", "J'ai une idée géniale. Je l'ai oubliée.",
                  "Une dernière ? Non... si ? Non.", "Pourquoi vous êtes deux ?", "Je vais juste fermer les yeux...", "Et là je lui dis... je sais plus."]
 DEFAULT_HIGH = ["Hé hé... mes pixels ont des pixels.", "Et si l'écran... c'était toi qui étais dedans ?", "J'ai tellement faim que je mangerais la batterie.",
@@ -381,9 +386,9 @@ def normalize_care(k, ex, private=False):
     """Repas, boissons, fumée, activités et phrases. Absent ou d'une version précédente : complété avec les nouveautés."""
     k = k if isinstance(k, dict) else {}
     src = k.get("items") if isinstance(k.get("items"), list) else default_care(private)
-    if isinstance(k.get("items"), list) and k.get("v") != 4:
+    if isinstance(k.get("items"), list) and k.get("v") != 5:
         have = {str(x.get("id")) for x in src if isinstance(x, dict)}
-        new = (SINCE_V2 if k.get("v") not in (2, 3) else []) + (SINCE_V3 if k.get("v") != 3 else []) + SINCE_V4
+        new = (SINCE_V2 if k.get("v") not in (2, 3, 4) else []) + (SINCE_V3 if k.get("v") not in (3, 4) else []) + (SINCE_V4 if k.get("v") != 4 else []) + SINCE_V5
         src = src + [x for x in default_care(private) if x["id"] in new and x["id"] not in have]
     items, seen, count = [], set(), {}
     for x in src[:96]:
@@ -400,7 +405,7 @@ def normalize_care(k, ex, private=False):
              "boost": x.get("boost") if x.get("boost") in dict(BOOSTS) else "", "text": _text(x.get("text"), 90)}
         o.update({e: _int(x.get(e), -100, 100) for e in EFFECTS})
         items.append(o)
-    return {"v": 4, "items": items, "drunk": _phrases(k.get("drunk"), DEFAULT_DRUNK), "high": _phrases(k.get("high"), DEFAULT_HIGH)}
+    return {"v": 5, "items": items, "drunk": _phrases(k.get("drunk"), DEFAULT_DRUNK), "high": _phrases(k.get("high"), DEFAULT_HIGH)}
 
 
 def image_names(c):

@@ -44,9 +44,17 @@ Il n'est jamais immobile : il respire, cligne, regarde sur les côtés et sautil
 - **Vivant** : bercé doucement, il s'endort (une secousse le réveille, ronchon) ; il danse quand il entend un rythme ; il glisse quand on penche la carte ; il a de petites occupations selon l'heure ; au réveil, il raconte un rêve fait de la veille ; oublié six heures en journée, il boude jusqu'à une caresse.
 - **Rappels** (onglet Personnalité, 8 au plus) : à heure fixe ou toutes les x minutes, jusqu'à une tape ; il insiste trois fois, toutes les 5 minutes.
 - **Concentration** : 4 fois 25 minutes avec 5 minutes de pause (pastille en haut de la page Outils → Minuteur, ou « on travaille »). Il se tait pendant le travail.
-- **Outils** (bulle du menu, à la place de « Minuteur ») : minuteur, réveil, veilleuse, blague, devinette, dé, pile ou face, pas, dates.
+- **Outils** (bulle du menu, à la place de « Minuteur ») : minuteur, réveil, veilleuse, blague, devinette, dé, pile ou face, pas, dates, niveau à bulle, respiration, compteur, message vocal.
 - **Réveil** : heure réglable sur la carte, dans le Studio ou à la voix (« réveille-moi à 7 h 30 »), tous les jours ou en semaine. La lumière et le son montent ; on le touche ou on le secoue pour l'arrêter. Il sonne même si le son est coupé. La carte doit rester allumée et à l'heure.
 - **Veilleuse** : lumière chaude qui s'éteint toute seule après 30 minutes, ou d'une tape.
+- **Simon** : quatre zones de couleur et quatre sons, la suite s'allonge (12 au maximum).
+- **Boule magique** : pose ta question, secoue-le.
+- **Perroquet** : parle, il répète avec une petite voix. **Message vocal** (Outils, ou « enregistre un message ») : il le rejoue à la prochaine tape. Les deux utilisent le micro de la carte.
+- **Chaud-froid** : va à la cachette, lance l'activité, éloigne-toi et passe-le à quelqu'un qui cherche (GPS, en extérieur).
+- **Niveau à bulle** : il roule comme la bulle ; une tape fait le zéro.
+- **Respiration** : deux minutes, un cercle qui gonfle et dégonfle.
+- **Compteur** : une tape ajoute 1, un glissé enlève 1.
+- **Où es-tu ?** : bouton dans l'appli (onglet Carte), page `http://adresse-de-la-carte/ou?cle=…`, ou la phrase. Il sonne 30 secondes, même en sourdine ; la carte doit être sur le Wi-Fi.
 - **Pierre-feuille-ciseaux** (activités « Chifumi »), **dé** et **pile ou face** : on touche ou on secoue.
 - **Blagues et devinettes** : sur demande, et parfois de lui-même. Modifiables dans Personnalité.
 - **Humeur du jour** : grognon le lundi, en forme le vendredi, avec le compte à rebours de la prochaine date (moins de 30 jours).

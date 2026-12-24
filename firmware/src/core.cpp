@@ -140,7 +140,7 @@ const char *restExpr(const Needs &n, uint32_t now) {
   static const char *const B[] = {nullptr, "rire", "mi_clos", "content", "fermes_souriants", "spirales"};
   return n.boost > 0 && n.boost < 6 ? B[n.boost] : nullptr;
 }
-int gameByName(const std::string &n) { return n == "attrape" ? GAME_CATCH : n == "devine" ? GAME_GUESS : n == "danse" ? GAME_DANCE : n == "labyrinthe" ? GAME_MAZE : n == "chifumi" ? GAME_RPS : GAME_NONE; }
+int gameByName(const std::string &n) { return n == "attrape" ? GAME_CATCH : n == "devine" ? GAME_GUESS : n == "danse" ? GAME_DANCE : n == "labyrinthe" ? GAME_MAZE : n == "chifumi" ? GAME_RPS : n == "simon" ? GAME_SIMON : n == "boule" ? GAME_BALL : n == "perroquet" ? GAME_PARROT : n == "chaudfroid" ? GAME_SEEK : GAME_NONE; }
 const MazeLevel MAZE[3] = {{233, 350, 233, 115, 1, {{143, 225, 180, 16}}},
                            {233, 385, 233, 92, 2, {{63, 165, 240, 16}, {163, 290, 240, 16}}},
                            {233, 390, 233, 185, 3, {{140, 140, 16, 190}, {310, 140, 16, 190}, {156, 290, 104, 16}}}};
@@ -161,6 +161,8 @@ void gameStart(Game &g, int kind, uint32_t now, uint32_t rnd) {
   if (kind == GAME_RPS) { g.text = "Choisis, ou secoue-moi !"; g.until = now + 20000; }
   if (kind == GAME_DIE) { g.text = "Secoue-moi : le dé !"; g.until = now + 20000; }
   if (kind == GAME_COIN) { g.text = "Secoue-moi : pile ou face !"; g.until = now + 20000; }
+  if (kind == GAME_BALL) { g.text = "Pose ta question, puis secoue-moi."; g.until = now + 20000; }
+  if (kind == GAME_SIMON) { g.text = "Regarde bien..."; g.showing = true; g.seq = std::string(1, '0' + rnd % 4); g.until = now + 1200; }
   if (kind == GAME_DANCE) { g.text = "Tape pour me faire danser"; g.until = now + 20000; }
   if (kind == GAME_MAZE) { g.text = "Penche-moi jusqu'à l'étoile"; g.until = now + 60000; g.bx = MAZE[0].sx; g.by = MAZE[0].sy; }
 }
@@ -180,12 +182,26 @@ void gameShake(Game &g, uint32_t now, uint32_t rnd) {
   if (g.kind == GAME_RPS) { if (!g.look) rpsPlay(g, -1, now, rnd); }
   else if (g.kind == GAME_DIE) { g.over = true; g.text = "Le dé : " + std::to_string(1 + (rnd >> 3) % 6) + " !"; }
   else if (g.kind == GAME_COIN) { g.over = true; g.text = (rnd >> 3) & 1 ? "Face !" : "Pile !"; }
+  else if (g.kind == GAME_BALL) {
+    static const char *const A[] = {"Oui !", "Non.", "Sans aucun doute.", "Redemande plus tard.", "Même pas en rêve.", "Mes capteurs disent oui.", "Hmm... non.", "Fonce !"};
+    g.over = true; g.text = A[(rnd >> 3) % 8];
+  }
 }
 void gameTap(Game &g, int px, int py, uint32_t now, uint32_t rnd) {
   if (g.over) return;
   if (g.kind == GAME_RPS) {
     for (int i = 0; i < 3 && !g.look; i++) { int dx = px - (137 + i * 96), dy = py - 356; if (dx * dx + dy * dy <= 48 * 48) rpsPlay(g, i, now, rnd); }
-  } else if (g.kind == GAME_DIE || g.kind == GAME_COIN) gameShake(g, now, rnd);
+  } else if (g.kind == GAME_DIE || g.kind == GAME_COIN || g.kind == GAME_BALL) gameShake(g, now, rnd);
+  else if (g.kind == GAME_SIMON) {
+    if (g.showing) return;
+    int pad = (px > 233 ? 1 : 0) + (py > 233 ? 2 : 0);
+    g.look = pad + 1; g.beep = pad + 1; g.flash = now + 250; g.until = now + 8000;
+    if (g.seq[g.round] - '0' != pad) { g.over = true; g.text = "Raté ! Suite de " + std::to_string(g.score) + "."; return; }
+    if (++g.round < (int)g.seq.size()) return;
+    g.score = g.round;
+    if (g.score >= 12) { g.over = true; g.text = "12 sur 12 ! Tu es une machine."; return; }
+    g.seq += '0' + (rnd >> 5) % 4; g.showing = true; g.round = 0; g.text = "Bien !"; g.until = now + 900;
+  }
   else if (g.kind == GAME_CATCH) {
     int dx = px - 233 - g.x, dy = py - 233 - g.y;
     if (dx * dx + dy * dy > 80 * 80) return;
@@ -219,6 +235,18 @@ void mazeMove(Game &g, float dx, float dy, uint32_t now) {
   g.bx = MAZE[g.round].sx; g.by = MAZE[g.round].sy; (void)now;
 }
 void gameUpdate(Game &g, uint32_t now, uint32_t rnd) {
+  if (g.kind == GAME_SIMON && !g.over) {
+    if (g.showing) {
+      if ((int32_t)(now - g.until) < 0) return;
+      if (g.look) { g.look = 0; g.until = now + 220; }                       // noir entre deux zones
+      else if (g.round < (int)g.seq.size()) { g.text = "Regarde bien..."; g.look = g.seq[g.round++] - '0' + 1; g.beep = g.look; g.until = now + 500; }
+      else { g.showing = false; g.round = 0; g.text = "À toi !"; g.until = now + 8000; }
+      return;
+    }
+    if (g.look && (int32_t)(now - g.flash) >= 0) g.look = 0;
+    if ((int32_t)(now - g.until) >= 0) { g.over = true; g.text = "Trop tard ! Suite de " + std::to_string(g.score) + "."; }
+    return;
+  }
   if (g.over || g.kind == GAME_NONE || (int32_t)(now - g.until) < 0) return;
   if (g.kind == GAME_CATCH) { g.text = "Raté !"; if (++g.round >= 5) gameEnd(g); else catchSpot(g, now, rnd); }
   else if (g.kind == GAME_GUESS && g.look) {
@@ -227,11 +255,11 @@ void gameUpdate(Game &g, uint32_t now, uint32_t rnd) {
   } else if (g.kind == GAME_RPS && g.look) {
     g.look = 0; g.text = "Choisis, ou secoue-moi !"; g.until = now + 20000;
     if (++g.round >= 5) gameEnd(g);
-  } else if (g.kind == GAME_DIE || g.kind == GAME_COIN) { g.over = true; g.text = "Une autre fois."; }
+  } else if (g.kind == GAME_DIE || g.kind == GAME_COIN || g.kind == GAME_BALL) { g.over = true; g.text = "Une autre fois."; }
   else gameEnd(g);
 }
 void gameReward(const Game &g, Needs &n, Mood &m) {
-  if (g.kind == GAME_DIE || g.kind == GAME_COIN) return;          // un coup de dé ne fatigue personne
+  if (g.kind == GAME_DIE || g.kind == GAME_COIN || g.kind == GAME_BALL) return;   // un coup de dé ne fatigue personne
   int points = g.kind == GAME_DANCE ? (g.score > 15 ? 15 : g.score) : g.score * 4;
   n.bonheur = pct(n.bonheur + points); m.g[1] = pct(m.g[1] + points / 2);
   n.faim = pct(n.faim + 3); n.soif = pct(n.soif + 5);            // jouer creuse et donne soif
@@ -884,9 +912,15 @@ Command parseCommand(const std::string &said, const std::vector<HomeEntity> &ent
   bool stop = hasAny(t, {"arrete", "annule", "stop", "coupe", "eteins", "eteint"});
   if ((c.item = shopItem(said)).size()) { c.kind = CMD_SHOP; return c; }
   if (t.rfind(" laisse un mot ", 0) == 0 || t.rfind(" laisse un message ", 0) == 0) { c.item = afterWords(said, 3); c.kind = c.item.empty() ? CMD_NONE : CMD_NOTE; return c; }
+  if (t.find(" message vocal ") != std::string::npos || t.find(" enregistre un message ") != std::string::npos) { c.kind = CMD_MESSAGE; return c; }
   if (hasAny(t, {"message", "messages"}) && hasAny(t, {"lis", "ai", "as", "mes"})) { c.kind = CMD_NOTES; return c; }
   if (t.find(" raconte ta journee ") != std::string::npos || t.find(" comment s est passee ta journee ") != std::string::npos || t.find(" ta journee c etait comment ") != std::string::npos) { c.kind = CMD_DAY; return c; }
   if (t.find(" c est chez moi ") != std::string::npos || t.find(" ici c est la maison ") != std::string::npos) { c.kind = CMD_HOME_HERE; return c; }
+  if (t.find(" ou es tu ") != std::string::npos || t.find(" tu es ou ") != std::string::npos || t.find(" fais toi entendre ") != std::string::npos) { c.kind = CMD_FIND; return c; }
+  if (t.find(" boule magique ") != std::string::npos) { c.kind = CMD_BALL; return c; }
+  if (t.find(" niveau a bulle ") != std::string::npos) { c.kind = CMD_LEVEL; return c; }
+  if (hasAny(t, {"respiration", "respirer", "respire"})) { c.kind = CMD_BREATH; return c; }
+  if (has(t, "compteur") && !hasAny(t, {"allume", "eteins", "eteint", "ouvre", "ferme", "active", "desactive", "coupe"})) { c.kind = CMD_COUNTER; return c; }
   if (hasAny(t, {"blague", "blagues"})) { c.kind = CMD_JOKE; return c; }
   if (hasAny(t, {"devinette", "enigme"})) { c.kind = CMD_RIDDLE; return c; }
   if (t.find(" pile ou face ") != std::string::npos) { c.kind = CMD_COIN; return c; }
@@ -1203,6 +1237,42 @@ const char *stepMilestone(int before, int after) {
   if (before < 5000 && after >= 5000) return "5000 pas, quelle balade !";
   if (before < 1000 && after >= 1000) return "Déjà 1000 pas, bravo !";
   return nullptr;
+}
+
+// ---------- niveau à bulle, respiration, chaud-froid ----------
+void levelAngles(float x, float y, float z, float &ax, float &ay) {
+  float flat = fabsf(z) > 0.01f ? fabsf(z) : 0.01f;
+  ax = atan2f(x, flat) * 57.29578f; ay = atan2f(y, flat) * 57.29578f;
+}
+void breathAt(uint32_t ms, bool &inhale, float &size) {
+  uint32_t t = ms % 10000;
+  inhale = t < 4000;
+  float u = inhale ? t / 4000.0f : 1 - (t - 4000) / 6000.0f;
+  size = u * u * (3 - 2 * u);                              // départ et arrivée en douceur
+}
+const char *Seek::feed(const Place &here) {
+  if (found || !spot.known || !here.known) return nullptr;
+  float d = distanceM(spot, here);
+  if (!armed) {
+    if (d > 20) { armed = true; last = d; return "C'est parti, cherche !"; }
+    return "Trop près : éloigne-toi d'abord.";
+  }
+  if (d < 10) { found = true; return "Trouvé ! Bravo !"; }
+  if (d > last - 4 && d < last + 4) return nullptr;       // le GPS bouge tout seul de quelques mètres
+  bool closer = d < last;
+  last = d;
+  if (d < 25) return closer ? "Brûlant !" : "Tu étais tout près...";
+  if (d > 150) return closer ? "Glacial, mais ça va mieux." : "Glacial !";
+  return closer ? "Tu chauffes !" : "Tu refroidis...";
+}
+
+size_t voiceStart(const int16_t *s, size_t n) {
+  for (size_t i = 0; i + 320 <= n; i += 320) {
+    long sum = 0;
+    for (size_t k = i; k < i + 320; k++) sum += s[k] < 0 ? -s[k] : s[k];
+    if (sum / 320 > 300) return i > 1600 ? i - 1600 : 0;
+  }
+  return 0;
 }
 
 // ---------- journal ----------

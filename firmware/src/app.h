@@ -23,6 +23,10 @@ void soundPlay(const std::string &name, int volume);   // volume 0 (muet) à 5 (
 float micLevel();
 size_t micRecord(int16_t *out, size_t max);                        // bloquant : depuis la tâche de conversation
 void soundPcm(int16_t *pcm, size_t n, int rate, int volume);       // libère le tampon
+bool micReady();
+enum { REC_NONE, REC_BUSY, REC_DONE };
+bool recordStart(const char *path);                                // en tâche de fond ; nullptr : en mémoire
+int recordPoll(int16_t *&pcm, size_t &n);                          // REC_DONE une fois ; n = 0 si personne n'a parlé
 
 // conversation (ai.cpp)
 enum { AI_LISTENING, AI_THINKING, AI_REPLY, AI_ERROR, AI_COMMAND };
@@ -99,3 +103,4 @@ void drawSeason(int season, uint32_t now);            // décor de décembre ou 
 void drawConfetti(uint32_t now);
 void drawEnvelope(int x, int y, uint16_t color);      // un mot l'attend
 void drawStar(int x, int y, int r);
+void drawBig(const char *s, int y, uint16_t color);   // grands chiffres

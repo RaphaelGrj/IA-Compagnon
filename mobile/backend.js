@@ -85,7 +85,7 @@ const defaultCare = priv => M.default_care.filter(x => priv || x.cat !== "fumer"
 function normalizeCare(k, ex, priv) {          // mêmes règles que studio/model.py (normalize_care)
   k = k && typeof k === "object" && !Array.isArray(k) ? k : {};
   let src = Array.isArray(k.items) ? k.items : defaultCare(priv);
-  if (Array.isArray(k.items) && k.v !== 4) { const have = new Set(src.filter(x => x && typeof x === "object").map(x => String(x.id))), news = [...(k.v !== 2 && k.v !== 3 ? M.since_v2 : []), ...(k.v !== 3 ? M.since_v3 : []), ...M.since_v4]; src = src.concat(defaultCare(priv).filter(x => news.includes(x.id) && !have.has(x.id))); }
+  if (Array.isArray(k.items) && k.v !== 5) { const have = new Set(src.filter(x => x && typeof x === "object").map(x => String(x.id))), news = [...(k.v !== 2 && k.v !== 3 && k.v !== 4 ? M.since_v2 : []), ...(k.v !== 3 && k.v !== 4 ? M.since_v3 : []), ...(k.v !== 4 ? M.since_v4 : []), ...M.since_v5]; src = src.concat(defaultCare(priv).filter(x => news.includes(x.id) && !have.has(x.id))); }
   const items = [], seen = new Set(), count = {}, cats = M.care_cats.map(c => c[0]), games = M.games.map(g => g[0]), boosts = M.boosts.map(b => b[0]);
   for (const x of src.slice(0, 96)) {
     if (!x || typeof x !== "object" || Array.isArray(x) || items.length >= 48) continue;
@@ -96,7 +96,7 @@ function normalizeCare(k, ex, priv) {          // mêmes règles que studio/mode
       game: games.includes(x.game) ? x.game : (cat === "jeu" ? "attrape" : ""), boost: boosts.includes(x.boost) ? x.boost : "", text: text(x.text, 90), ...Object.fromEntries(M.effects.map(e => [e, int(x[e], -100, 100)])) });
   }
   const phrases = (v, d) => (Array.isArray(v) ? v : d).slice(0, 20).map(t => text(t, 90)).filter(t => t);
-  return { v: 4, items, drunk: phrases(k.drunk, M.default_drunk), high: phrases(k.high, M.default_high) };
+  return { v: 5, items, drunk: phrases(k.drunk, M.default_drunk), high: phrases(k.high, M.default_high) };
 }
 const imageNames = c => [...new Set([...c.care.items.map(x => "i_" + x.id), ...M.ui_images.map(x => x[0])])].sort();
 const REPL = { "\u2026": "...", "\u0153": "oe", "\u0152": "OE", "\u2019": "'", "\u2018": "'", "\u2013": "-", "\u2014": "-", "\u00a0": " ", "\u202f": " " };

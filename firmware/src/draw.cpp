@@ -237,6 +237,8 @@ static int width(const char *s) { int16_t x, y; uint16_t w, h; canvas->getTextBo
 static void drawCenteredAt(const char *s, int x, int y, uint16_t color) { font(); canvas->setTextColor(color); canvas->setCursor(x - width(s) / 2, y); canvas->print(s); }
 void drawCentered(const char *s, int y, uint16_t color) { font(); canvas->setTextColor(color); canvas->setCursor((W - width(s)) / 2, y); canvas->print(s); }
 
+void drawBig(const char *s, int y, uint16_t color) { canvas->setFont(u8g2_font_logisoso62_tn); canvas->setTextColor(color); canvas->setCursor((W - width(s)) / 2, y); canvas->print(s); }
+
 // Bulle ronde du menu, avec son image et son nom dessous. grow (0 à 1) : apparition à l'ouverture.
 void drawBubble(const Spot &at, const std::string &icon, const char *mark, const std::string &label, int maxLabel, uint16_t accent, float grow, bool lit) {
   int r = (int)(44 * (0.5f + 0.5f * grow));

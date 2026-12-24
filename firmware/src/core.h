@@ -90,13 +90,17 @@ const char *highExpr(uint32_t now);                      // ... quand il plane
 const char *restExpr(const Needs &n, uint32_t now);      // expression au repos selon son état, ou nullptr
 
 // Jeux. Même calcul dans studio/index.html.
-enum { GAME_NONE, GAME_CATCH, GAME_GUESS, GAME_DANCE, GAME_MAZE, GAME_RPS, GAME_DIE, GAME_COIN };
+enum { GAME_NONE, GAME_CATCH, GAME_GUESS, GAME_DANCE, GAME_MAZE, GAME_RPS, GAME_DIE, GAME_COIN, GAME_SIMON, GAME_BALL, GAME_PARROT, GAME_SEEK };   // les deux derniers : des activités, pas des parties
 struct Game {
   int kind = GAME_NONE, round = 0, score = 0, x = 0, y = 0, look = 0;   // look : -1 gauche, 1 droite pendant la réponse
   uint32_t until = 0;
   std::string text, move;     // move : mouvement demandé par la dernière tape (danse)
   bool over = false;          // partie finie : les points sont à donner
   float bx = 233, by = 340;   // labyrinthe : la bille (lui), en pixels de l'écran
+  std::string seq;            // Simon : la suite de zones, '0' à '3'
+  int beep = 0;               // Simon : note à jouer (1 à 4), remise à 0 par l'appelant
+  bool showing = false;       // Simon : c'est lui qui montre
+  uint32_t flash = 0;         // Simon : fin de l'éclair de la zone touchée
 };
 int gameByName(const std::string &n);
 void gameStart(Game &g, int kind, uint32_t now, uint32_t rnd);
@@ -215,7 +219,8 @@ struct Bond {
 
 // ---------- commandes à la voix (ou tapées) : comprises par la carte, sans IA ----------
 enum { CMD_NONE, CMD_TIMER, CMD_TIMER_STOP, CMD_PRINT, CMD_ON, CMD_OFF, CMD_FOCUS, CMD_FOCUS_STOP, CMD_SHOP, CMD_AGENDA, CMD_PARK, CMD_CAR, CMD_DAY, CMD_HOME_HERE, CMD_NOTE, CMD_NOTES,
-       CMD_JOKE, CMD_RIDDLE, CMD_DIE, CMD_COIN, CMD_STEPS, CMD_ALARM, CMD_ALARM_STOP, CMD_LAMP, CMD_COUNTDOWN };
+       CMD_JOKE, CMD_RIDDLE, CMD_DIE, CMD_COIN, CMD_STEPS, CMD_ALARM, CMD_ALARM_STOP, CMD_LAMP, CMD_COUNTDOWN,
+       CMD_LEVEL, CMD_BREATH, CMD_COUNTER, CMD_MESSAGE, CMD_FIND, CMD_BALL };
 struct Command { int kind = CMD_NONE, minutes = 0, entity = -1; std::string item; };
 std::string plainWords(const std::string &utf8);   // minuscules, sans accents ni ponctuation
 Command parseCommand(const std::string &said, const std::vector<HomeEntity> &entities);
@@ -335,6 +340,20 @@ struct Pedometer {
   bool walking(uint32_t now) const { return run >= 5 && now - last < 2500; }
 };
 const char *stepMilestone(int before, int after);      // « 1000 pas ! » en franchissant un palier, ou nullptr
+
+// ---------- niveau à bulle, respiration, chaud-froid ----------
+void levelAngles(float x, float y, float z, float &ax, float &ay);     // inclinaison en degrés, carte posée à plat
+static const uint32_t BREATH_MS = 120000;                              // deux minutes
+void breathAt(uint32_t ms, bool &inhale, float &size);                 // 4 s d'inspiration, 6 s d'expiration ; size de 0 à 1
+struct Seek {
+  Place spot;
+  bool armed = false, found = false;    // armé : on s'est assez éloigné pour chercher
+  float last = -1;
+  const char *feed(const Place &here);  // ce qu'il dit, ou nullptr s'il n'y a rien de neuf
+};
+
+// début de la voix dans un enregistrement (on garde un dixième de seconde avant)
+size_t voiceStart(const int16_t *s, size_t n);
 
 // ---------- journal de la journée ----------
 struct DayLog { int day = -1, meals = 0, drinks = 0, games = 0, strokes = 0, focus = 0, naps = 0; };

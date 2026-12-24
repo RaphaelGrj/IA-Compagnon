@@ -348,6 +348,16 @@ void netInit(int (*event)(const std::string &, const char *), std::string (*stat
     bool ok = onNote && onNote(web.arg("texte").c_str());
     web.send(ok ? 200 : 409, "text/plain; charset=utf-8", ok ? "C'est noté : il le donnera à la prochaine tape." : "Pas enregistré : mot vide, ou déjà 5 mots en attente.");
   });
+  web.on("/ou", HTTP_GET, []() {                         // « Où es-tu ? » : à garder en favori
+    if (!netAllowed(web)) return;
+    web.send(200, "text/html; charset=utf-8", "<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width'><title>Où es-tu ?</title>"
+             "<body style='font:18px sans-serif;margin:20px;text-align:center'><h3>Où es-tu ?</h3><form method=post><button style='font:inherit;padding:24px 32px'>Fais-toi entendre</button></form>");
+  });
+  web.on("/ou", HTTP_POST, []() {
+    if (!netAllowed(web)) return;
+    onEvent("trouve", nullptr);
+    web.send(200, "text/plain; charset=utf-8", "Il sonne pendant 30 secondes. Touche-le ou secoue-le pour l'arreter.");
+  });
   web.on("/reponse", HTTP_GET, []() { if (netAllowed(web)) web.send(200, "text/plain; charset=utf-8", onReply().c_str()); });
   attachSync(web, status);
   web.onNotFound([]() { web.send(404, "text/plain", "?"); });

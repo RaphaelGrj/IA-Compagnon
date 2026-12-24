@@ -271,5 +271,32 @@ int main(int argc, char **argv) {
     assert(k("réveille-moi à 7h30").kind == CMD_ALARM && k("réveille-moi à 7h30").minutes == 450 && k("coupe le réveil").kind == CMD_ALARM_STOP);
     assert(k("réveille-moi dans 10 minutes").kind == CMD_TIMER);
   }
+  { // Simon : il montre, on refait, la suite s'allonge ; une erreur arrête
+    Game g; gameStart(g, gameByName("simon"), 0, 2); assert(g.kind == GAME_SIMON && g.seq == "2" && g.showing);
+    uint32_t t = 0; auto play = [&]() { while (g.showing) gameUpdate(g, t += 100, 0); };
+    gameTap(g, 100, 100, 50, 0); assert(!g.over && g.showing);
+    play(); gameTap(g, 100, 300, t, 1 << 5); assert(!g.over && g.score == 1 && g.seq == "21" && g.showing && g.beep == 3);
+    play(); gameTap(g, 100, 300, t, 0); gameTap(g, 300, 300, t, 0); assert(g.over && g.text == "Raté ! Suite de 1.");
+    gameStart(g, GAME_SIMON, t, 0); play(); gameUpdate(g, t + 9000, 0); assert(g.over);
+    gameStart(g, GAME_BALL, 0, 0); gameShake(g, 1, 0); assert(g.over && g.text == "Oui !");
+  }
+  { // niveau, respiration, chaud-froid
+    float ax, ay; levelAngles(0, 0, 1, ax, ay); assert(ax == 0 && ay == 0);
+    levelAngles(0.7071f, 0, 0.7071f, ax, ay); assert(ax > 44.9f && ax < 45.1f);
+    bool in; float size; breathAt(0, in, size); assert(in && size == 0); breathAt(4000, in, size); assert(!in && size > 0.99f); breathAt(9999, in, size); assert(!in && size < 0.01f);
+    Seek seek; seek.spot = {48.0f, 2.0f, true}; Place p = {48.00005f, 2.0f, true};
+    assert(std::string(seek.feed(p)) == "Trop près : éloigne-toi d'abord." && !seek.armed);
+    p.lat = 48.001f; assert(std::string(seek.feed(p)) == "C'est parti, cherche !" && !seek.feed(p));
+    p.lat = 48.0006f; assert(std::string(seek.feed(p)) == "Tu chauffes !");
+    p.lat = 48.0009f; assert(std::string(seek.feed(p)) == "Tu refroidis...");
+    p.lat = 48.00003f; assert(std::string(seek.feed(p)) == "Trouvé ! Bravo !" && seek.found && !seek.feed(p));
+  }
+  { std::vector<int16_t> s(16000, 0); assert(voiceStart(s.data(), s.size()) == 0); for (int i = 8000; i < 9000; i++) s[i] = 2000; size_t at = voiceStart(s.data(), s.size()); assert(at >= 6000 && at <= 6500); }
+  { // commandes
+    std::vector<HomeEntity> none;
+    auto k = [&](const char *s) { return parseCommand(s, none).kind; };
+    assert(k("enregistre un message") == CMD_MESSAGE && k("un message vocal") == CMD_MESSAGE && k("où es-tu ?") == CMD_FIND && k("boule magique") == CMD_BALL);
+    assert(k("niveau à bulle") == CMD_LEVEL && k("aide-moi à respirer") == CMD_BREATH && k("lance le compteur") == CMD_COUNTER && k("éteins le compteur") != CMD_COUNTER);
+  }
   puts("coeur : OK");
 }
