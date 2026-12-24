@@ -1,3 +1,4 @@
+// Studio Compagnon — © 2026 RaphaelGrj - R-Bot. Tous droits réservés (voir LICENSE.md).
 #include "../firmware/src/core.h"
 #include <assert.h>
 #include <string.h>
@@ -226,7 +227,7 @@ int main(int argc, char **argv) {
     for (int i = 0; i < 100; i++) mazeMove(g, 0, -12, 1); assert(g.by > 241 && !g.score);        // le mur l'arrête
     for (int i = 0; i < 9; i++) mazeMove(g, -12, 0, 1); for (int i = 0; i < 12; i++) mazeMove(g, 0, -12, 1); for (int i = 0; i < 9; i++) mazeMove(g, 12, 0, 1); assert(g.score == 1 && g.round == 1);
     std::vector<HomeEntity> none; assert(parseCommand("laisse un mot : achète du pain", none).item == "achète du pain" && parseCommand("est-ce que j'ai des messages ?", none).kind == CMD_NOTES && parseCommand("raconte ta journée", none).kind == CMD_DAY && parseCommand("ici c'est chez moi", none).kind == CMD_HOME_HERE);
-    Companion c; assert(companionParse("V\t1\nBH\t1\t0\t3\t4\t0\t1\t1\t0\nDT\t12\t25\tNoël\nHN\tlight.salon\nHO\tperson.moi\n", c) && c.behave.rock == 1 && !c.behave.dance && c.behave.sulk == 4 && c.dates[0].day == 25 && c.night == "light.salon" && c.person == "person.moi"); }
+    Companion c; assert(companionParse("V\t1\nBH\t1\t0\t3\t4\t0\t1\t1\t0\t2\nDT\t12\t25\tNoël\nHN\tlight.salon\nHO\tperson.moi\n", c) && c.behave.rock == 1 && c.behave.costume == 2 && costumeFor(1, SEASON_XMAS) == SEASON_XMAS && costumeFor(3, SEASON_NONE) == SEASON_HALLOWEEN && !costumeFor(0, SEASON_XMAS) && !c.behave.dance && c.behave.sulk == 4 && c.dates[0].day == 25 && c.night == "light.salon" && c.person == "person.moi"); }
   for (int i = 1; i < argc; i++) {                      // fichiers générés par le Studio
     std::ifstream f(argv[i], std::ios::binary); std::stringstream ss; ss << f.rdbuf();
     assert(companionParse(ss.str(), c) && c.exprs.size() >= 10 && c.care.size() >= 3 && !c.drunk.empty() && !c.high.empty() && c.menu.size() == 10 && !c.bond[0].lines.empty() && !c.bond[3].lines.empty() && gameByName(c.care.back().game) != GAME_NONE);

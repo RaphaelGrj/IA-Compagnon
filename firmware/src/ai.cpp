@@ -1,3 +1,4 @@
+// Studio Compagnon — © 2026 RaphaelGrj - R-Bot. Tous droits réservés (voir LICENSE.md).
 // Conversation avec l'IA choisie : la carte appelle elle-même le service, en Wi-Fi (maison ou partage du téléphone).
 // Les clés sont saisies sur la page de la carte (wifi.cpp) et ne sortent pas de la mémoire NVS.
 //   cerveau : API Anthropic, ou toute API « compatible OpenAI » (/chat/completions)

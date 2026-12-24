@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Studio Compagnon — © 2026 RaphaelGrj - R-Bot. Tous droits réservés (voir LICENSE.md).
 """Construit l'appli téléphone dans mobile/dist/ : la page du Studio PC + le moteur en JavaScript.
 Ne contient que les compagnons publics (les privés s'importent en .zip depuis le téléphone)."""
 import hashlib, io, json, shutil, sys, zipfile
@@ -70,6 +71,7 @@ def build(out=HERE / "dist"):
             "views": model.VIEW_IMPORTANCE, "prefix": model.PREFIX, "moves": model.MOVES, "anims": anims.ANIMS, "sizes": model.SIZES, "default_move": model.DEFAULT_MOVE, "default_expr": model.DEFAULT_EXPR, "care_cats": model.CARE_CATS, "games": model.GAMES, "effects": model.EFFECTS, "default_care": model.DEFAULT_CARE, "default_drunk": model.DEFAULT_DRUNK, "boosts": model.BOOSTS, "ui_images": model.UI_IMAGES, "since_v2": model.SINCE_V2, "since_v3": model.SINCE_V3, "default_high": model.DEFAULT_HIGH, "menu": model.MENU, "default_bond": model.DEFAULT_BOND, "default_reminders": model.DEFAULT_REMINDERS, "default_phrases": model.DEFAULT_PHRASES, "phone": True}
     (out / "data.js").write_text("window.MODEL = %s;\n" % json.dumps(data, ensure_ascii=False), encoding="utf-8")
     server.configure(ROOT)
+    shutil.copy(ROOT / "LICENSE.md", out / "LICENSE.md")
     shutil.copy(HERE / "icons.js", out / "icons.js")
     (out / "index.html").write_text(page(), encoding="utf-8")
     shutil.copy(HERE / "backend.js", out / "backend.js")

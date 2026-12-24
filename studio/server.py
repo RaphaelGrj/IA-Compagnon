@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Studio Compagnon — © 2026 RaphaelGrj - R-Bot. Tous droits réservés (voir LICENSE.md).
 """Studio Compagnon — créer, modifier, essayer des compagnons et les envoyer sur la carte Waveshare.
 
 Lancement : python3 studio/server.py   (page sur http://127.0.0.1:8766, rien n'est envoyé sur Internet)
@@ -208,7 +209,7 @@ def export_bytes(pid):
         z.writestr("companion.json", json.dumps(doc, ensure_ascii=False, indent=1))
         for f in sorted((d / "sprites").glob("*.png")):
             z.write(f, "sprites/" + f.name)
-        z.writestr("LISEZMOI.txt", "Compagnon « %s ».\nStudio Compagnon > Compagnons > Importer une archive.\n%s" %
+        z.writestr("LISEZMOI.txt", "Compagnon « %s ».\nStudio Compagnon > Compagnons > Importer une archive.\nStudio Compagnon © 2026 RaphaelGrj - R-Bot. Tes images restent à toi.\n%s" %
                    (doc["name"], "PRIVÉ : usage personnel, ne pas publier.\n" if doc["private"] else ""))
     return buf.getvalue()
 
@@ -276,7 +277,7 @@ def api_import(b):
 
 
 # Liste blanche : seul ce qui fait partie du Studio est partagé (un fichier perso posé ailleurs ne part jamais).
-PUBLIC_FILES = ["README.md", "CLAUDE.md", ".gitignore", "requirements.txt", "Lancer-Studio.bat", "lancer-studio.command",
+PUBLIC_FILES = ["README.md", "LICENSE.md", "CLAUDE.md", ".gitignore", "requirements.txt", "Lancer-Studio.bat", "lancer-studio.command",
                 "lancer-studio.sh", "firmware/platformio.ini", "firmware/partitions.csv"]
 PUBLIC_DIRS = ["studio/*.py", "studio/*.html", "studio/icons/*.png", "tools/*.py", "firmware/src/*.cpp", "firmware/src/*.h", "tests/*.py", "tests/*.cpp", "tests/*.sh", "mobile/*.py", "mobile/*.js", "mobile/*.css"]
 

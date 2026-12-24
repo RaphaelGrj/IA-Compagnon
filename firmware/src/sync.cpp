@@ -1,3 +1,4 @@
+// Studio Compagnon — © 2026 RaphaelGrj - R-Bot. Tous droits réservés (voir LICENSE.md).
 // Réception de fichiers envoyés par le téléphone, sur la page de la carte comme par le Wi-Fi de la maison.
 //   paquet complet : remplace le compagnon
 //   mise à jour    : commence par /sync.txt (identifiant puis fichiers à garder) ; seuls les changements arrivent

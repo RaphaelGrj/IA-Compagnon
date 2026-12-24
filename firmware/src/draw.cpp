@@ -1,3 +1,4 @@
+// Studio Compagnon — © 2026 RaphaelGrj - R-Bot. Tous droits réservés (voir LICENSE.md).
 // Affichage : images du compagnon (chargées à la demande en PSRAM), visage de secours dessiné, texte.
 #include <LittleFS.h>
 #include <U8g2lib.h>

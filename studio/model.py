@@ -1,3 +1,4 @@
+# Studio Compagnon — © 2026 RaphaelGrj - R-Bot. Tous droits réservés (voir LICENSE.md).
 """Modèle d'un compagnon : valeurs connues, contrôle et mise au format, fichier pour la carte.
 Partagé par le Studio, l'outil de préparation de la carte et les tests."""
 import re
@@ -181,7 +182,7 @@ def normalize_reminders(r, ex):
 
 
 # Comportements : 0 = coupé ; bercement, danse et glissade ont une sensibilité de 1 à 3 ; la bouderie est en heures.
-BEHAVE = [("rock", 2, 3), ("dance", 2, 3), ("slide", 2, 3), ("sulk", 6, 48), ("routine", 1, 1), ("dream", 1, 1), ("season", 1, 1), ("journal", 1, 1)]
+BEHAVE = [("rock", 2, 3), ("dance", 2, 3), ("slide", 2, 3), ("sulk", 6, 48), ("routine", 1, 1), ("dream", 1, 1), ("season", 1, 1), ("journal", 1, 1), ("costume", 1, 3)]
 DAYS_IN = (31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31)
 
 
@@ -268,7 +269,7 @@ MAX_CAT, MAX_CARE = 15, 48
 # Images du menu et des jauges ; chaque objet a en plus la sienne : i_<identifiant>.
 UI_IMAGES = [("m_parler", "Menu : Parler"), ("m_activites", "Menu : Activités"), ("m_manger", "Menu : Manger"), ("m_boire", "Menu : Boire"), ("m_fumer", "Menu : Fumer"),
              ("m_jauges", "Menu : Jauges"), ("m_reglages", "Menu : Réglages"), ("m_dormir", "Menu : Dormir"), ("m_lumiere", "Menu : Lumière"), ("m_son", "Menu : Son"), ("m_veille", "Menu : Veille"), ("m_bavardage", "Menu : Bavardage"),
-             ("m_maison", "Menu : Maison"), ("m_minuteur", "Menu : Minuteur"), ("m_wifi", "Menu : Wi-Fi"), ("m_recevoir", "Menu : Recevoir"), ("m_lieux", "Menu : Lieux"), ("m_capteurs", "Menu : Capteurs"), ("g_bonheur", "Jauge : Bonheur"), ("g_humeur", "Jauge : Humeur"), ("g_faim", "Jauge : Faim"), ("g_soif", "Jauge : Soif")]
+             ("m_maison", "Menu : Maison"), ("m_minuteur", "Menu : Minuteur"), ("m_wifi", "Menu : Wi-Fi"), ("m_recevoir", "Menu : Recevoir"), ("m_lieux", "Menu : Lieux"), ("m_capteurs", "Menu : Capteurs"), ("m_costume", "Menu : Costume"), ("g_bonheur", "Jauge : Bonheur"), ("g_humeur", "Jauge : Humeur"), ("g_faim", "Jauge : Faim"), ("g_soif", "Jauge : Soif")]
 # Bulles du menu principal, dans l'ordre d'origine. L'ordre et les noms se changent dans le Studio.
 MENU = [("parler", "Parler"), ("jeu", "Activités"), ("manger", "Manger"), ("boire", "Boire"), ("fumer", "Fumer"), ("jauges", "Jauges"), ("dormir", "Dormir"), ("maison", "Maison"), ("reglages", "Réglages"), ("minuteur", "Minuteur")]
 

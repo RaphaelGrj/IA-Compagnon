@@ -1,3 +1,4 @@
+// Studio Compagnon — © 2026 RaphaelGrj - R-Bot. Tous droits réservés (voir LICENSE.md).
 // Son (codec ES8311 + I2S) et batterie (PMU AXP2101). Repris du firmware du Tamagotchi ; non testé sur carte.
 #include <Wire.h>
 #include <ESP_I2S.h>

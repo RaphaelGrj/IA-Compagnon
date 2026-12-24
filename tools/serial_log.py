@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Studio Compagnon — © 2026 RaphaelGrj - R-Bot. Tous droits réservés (voir LICENSE.md).
 """Lit le journal série de la carte pendant N secondes (et l'affiche). Usage : serial_log.py PORT [secondes]
 Ouvrir le port redémarre souvent la carte : on voit donc son démarrage (bilan de boot, fps, mémoire)."""
 import sys, time

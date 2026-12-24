@@ -1,3 +1,4 @@
+// Studio Compagnon — © 2026 RaphaelGrj - R-Bot. Tous droits réservés (voir LICENSE.md).
 // Icônes d'origine de l'appli téléphone, dessinées à l'ouverture (mêmes dessins que studio/icons/*.png, sur une grille 96 x 96).
 window.MODEL.icons = (() => {
   const W = "#f4f4f4", BUN = "#e0a046", GREEN = "#55b045", MEAT = "#8a4520", RED = "#d8423a", YEL = "#f5c02c", BLUE = "#48a6ee", CY = "#40d8f0", PINK = "#f590b4", GREY = "#c8c8c8";
@@ -36,6 +37,7 @@ window.MODEL.icons = (() => {
     i_labyrinthe() { arc(8, 8, 88, 88, 30, 330, CY, 7); arc(24, 24, 72, 72, 210, 150, CY, 7); pg(star(48, 48, 13), YEL); },
     m_lieux() { el(22, 8, 74, 60, RED); pg([[25, 46], [71, 46], [48, 90]], RED); el(37, 23, 59, 45, W); },
     m_capteurs() { arc(8, 8, 88, 88, 0, 360, CY, 6); arc(26, 26, 70, 70, 0, 360, CY, 5); ln([[48, 48], [76, 24]], GREEN, 7); el(41, 41, 55, 55, W); },
+    m_costume() { pg([[18, 70], [52, 10], [78, 70]], RED); ln([[52, 12], [78, 30]], RED, 10); el(70, 24, 90, 44, W); rr(12, 66, 84, 84, 9, W); },
     m_parler() { rr(8, 16, 88, 70, 22, CY); pg([[28, 66], [22, 88], [48, 68]], CY); },
     m_activites() { pg(star(48, 50, 44), YEL); },
     m_manger: couverts,

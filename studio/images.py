@@ -1,3 +1,4 @@
+# Studio Compagnon — © 2026 RaphaelGrj - R-Bot. Tous droits réservés (voir LICENSE.md).
 """Traitement des images (repris du Studio d'origine) : détourage, rognage, taille, découpe de planches."""
 import base64, io
 

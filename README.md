@@ -49,7 +49,7 @@ Il n'est jamais immobile : il respire, cligne, regarde sur les côtés et sautil
 - **Petits mots** (5 au plus) : « laisse un mot : pense au pain », ou la page `/mot` de la carte depuis un téléphone de la maison (lien Home Assistant activé). Une enveloppe s'affiche, il les donne un par tape.
 - **Dates** (onglet Personnalité) : compte à rebours dès une semaine avant, fête le jour venu.
 - **Journal** : à la première tape après 21 h, ou « raconte ta journée ».
-- **Fêtes de saison** : neige et guirlande en décembre, chauves-souris fin octobre. Une expression « noel » ou « halloween » avec son image le déguise.
+- **Fêtes de saison** : neige et guirlande en décembre, chauves-souris fin octobre. Avec les images « Noël » et « Halloween », il se déguise : jamais, pendant la saison ou toute l'année (Personnalité → Déguisement, ou Réglages → Costume sur la carte).
 - **Labyrinthe** (activités) : on penche la carte, ou on glisse le doigt.
 - **Capteurs** (Réglages) : micro, penchement, GPS et batterie en direct, pour vérifier la carte.
 - **Comportements** (onglet Personnalité) : bercement, danse, glissade, bouderie, occupations, rêves, journal et saisons se coupent ou se règlent.
@@ -77,3 +77,6 @@ Avec Home Assistant, un panneau « Maison » en bulles affiche et commande tes e
 - Elle reprend la page du Studio PC ; le moteur est dans `mobile/backend.js` (mêmes règles que le Python : toute évolution se fait des deux côtés).
 - Elle ne contient que le compagnon public. Les compagnons privés s'importent en .zip.
 - Envoi : sur la carte, menu > Recevoir (Wi-Fi) ; l'appli crée un fichier `.cpk` à envoyer depuis http://192.168.4.1.
+
+## Propriété
+**© 2026 RaphaelGrj - R-Bot. Tous droits réservés.** Usage personnel et non commercial permis ; redistribution et vente interdites sans accord. Détails dans [LICENSE.md](LICENSE.md).

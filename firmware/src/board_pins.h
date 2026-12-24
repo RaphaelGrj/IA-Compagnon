@@ -1,3 +1,4 @@
+// Studio Compagnon — © 2026 RaphaelGrj - R-Bot. Tous droits réservés (voir LICENSE.md).
 // Brochage Waveshare ESP32-S3-Touch-AMOLED-1.75.
 // Vérifié (17/12/2026) sur le dépôt officiel waveshareteam/ESP32-S3-Touch-AMOLED-1.75 :
 //   HARDWARE_REFERENCE.md et examples/arduino/libraries/Mylibrary/pin_config.h.

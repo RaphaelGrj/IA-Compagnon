@@ -1,3 +1,4 @@
+# Studio Compagnon — © 2026 RaphaelGrj - R-Bot. Tous droits réservés (voir LICENSE.md).
 """Vérifie le Studio sur une copie temporaire : rien n'est modifié dans ton dossier."""
 import base64, io, json, shutil, sys, tempfile, zipfile
 from pathlib import Path

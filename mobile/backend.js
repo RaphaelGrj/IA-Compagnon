@@ -1,3 +1,4 @@
+// Studio Compagnon — © 2026 RaphaelGrj - R-Bot. Tous droits réservés (voir LICENSE.md).
 /* Le « serveur » du Studio, dans le téléphone : mêmes routes et mêmes règles que studio/server.py, model.py,
    images.py et tools/build_device.py. Stockage IndexedDB. M = constantes exportées du Python (data.js). */
 "use strict";
@@ -8,7 +9,7 @@ const BLOCK = 0xCF0000 * 0.97;
 const fail = m => { throw new Error(m); };
 
 /* ---------- modèle ---------- */
-const BEHAVE = [["rock", 2, 3], ["dance", 2, 3], ["slide", 2, 3], ["sulk", 6, 48], ["routine", 1, 1], ["dream", 1, 1], ["season", 1, 1], ["journal", 1, 1]], DAYS_IN = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];   // comme studio/model.py
+const BEHAVE = [["rock", 2, 3], ["dance", 2, 3], ["slide", 2, 3], ["sulk", 6, 48], ["routine", 1, 1], ["dream", 1, 1], ["season", 1, 1], ["journal", 1, 1], ["costume", 1, 3]], DAYS_IN = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];   // comme studio/model.py
 const int = (v, lo, hi, d = 0) => { let n = typeof v === "number" ? Math.trunc(v) : typeof v === "boolean" ? +v : (typeof v === "string" && /^\s*[+-]?\d+\s*$/.test(v)) ? parseInt(v, 10) : NaN; return Number.isFinite(n) ? Math.max(lo, Math.min(hi, n)) : d; };
 const cut = (s, n) => [...s].slice(0, n).join("");                    // comme Python : en caractères, pas en unités UTF-16
 const str = v => String(v || "");
@@ -287,7 +288,7 @@ async function store(doc, imgs, replace) {
 async function exportZip(id) {
   const doc = await load(id), files = [["companion.json", enc(JSON.stringify(doc, null, 1))]];
   for (const [n, r] of Object.entries(await images(id))) files.push([`sprites/${n}.png`, new Uint8Array(await r.png.arrayBuffer())]);
-  files.push(["LISEZMOI.txt", enc(`Compagnon « ${doc.name} ».\nStudio Compagnon > Compagnons > Importer une archive.\n${doc.private ? "PRIVÉ : usage personnel, ne pas publier.\n" : ""}`)]);
+  files.push(["LISEZMOI.txt", enc(`Compagnon « ${doc.name} ».\nStudio Compagnon > Compagnons > Importer une archive.\nStudio Compagnon © 2026 RaphaelGrj - R-Bot. Tes images restent à toi.\n${doc.private ? "PRIVÉ : usage personnel, ne pas publier.\n" : ""}`)]);
   return zip(files);
 }
 async function importZip(bytes, mode) {

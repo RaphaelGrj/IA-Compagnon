@@ -1,3 +1,4 @@
+// Studio Compagnon — © 2026 RaphaelGrj - R-Bot. Tous droits réservés (voir LICENSE.md).
 /* ---------- Carte (téléphone : en Wi-Fi) ---------- */
 let pack = null;
 function vCarte() {

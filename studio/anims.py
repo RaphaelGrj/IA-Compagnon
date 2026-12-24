@@ -1,3 +1,4 @@
+# Studio Compagnon — © 2026 RaphaelGrj - R-Bot. Tous droits réservés (voir LICENSE.md).
 """Animations : pour chaque expression, la durée d'une image, si elle tourne en boucle, et la pose de chaque image.
 Chaque image : (description affichée, description pour l'IA en anglais, plus fiable avec les générateurs d'images)."""
 

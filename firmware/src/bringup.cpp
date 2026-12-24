@@ -1,3 +1,4 @@
+// Studio Compagnon — © 2026 RaphaelGrj - R-Bot. Tous droits réservés (voir LICENSE.md).
 // Test matériel : scan I2C, couleurs sur l'écran, coordonnées du doigt, lecture de la RTC.
 // Lancer le moniteur série (115200) et coller la sortie à Claude.
 #include <Arduino.h>

@@ -1,3 +1,4 @@
+// Studio Compagnon — © 2026 RaphaelGrj - R-Bot. Tous droits réservés (voir LICENSE.md).
 // Compagnon — capteurs, écran tactile, batterie et GPS déclenchent des événements ; le compagnon réagit
 // avec une expression, un son et une réplique. Tout son contenu vient de /c.txt et /s/*.spr (Studio).
 #include <Wire.h>
@@ -49,6 +50,8 @@ static float accX = 0, accY = 0, accZ = 1, baseX = 0, baseY = 0;   // dernière 
 static float micNow = 0;               // niveau sonore (diagnostic)
 static int monthNow = 0, dateNow = 0, yearNow = 0, season = SEASON_NONE;
 static uint32_t partyUntil = 0;        // confettis d'un jour de fête
+// Le choix fait sur la carte vaut tant que celui du Studio ne change pas.
+static int costumeChoice() { return prefs.getInt("costStu", -1) == comp.behave.costume ? prefs.getInt("costume", comp.behave.costume) : comp.behave.costume; }
 static void saveLog() { prefs.putBytes("jour", &dayLog, sizeof dayLog); }
 static bool noteKeep(const std::string &text) {
   if (!noteAdd(notes, text)) return false;
@@ -418,6 +421,8 @@ static std::vector<Bubble> bubbles() {
     add(TALKS[talk], "m_bavardage", "bavardage");
     add("Wi-Fi", "m_wifi", "wifi");
     add("Recevoir", "m_recevoir", "recevoir");
+    static const char *const DRESS[] = {"Sans costume", "Costume auto", "Costume Noël", "Halloween"};
+    add(DRESS[constrain(costumeChoice(), 0, 3)], "m_costume", "costume");
     add("Lieux", "m_lieux", "lieux");
     add("Capteurs", "m_capteurs", "diag");
   } else if (page == P_HOME) {
@@ -560,6 +565,7 @@ static void drawDiag() {
   if (gPow.pct >= 0) snprintf(b, sizeof b, "Batterie %d %%%s", gPow.pct, gPow.usb ? " (USB)" : ""); else snprintf(b, sizeof b, "Batterie ?");
   drawCentered(b, 356, RGB565_WHITE);
   drawCentered(netLabel().c_str(), 386, 0x8410);
+  drawCentered("© RaphaelGrj - R-Bot", 418, 0x8410);
 }
 static void drawMenu() {
   if (page == P_GAUGES) { drawGauges(); return; }
@@ -631,6 +637,7 @@ static void menuTap(int x, int y) {
   else if (act == "maison") { part = 0; open(P_HOME); }
   else if (act == "entite") { if (*haService(comp.entities[b.entity].id)) { netHomeCall(b.entity); soundPlay("bip", volume); } }
   else if (act == "wifi") netToggle();
+  else if (act == "costume") { int next = (costumeChoice() + 1) % 4; prefs.putInt("costume", next); prefs.putInt("costStu", comp.behave.costume); soundPlay("bip", volume); menuSince = millis(); }
   else if (act == "lieux") open(P_PLACES);
   else if (act == "diag") open(P_DIAG);
   else if (act == "chezmoi") { std::string line = setHome(); menu = false; say(line.c_str(), "content", millis()); soundPlay(here.known ? "chirp" : "bip", volume); screenUntil = millis() + 8000; }
@@ -1064,8 +1071,9 @@ void loop() {
   bool late = hourNow >= 23 || (hourNow >= 0 && hourNow < 6);
   if (e == "neutre" && !reacting && late && now / 7000 % 3 == 0) e = "mi_clos";      // tard : les paupières tombent
   stage = Stage();
-  if (!asleep && !game.kind && e == "neutre" && season) {   // déguisement, si le compagnon en a un
-    const char *costume = season == SEASON_XMAS ? "noel" : "halloween";
+  int dress = costumeFor(costumeChoice(), season);
+  if (!asleep && !game.kind && e == "neutre" && dress) {     // déguisement, si le compagnon en a un
+    const char *costume = dress == SEASON_XMAS ? "noel" : "halloween";
     const Expr *x = comp.expr(costume);
     if (x && !x->frames.empty()) e = costume;
   }

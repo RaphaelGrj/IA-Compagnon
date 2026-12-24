@@ -1,3 +1,4 @@
+// Studio Compagnon — © 2026 RaphaelGrj - R-Bot. Tous droits réservés (voir LICENSE.md).
 // Cœur du compagnon, sans Arduino : lecture du fichier, jauges, choix des répliques, capteurs.
 // Testé sur ordinateur (tests/test_core.cpp) et compilé tel quel pour la carte.
 #pragma once
@@ -56,7 +57,7 @@ struct Companion {
   struct Reminder { int at = -1, every = 0, day = 0; std::string expression, text; };   // at : minute du jour ; day : 1 lundi ... 7, 0 tous
   std::vector<Reminder> reminders;
   bool meet = false;             // saluer un autre compagnon proche
-  struct Behave { int rock = 2, dance = 2, slide = 2, sulk = 6, routine = 1, dream = 1, season = 1, journal = 1; } behave;   // 0 = coupé ; sensibilité 1 à 3 ; sulk en heures
+  struct Behave { int rock = 2, dance = 2, slide = 2, sulk = 6, routine = 1, dream = 1, season = 1, journal = 1, costume = 1; } behave;   // 0 = coupé ; sensibilité 1 à 3 ; sulk en heures
   struct Date { int month = 1, day = 1; std::string label; };
   std::vector<Date> dates;
   std::string night, person;     // lumière du soir, et personne (présence) dans Home Assistant
@@ -308,6 +309,7 @@ std::string dateLine(const std::vector<Companion::Date> &dates, int year, int mo
 // ---------- fêtes de saison ----------
 enum { SEASON_NONE, SEASON_XMAS, SEASON_HALLOWEEN };
 int seasonOf(int month, int day);
+int costumeFor(int choice, int season);      // choix : 0 jamais, 1 selon la saison, 2 Noël, 3 Halloween -> saison à porter
 const char *seasonLine(int season, uint32_t rnd);
 
 // ---------- journal de la journée ----------

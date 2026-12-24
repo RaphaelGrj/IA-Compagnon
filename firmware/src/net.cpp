@@ -1,3 +1,4 @@
+// Studio Compagnon — © 2026 RaphaelGrj - R-Bot. Tous droits réservés (voir LICENSE.md).
 // La maison : la carte rejoint le Wi-Fi domestique, prend l'heure, et parle avec Home Assistant.
 //   POST /evenement?cle=...  (e=notification, texte=...)   -> le compagnon réagit et affiche le texte
 //   GET  /etat?cle=...                                      -> son état, pour un capteur Home Assistant

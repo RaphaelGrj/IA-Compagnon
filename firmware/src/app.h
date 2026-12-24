@@ -1,3 +1,4 @@
+// Studio Compagnon — © 2026 RaphaelGrj - R-Bot. Tous droits réservés (voir LICENSE.md).
 #pragma once
 #include <Arduino.h>
 #include <Arduino_GFX_Library.h>

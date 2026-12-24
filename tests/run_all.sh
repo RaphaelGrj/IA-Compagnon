@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Studio Compagnon — © 2026 RaphaelGrj - R-Bot. Tous droits réservés (voir LICENSE.md).
 set -e
 cd "$(dirname "$0")/.."
 python3 tests/test_studio.py

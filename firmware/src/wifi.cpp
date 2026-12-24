@@ -1,3 +1,4 @@
+// Studio Compagnon — © 2026 RaphaelGrj - R-Bot. Tous droits réservés (voir LICENSE.md).
 // Réception d'un compagnon envoyé par le téléphone : la carte crée son réseau Wi-Fi et sert une petite page.
 #include <WiFi.h>
 #include <WebServer.h>
@@ -39,7 +40,7 @@ b.onclick=()=>{const file=f.files[0];if(!file){m.textContent="Choisis d'abord le
 const d=new FormData();d.append("cpk",file,"compagnon.cpk");const x=new XMLHttpRequest();
 x.open("POST","/upload?t="+Math.floor(Date.now()/1000-new Date().getTimezoneOffset()*60));b.disabled=true;m.textContent="Envoi en cours, ne ferme pas la page.";
 x.upload.onprogress=e=>{p.value=100*e.loaded/e.total};x.onload=()=>{m.textContent=x.responseText;b.disabled=x.status==200};
-x.onerror=()=>{m.textContent="Connexion perdue : vérifie le Wi-Fi puis recommence.";b.disabled=false};x.send(d)}</script></body></html>)HTML";
+x.onerror=()=>{m.textContent="Connexion perdue : vérifie le Wi-Fi puis recommence.";b.disabled=false};x.send(d)}</script><p style="text-align:center;font-size:13px;opacity:.7">© 2026 RaphaelGrj - R-Bot · Tous droits réservés</p></body></html>)HTML";
 
 static WebServer web(80);
 

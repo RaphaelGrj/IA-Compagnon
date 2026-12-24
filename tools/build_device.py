@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# Studio Compagnon — © 2026 RaphaelGrj - R-Bot. Tous droits réservés (voir LICENSE.md).
 """Prépare firmware/data (ce que la carte lit) pour un compagnon. Usage : build_device.py [identifiant]"""
 import json, shutil, struct, sys
 from pathlib import Path

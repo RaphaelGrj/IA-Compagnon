@@ -1,3 +1,4 @@
+// Studio Compagnon — © 2026 RaphaelGrj - R-Bot. Tous droits réservés (voir LICENSE.md).
 #include <cstdlib>
 #include <cstdio>
 #include <cmath>
@@ -63,7 +64,7 @@ bool companionParse(const std::string &text, Companion &c) {
     else if (k == "HW" && n >= 6) c.watches.push_back({f[1], f[2].empty() ? '=' : f[2][0], f[3], num(f[4]), f[5]});
     else if (k == "RM" && n >= 6) c.reminders.push_back({num(f[1]), num(f[2]), num(f[3]), f[4], f[5]});
     else if (k == "MT" && n >= 2) c.meet = num(f[1]) != 0;
-    else if (k == "BH" && n >= 9) c.behave = {num(f[1]), num(f[2]), num(f[3]), num(f[4]), num(f[5]), num(f[6]), num(f[7]), num(f[8])};
+    else if (k == "BH" && n >= 9) c.behave = {num(f[1]), num(f[2]), num(f[3]), num(f[4]), num(f[5]), num(f[6]), num(f[7]), num(f[8]), n >= 10 ? num(f[9]) : 1};
     else if (k == "DT" && n >= 4) c.dates.push_back({num(f[1]), num(f[2]), f[3]});
     else if (k == "HN" && n >= 2) c.night = f[1];
     else if (k == "HO" && n >= 2) c.person = f[1];
@@ -1103,6 +1104,7 @@ std::string dateLine(const std::vector<Companion::Date> &dates, int year, int mo
 }
 // ---------- saisons ----------
 int seasonOf(int month, int day) { return month == 12 ? SEASON_XMAS : month == 10 && day >= 24 ? SEASON_HALLOWEEN : SEASON_NONE; }
+int costumeFor(int choice, int season) { return choice == 1 ? season : choice == 2 ? SEASON_XMAS : choice == 3 ? SEASON_HALLOWEEN : SEASON_NONE; }
 const char *seasonLine(int season, uint32_t rnd) {
   static const char *const X[] = {"Ça sent le sapin !", "Tu as été sage ? Moi, presque.", "Il neige dans mon écran !", "J'ai demandé un écran plus grand."};
   static const char *const H[] = {"Bouh ! Tu as eu peur ?", "Des bonbons ou je boude !", "J'ai vu une araignée dans les pixels.", "Ce soir, je hante ton écran."};
