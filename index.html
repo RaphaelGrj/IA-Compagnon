@@ -21,28 +21,42 @@
 
 <main class="cadre">
 <section class="page" id="accueil">
-  <div class="hero">
-    <div>
-      <h1>Porthole Pal</h1>
-      <p>Un personnage à toi, coincé derrière un petit hublot. Il respire, cligne des yeux, réagit quand tu le touches et parle avec le caractère que tu lui donnes.</p>
-      <div class="boutons">
-        <a class="btn" href="#montage">Le construire</a>
-        <a class="btn gris" href="https://github.com/RaphaelGrj/IA-Compagnon" target="_blank" rel="noopener">Voir le code</a>
+  <div class="recit" id="recit">
+    <div class="scene">
+      <div class="moments">
+        <div class="moment actif">
+          <h1>Porthole Pal</h1>
+          <p>Un personnage à toi, coincé derrière un petit hublot. Il respire, cligne des yeux, réagit quand tu le touches et parle avec le caractère que tu lui donnes.</p>
+          <div class="boutons">
+            <a class="btn" href="#montage">Le construire</a>
+            <a class="btn gris" href="https://github.com/RaphaelGrj/IA-Compagnon" target="_blank" rel="noopener">Voir le code</a>
+          </div>
+          <p class="attente defiler">Fais défiler pour l'ouvrir.</p>
+        </div>
+        <div class="moment">
+          <h2>Tout ce qu'il y a dedans</h2>
+          <p>Une carte Waveshare ronde de 1,75 pouce, une batterie, un haut-parleur, une antenne GPS et une béquille. Le boîtier s'imprime en PETG et se ferme avec des vis noyées.</p>
+        </div>
+        <div class="moment">
+          <h2>Puis il reprend vie</h2>
+          <p>Refermé, il tient dans la main. Il ne reste qu'à lui choisir un visage.</p>
+          <div class="boutons"><a class="btn" href="#studio">Découvrir le Studio</a></div>
+        </div>
       </div>
-      <p class="attente">Première version, certaines fonctions sont encore à valider sur la carte.</p>
+      <figure class="objet">
+        <canvas id="anim" width="1200" height="840" role="img" aria-label="Le boîtier s'ouvre en vue éclatée, se referme, tourne sur lui-même et fait un petit bond quand on fait défiler la page"></canvas>
+        <figcaption>Image calculée, électronique simplifiée.</figcaption>
+      </figure>
     </div>
-    <figure class="scene">
-      <video id="anim" muted loop playsinline preload="auto" poster="site/media/poster.jpg" width="1200" height="840" aria-label="Le boîtier s'ouvre en vue éclatée, se referme, tourne sur lui-même et fait un petit bond"><source src="site/media/boitier.mp4" type="video/mp4"></video>
-      <figcaption><span>Image calculée, électronique simplifiée.</span><button class="btn gris petit" id="pause" type="button">Pause</button></figcaption>
-    </figure>
   </div>
-  <div class="bande">
+  <div class="suite">
     <div class="trois">
       <div><h3>Ton personnage</h3><p>Visage, portrait ou corps entier. Tu remplaces des images dans le <a href="#studio">Studio</a>, sans écrire de code.</p></div>
       <div><h3>Vivant et utile</h3><p>Humeurs, jeux, réveil, minuteur, notifications du téléphone, Home Assistant et conversation par IA en option.</p></div>
       <div><h3>À imprimer chez toi</h3><p>Cinq pièces en PETG, une carte Waveshare ronde de 1,75 pouce, une batterie et sept vis.</p></div>
     </div>
     <img src="site/media/ecrans.png" alt="Écrans du compagnon : repos, menu, notification, appel, maison, guidage, minuteur, téléphone" loading="lazy">
+    <p class="attente">Première version, certaines fonctions sont encore à valider sur la carte.</p>
   </div>
 </section>
 
@@ -114,6 +128,23 @@
     </div>
   </div>
 </section>
+<section class="page" id="legal" hidden>
+  <h2>Mentions légales et confidentialité</h2>
+  <h3 class="titre2">Éditeur</h3>
+  <p>Site personnel édité à titre non professionnel par RaphaelGrj - R-Bot, également directeur de la publication. Contact : <span class="courriel"></span></p>
+  <h3>Hébergeur</h3>
+  <p>GitHub Pages, GitHub, Inc., 88 Colin P. Kelly Jr. Street, San Francisco, CA 94107, États-Unis, +1 877 448 4820, <a href="https://github.com" target="_blank" rel="noopener">github.com</a>.</p>
+  <h3>Propriété intellectuelle</h3>
+  <p>© 2026 RaphaelGrj - R-Bot. Tous droits réservés. Les textes, images, animations, le code et le boîtier sont protégés. Usage personnel et non commercial permis ; toute redistribution ou vente demande un accord écrit (voir la <a href="LICENSE.md">licence</a>).</p>
+  <p>Waveshare, ESP32, Home Assistant, Android et les autres noms cités appartiennent à leurs propriétaires. Porthole Pal est un projet personnel, sans lien avec ces marques.</p>
+  <h3>Données personnelles</h3>
+  <p>Ce site ne dépose aucun cookie et n'utilise aucun outil de mesure d'audience. L'hébergeur, GitHub, peut enregistrer l'adresse IP des visiteurs pour sa sécurité.</p>
+  <p>Si tu m'écris ou m'envoies un avis, ton adresse et ton message servent seulement à te répondre. Un avis publié affiche le pseudo, la note et le texte, jamais ton adresse. Tu peux demander à le consulter, le corriger ou le supprimer par mail, et saisir la <a href="https://www.cnil.fr" target="_blank" rel="noopener">CNIL</a> en cas de difficulté.</p>
+  <p>La page « Gérer le site », réservée à l'auteur, peut garder sa clé GitHub dans le navigateur s'il le choisit.</p>
+  <p>Les liens vers d'autres sites (GitHub, Hugging Face, Buy Me a Coffee) suivent leurs propres règles.</p>
+  <h3>Responsabilité</h3>
+  <p>Le projet est fourni tel quel, sans garantie. Le montage utilise une batterie LiPo : il se fait sous ta responsabilité, avec l'avis d'une personne qualifiée en cas de doute.</p>
+</section>
 </main>
 
 <dialog id="dlg-avis">
@@ -127,7 +158,7 @@
   </form>
 </dialog>
 
-<footer><div class="cadre"><span>© 2026 RaphaelGrj - R-Bot. Tous droits réservés. Usage personnel et non commercial.</span><span><a href="LICENSE.md">Licence</a> &nbsp; <a href="admin.html">Gérer le site</a></span></div></footer>
+<footer><div class="cadre"><span>© 2026 RaphaelGrj - R-Bot. Tous droits réservés. Usage personnel et non commercial.</span><span class="liens"><a href="#legal">Mentions légales et confidentialité</a><a href="LICENSE.md">Licence</a><a href="admin.html">Gérer le site</a></span></div></footer>
 <script src="site/app.js"></script>
 </body>
 </html>

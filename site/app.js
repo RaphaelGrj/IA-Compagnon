@@ -10,23 +10,61 @@ function el(tag, props, ...kids) {
 const lienSur = u => /^https:\/\//i.test(u || "") ? u : "";
 const MAIL = ["r.bot.sup", "gmail.com"].join("@");
 
-const PAGES = ["accueil", "bom", "montage", "studio", "compagnons", "contact"];
+const PAGES = ["accueil", "bom", "montage", "studio", "compagnons", "contact", "legal"];
 function montrer() {
   const p = PAGES.includes(location.hash.slice(1)) ? location.hash.slice(1) : "accueil";
   for (const n of PAGES) $("#" + n).hidden = n !== p;
   document.querySelectorAll("nav a").forEach(a =>
     a.getAttribute("href") === "#" + p ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"));
   scrollTo(0, 0);
-  jouer();
+  if (p === "accueil") { affichee = -1; animer(); }
 }
 
-const video = $("#anim"), bouton = $("#pause");
-let voulu = !matchMedia("(prefers-reduced-motion: reduce)").matches;
-function jouer() {
-  if (voulu && !$("#accueil").hidden) video.play().catch(() => {}); else video.pause();
-  bouton.textContent = voulu ? "Pause" : "Lire l'animation";
+/* Animation liée au défilement : une suite d'images dessinées sur un canvas. */
+const IMAGES = 140;
+const recit = $("#recit"), toile = $("#anim"), dessin = toile.getContext("2d"), moments = [...document.querySelectorAll(".moment")];
+const calme = matchMedia("(prefers-reduced-motion: reduce)");
+const images = [];
+let affichee = -1, attendu = false, charge = false;
+function image(n) {
+  if (!images[n]) {
+    images[n] = new Image();
+    images[n].onload = () => { affichee = -1; demander(); };
+    images[n].src = `site/media/recit/${String(n).padStart(3, "0")}.webp`;
+  }
+  return images[n];
 }
-bouton.onclick = () => { voulu = !voulu; jouer(); };
+function peindre() {
+  attendu = false;
+  if ($("#accueil").hidden) return;
+  const haut = parseFloat(getComputedStyle(recit.firstElementChild).top) || 0;
+  const course = recit.offsetHeight - recit.firstElementChild.offsetHeight;
+  const p = calme.matches || course <= 0 ? 0 : Math.min(1, Math.max(0, (haut - recit.getBoundingClientRect().top) / course));
+  const voulu = Math.round(p * (IMAGES - 1));
+  let n = voulu;                                   // image la plus proche déjà chargée
+  for (let e = 0; e < IMAGES; e++) {
+    const c = [voulu - e, voulu + e].find(i => images[i] && images[i].complete && images[i].naturalWidth);
+    if (c !== undefined) { n = c; break; }
+  }
+  image(voulu);
+  if (n !== affichee && images[n] && images[n].complete && images[n].naturalWidth) { dessin.drawImage(images[n], 0, 0); affichee = n; }
+  const m = p < 0.16 ? 0 : p < 0.64 ? 1 : 2;
+  moments.forEach((e, i) => e.classList.toggle("actif", i === m));
+}
+function demander() { if (!attendu) { attendu = true; requestAnimationFrame(peindre); } }
+function mesurer() {
+  const t = $("header");
+  document.documentElement.style.setProperty("--tete", (getComputedStyle(t).position === "sticky" ? t.offsetHeight : 0) + "px");
+  demander();
+}
+function animer() {
+  image(0);
+  if (!charge && !calme.matches) { charge = true; for (let i = 1; i < IMAGES; i++) image(i); }
+  mesurer();
+}
+addEventListener("scroll", demander, { passive: true });
+addEventListener("resize", mesurer);
+calme.addEventListener("change", animer);
 
 const ETAPES = [
   "Pose la face avant, écran vers le bas.",
