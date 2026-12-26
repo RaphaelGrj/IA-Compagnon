@@ -648,12 +648,17 @@ static void handleAi(uint32_t now) {
 }
 
 static bool longPress() {
-  static uint32_t since = 0;
+  static uint32_t since = 0, seen = 0;
   static bool released = false;                   // le doigt qui a ouvert ce mode doit d'abord se lever
   int16_t x[1], y[1];
-  if (!hasTouch || touch.getPoint(x, y, 1) <= 0) { since = 0; released = true; return false; }
-  if (!since) since = millis();
-  return released && millis() - since > 1500;
+  if (!hasTouch || touch.getPoint(x, y, 1) <= 0) {
+    // la dalle ne répond pas à chaque lecture quand on l'interroge vite : un court trou n'est pas un doigt levé
+    if (millis() - seen > 150) { since = 0; released = true; }
+    return false;
+  }
+  seen = millis();
+  if (!since) since = seen;
+  return released && seen - since > 1500;
 }
 
 // ---------- menu caché (appui long) : bulles rondes, comme sur une montre ----------

@@ -11,7 +11,14 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "studio"))
 import model  # noqa: E402
 
-FS_MAX = int(0xCF0000 * 0.97)
+# Partition des images moins 512 Ko gardés libres (message vocal, mise à jour, table des fichiers).
+FS_MAX = 0xCF0000 - 512 * 1024
+MIN_ZOOM = 0.7                                                  # en dessous, la qualité se verrait trop
+
+
+def blocks(n):
+    """La carte range les fichiers par blocs de 4 Ko."""
+    return (n + 4095) // 4096 * 4096
 
 
 def pack(im):
@@ -39,12 +46,6 @@ def build(pid, root=ROOT, out=None):
     (out / "s").mkdir(parents=True)
     have = {p.stem for p in (src / "sprites").glob("*.png")}
     used = sorted({model.PREFIX[c["view"]] + f for x in c["expressions"].values() for f in x["frames"]} & have)
-    side = model.SIZES[c["style"]][c["view"]][0]
-    for n in used:
-        im = Image.open(src / "sprites" / (n + ".png")).convert("RGBA")
-        if max(im.size) > side:
-            im.thumbnail((side, side), Image.NEAREST if c["style"] == "pixel" else Image.LANCZOS)
-        (out / "s" / (n + ".spr")).write_bytes(pack(im))
     extra = 0
     for n in model.image_names(c):                      # objets, menu, jauges : l'image du compagnon, sinon celle de départ
         p = src / "sprites" / (n + ".png")
@@ -56,11 +57,29 @@ def build(pid, root=ROOT, out=None):
             (out / "s" / (n + ".spr")).write_bytes(pack(im))
             extra += 1
     (out / "h.txt").write_text(model.home_file(c), encoding="utf-8", newline="\n")
-    (out / "c.txt").write_text(model.device_file(c, set(used)), encoding="utf-8", newline="\n")
+    # Le personnage prend la place qui reste ; si ça dépasse, ses images sont un peu réduites (et agrandies à l'écran).
+    room = FS_MAX - 32768 - sum(blocks(f.stat().st_size) for f in out.rglob("*") if f.is_file())
+    side, zoom = model.SIZES[c["style"]][c["view"]][0], 1.0
+    while True:
+        packed, size = {}, 0
+        for n in used:
+            im = Image.open(src / "sprites" / (n + ".png")).convert("RGBA")
+            target = max(1, round(min(side, max(im.size)) * zoom))
+            if max(im.size) > target:
+                im.thumbnail((target, target), Image.NEAREST if c["style"] == "pixel" else Image.LANCZOS)
+            packed[n] = pack(im)
+            size += blocks(len(packed[n]))
+        if size <= room:
+            break
+        zoom *= (max(room, 0) / size) ** 0.5 * 0.995
+        if zoom < MIN_ZOOM:
+            raise SystemExit("trop d'images pour la carte, même réduites. Retires-en (maximum %.1f Mo)." % (FS_MAX / 1048576))
+    for n, data in packed.items():
+        (out / "s" / (n + ".spr")).write_bytes(data)
+    (out / "c.txt").write_text(model.device_file(c, set(used), zoom), encoding="utf-8", newline="\n")
+    if zoom < 1:
+        print("Images du personnage réduites de %d %% pour tenir sur la carte (tes fichiers ne sont pas modifiés)." % max(1, round((1 - zoom) * 100)))
     total = sum(f.stat().st_size for f in out.rglob("*") if f.is_file())
-    if total > FS_MAX:
-        shutil.rmtree(out)
-        raise SystemExit("trop d'images pour la carte : %.1f Mo (maximum %.1f Mo). Réduis leur taille ou leur nombre." % (total / 1048576, FS_MAX / 1048576))
     print("%s : %d image(s) et %d icône(s), %.2f Mo pour la carte" % (c["name"], len(used), extra, total / 1048576))
     return out
 

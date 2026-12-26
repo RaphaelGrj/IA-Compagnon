@@ -93,22 +93,22 @@ def _area(path):
 def budget(doc, sprites):
     """Place prise sur la carte par les images du mode choisi (format compact de tools/build_device.py)."""
     folder, side = COMP / doc["id"] / "sprites", model.SIZES[doc["style"]][doc["view"]][0]
-    used = 16384
+    used = 32768
     for x in doc["expressions"].values():
         for f in x["frames"]:
             p = folder / (model.PREFIX[doc["view"]] + f + ".png")
             if p.is_file():
                 w, h, big = _area(p)
                 k = min(1, side / big)
-                used += int(w * k * h * k * 1.5) + 526
+                used += (int(w * k * h * k * 1.5) + 526 + 4095) // 4096 * 4096
     for n in model.image_names(doc):
         p = folder / (n + ".png")
         p = p if p.is_file() else ROOT / "studio" / "icons" / (n + ".png")
         if p.is_file():
             w, h, big = _area(p)
             k = min(1, model.ICON_SIDE / big)
-            used += int(w * k * h * k * 1.5) + 526
-    return {"total": int(0xCF0000 * 0.97), "used": used}
+            used += (int(w * k * h * k * 1.5) + 526 + 4095) // 4096 * 4096
+    return {"total": 0xCF0000 - 512 * 1024, "used": used}
 
 
 # ---------------------------------------------------------------- sauvegardes

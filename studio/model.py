@@ -495,9 +495,9 @@ def rgb565(h):
     return (r >> 3) << 11 | (g >> 2) << 5 | b >> 3
 
 
-def device_file(c, have):
+def device_file(c, have, zoom=1.0):
     """Texte lu par la carte (une ligne par élément, champs séparés par des tabulations). `have` : sprites existants."""
-    rows = [["V", 1], ["I", c["id"], screen_text(c["name"])], ["C", rgb565(c["accent"]), rgb565(c["background"])], ["T", c["talk"]], ["W", c["view"], SIZES[c["style"]][c["view"]][1], int(c["style"] != "pixel")],
+    rows = [["V", 1], ["I", c["id"], screen_text(c["name"])], ["C", rgb565(c["accent"]), rgb565(c["background"])], ["T", c["talk"]], ["W", c["view"], SIZES[c["style"]][c["view"]][1] if zoom >= 1 else round(SIZES[c["style"]][c["view"]][1] / zoom, 4), int(c["style"] != "pixel")],
             ["G"] + [c["gauges"][g] for g in GAUGES], ["D", c["evolution"]["max_par_jour"]]]
     for n, x in c["expressions"].items():
         rows.append(["X", n, x["ms"], x["effect"], ",".join(PREFIX[c["view"]] + f for f in x["frames"] if PREFIX[c["view"]] + f in have), int(ANIMS[n]["loop"]) if n in ANIMS else 1])

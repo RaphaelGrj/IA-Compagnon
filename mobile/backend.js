@@ -5,7 +5,8 @@
 const Backend = (() => {
 const M = window.MODEL, ID_RE = /^[a-z][a-z0-9_]{1,19}$/, NAME_RE = /^[a-z][a-z0-9_]{0,30}$/, COLOR_RE = /^#[0-9a-fA-F]{6}$/;
 const EXPR = M.expressions.map(e => e[0]), EV = M.events.map(e => e[0]), GAUGES = ["confiance", "humeur", "evasion"], MOVE_IDS = M.moves.map(m => m[0]);
-const BLOCK = 0xCF0000 * 0.97;
+const BLOCK = 0xCF0000 - 512 * 1024;           // partition des images, moins 512 Ko gardés libres
+const blocks = n => Math.ceil(n / 4096) * 4096;  // la carte range les fichiers par blocs de 4 Ko
 const fail = m => { throw new Error(m); };
 
 /* ---------- modèle ---------- */
@@ -102,8 +103,8 @@ const imageNames = c => [...new Set([...c.care.items.map(x => "i_" + x.id), ...M
 const REPL = { "\u2026": "...", "\u0153": "oe", "\u0152": "OE", "\u2019": "'", "\u2018": "'", "\u2013": "-", "\u2014": "-", "\u00a0": " ", "\u202f": " " };
 const screenText = t => [...t].map(c => REPL[c] ?? c).join("").replace(/[^\x20-\xff]/g, "").replace(/ {2,}/g, " ").trim();
 const rgb565 = h => { const [r, g, b] = [1, 3, 5].map(i => parseInt(h.substr(i, 2), 16)); return (r >> 3) << 11 | (g >> 2) << 5 | b >> 3; };
-function deviceFile(c, have) {
-  const rows = [["V", 1], ["I", c.id, screenText(c.name)], ["C", rgb565(c.accent), rgb565(c.background)], ["T", c.talk], ["W", c.view, M.sizes[c.style][c.view][1], +(c.style !== "pixel")],
+function deviceFile(c, have, zoom = 1) {
+  const rows = [["V", 1], ["I", c.id, screenText(c.name)], ["C", rgb565(c.accent), rgb565(c.background)], ["T", c.talk], ["W", c.view, zoom < 1 ? +(M.sizes[c.style][c.view][1] / zoom).toFixed(4) : M.sizes[c.style][c.view][1], +(c.style !== "pixel")],
     ["G", ...GAUGES.map(g => c.gauges[g])], ["D", c.evolution.max_par_jour]];
   for (const [n, x] of Object.entries(c.expressions)) rows.push(["X", n, x.ms, x.effect, x.frames.map(f => M.prefix[c.view] + f).filter(f => have.has(f)).join(","), M.anims[n] ? +M.anims[n].loop : 1]);
   for (const [e, r] of Object.entries(c.events)) { const d = c.evolution[e] || {};
@@ -405,16 +406,28 @@ async function devicePack(id, settings, have) {
   const imgs = await images(id), side = M.sizes[c.style][c.view][0];
   const used = [...new Set(Object.values(c.expressions).flatMap(x => x.frames.map(f => M.prefix[c.view] + f)))].filter(n => imgs[n]).sort();
   const files = [];
-  for (const n of used) { const im = fit(await decode(imgs[n].png, 12e6, 1000), side, c.style === "pixel"); files.push(["/s/" + n + ".spr", packSprite(im)]); }
   let extra = 0;
   for (const n of imageNames(c)) {      // objets, menu, jauges : l'image du compagnon, sinon celle de départ
     const src = imgs[n] ? imgs[n].png : M.icons[n];
     if (src) { files.push(["/s/" + n + ".spr", packSprite(fit(await decode(src, 12e6, 1000), 128))]); extra++; }
   }
+  // Si ça dépasse, les images du personnage sont un peu réduites (et agrandies à l'écran).
+  const room = BLOCK - 32768 - files.reduce((t, f) => t + blocks(f[1].length), 0);
+  let zoom = 1;
+  for (;;) {
+    const body = []; let size = 0;
+    for (const n of used) {
+      const src = await decode(imgs[n].png, 12e6, 1000);
+      const data = packSprite(fit(src, Math.max(1, Math.round(Math.min(side, Math.max(src.width, src.height)) * zoom)), c.style === "pixel"));
+      body.push(["/s/" + n + ".spr", data]); size += blocks(data.length);
+    }
+    if (size <= room) { files.unshift(...body); break; }
+    zoom *= Math.sqrt(Math.max(room, 0) / size) * 0.995;
+    if (zoom < 0.7) fail(`trop d'images pour la carte, même réduites. Retires-en (maximum ${(BLOCK / 1048576).toFixed(1)} Mo).`);
+  }
   files.push(["/h.txt", enc(homeFile(c))]);
-  files.push(["/c.txt", enc(deviceFile(c, new Set(used)))]);          // en dernier : un envoi coupé ne laisse pas un compagnon à moitié
+  files.push(["/c.txt", enc(deviceFile(c, new Set(used), zoom))]);    // en dernier : un envoi coupé ne laisse pas un compagnon à moitié
   const total = files.reduce((t, f) => t + f[1].length, 0);
-  if (total > BLOCK) fail(`trop d'images pour la carte : ${(total / 1048576).toFixed(1)} Mo (maximum ${(BLOCK / 1048576).toFixed(1)} Mo)`);
   if (have) {                          // mise à jour : seulement ce que la carte n'a pas, et la liste de ce qu'il faut garder
     const changed = files.filter(([n, d]) => have[n] !== crc32(d));
     const keep = enc(c.id + "\n" + files.map(f => f[0]).join("\n"));
@@ -436,9 +449,9 @@ async function state() {
   for (const [k, [, u]] of urls) if (!k.startsWith(id + "/") || !imgs[k.slice(id.length + 1)]) { URL.revokeObjectURL(u); urls.delete(k); }
   for (const [n, r] of Object.entries(imgs)) { const k = id + "/" + n, old = urls.get(k); if (!old || old[0].size !== r.png.size || old[2] !== r.t) { if (old) URL.revokeObjectURL(old[1]); urls.set(k, [r.png, URL.createObjectURL(r.png), r.t]); } }
   let budget = null;
-  if (doc) { const side = M.sizes[doc.style][doc.view][0]; let used = 16384;
-    for (const x of Object.values(doc.expressions)) for (const f of x.frames) { const r = imgs[M.prefix[doc.view] + f]; if (r) { const k = Math.min(1, side / Math.max(r.w, r.h)); used += Math.trunc(r.box[0] * k * r.box[1] * k * 1.5) + 526; } }
-    for (const n of imageNames(doc)) { if (imgs[n]) { const r = imgs[n], k = Math.min(1, 128 / Math.max(r.w, r.h)); used += Math.trunc(r.box[0] * k * r.box[1] * k * 1.5) + 526; } else if (M.icons[n]) used += 96 * 96 + 526; }
+  if (doc) { const side = M.sizes[doc.style][doc.view][0]; let used = 32768;
+    for (const x of Object.values(doc.expressions)) for (const f of x.frames) { const r = imgs[M.prefix[doc.view] + f]; if (r) { const k = Math.min(1, side / Math.max(r.w, r.h)); used += blocks(Math.trunc(r.box[0] * k * r.box[1] * k * 1.5) + 526); } }
+    for (const n of imageNames(doc)) { if (imgs[n]) { const r = imgs[n], k = Math.min(1, 128 / Math.max(r.w, r.h)); used += blocks(Math.trunc(r.box[0] * k * r.box[1] * k * 1.5) + 526); } else if (M.icons[n]) used += blocks(96 * 96 + 526); }
     budget = { total: Math.trunc(BLOCK), used }; }
   const backups = (await tx("readonly", s => s.getAllKeys(range("bk/")))).map(k => k.slice(3)).sort().reverse();
   return { profiles, active: id, doc, sprites: Object.keys(imgs).sort().map(n => ({ name: n, w: imgs[n].w, h: imgs[n].h })), budget, model: M, tools: {}, backups };
