@@ -1,0 +1,183 @@
+<!doctype html>
+<!-- Porthole Pal — © 2026 RaphaelGrj - R-Bot. All rights reserved (see LICENSE.md). -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'">
+<title>Porthole Pal, an AI desk companion on a round ESP32-S3 screen</title>
+<meta name="description" content="Your own character in a small round screen: 3D-printed case, Waveshare ESP32-S3 AMOLED board and a Studio to create it.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='13' fill='%23262a31' stroke='%23ff7a1f' stroke-width='6'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="site/style.css">
+</head>
+<body>
+<header><div class="cadre">
+  <a class="marque" href="#accueil"><span class="hublot"></span>Porthole Pal</a>
+  <nav aria-label="Sections">
+    <a href="#accueil">Home</a><a href="#bom">BOM</a><a href="#montage">Assembly</a><a href="installer-en.html">Install</a><a href="#studio">Studio</a><a href="#compagnons">Companions</a><a href="#nouveautes">News</a><a href="#aide">Help</a><a href="index.html" lang="fr" title="Version française">FR</a>
+  </nav>
+  <a class="btn petit" href="https://buymeacoffee.com/raphaelgrj" target="_blank" rel="noopener">☕ Buy me a coffee</a>
+</div></header>
+
+<main class="cadre">
+<section class="page" id="accueil">
+  <div class="recit" id="recit">
+    <div class="scene">
+      <div class="moments">
+        <div class="moment actif">
+          <h1>Porthole Pal</h1>
+          <p>A character of your own, stuck behind a little porthole. It breathes, blinks, reacts when you touch it and talks with the personality you give it.</p>
+          <div class="boutons">
+            <a class="btn" href="#montage">Build it</a>
+            <a class="btn rouge" href="installer-en.html">Install it</a>
+            <a class="btn gris" href="https://github.com/RaphaelGrj/IA-Compagnon" target="_blank" rel="noopener">See the code</a>
+          </div>
+          <p class="attente defiler">Scroll to open it.</p>
+        </div>
+        <div class="moment">
+          <h2>Everything inside</h2>
+          <p>A round 1.75-inch Waveshare board, a battery, a speaker, a GPS antenna and a stand. The case prints in PETG and closes with recessed screws.</p>
+        </div>
+        <div class="moment">
+          <h2>Then it comes back to life</h2>
+          <p>Closed up, it fits in your hand. All that is left is to give it a face.</p>
+          <div class="boutons"><a class="btn" href="#studio">Discover the Studio</a></div>
+        </div>
+      </div>
+      <figure class="objet">
+        <canvas id="anim" width="1200" height="840" role="img" aria-label="The case opens into an exploded view, closes, spins and does a little hop as you scroll"></canvas>
+        <figcaption>Rendered image, simplified electronics.</figcaption>
+      </figure>
+    </div>
+  </div>
+  <div class="suite">
+    <div class="trois">
+      <div><h3>Your character</h3><p>Face, portrait or full body. You swap images in the <a href="#studio">Studio</a>, no code needed.</p></div>
+      <div><h3>Alive and useful</h3><p>Moods, games, alarm clock, timer, phone notifications, Home Assistant and optional AI chat.</p></div>
+      <div><h3>Print it at home</h3><p>Five PETG parts, a round 1.75-inch Waveshare board, a battery and seven screws.</p></div>
+    </div>
+    <img src="site/media/ecrans.png" alt="Companion screens: idle, menu, notification, call, home, directions, timer, phone" loading="lazy">
+    <p class="attente">First release, some features still need checking on the board. The board and Studio are currently in French.</p>
+  </div>
+</section>
+
+<section class="page" id="bom" hidden>
+  <h2>What you need</h2>
+  <p>You also need a Windows, macOS or Linux computer with Python 3, a small screwdriver and a multimeter.</p>
+  <table class="bom"><thead><tr><th>Item</th><th>Quantity</th><th>Note</th><th>Where to buy</th></tr></thead><tbody id="bom-lignes"></tbody></table>
+  <h3 class="titre2">3D files</h3>
+  <div class="boutons" id="fichiers3d"></div>
+</section>
+
+<section class="page" id="montage" hidden>
+  <h2>Assembly</h2>
+  <div class="alerte"><p><b>LiPo battery: take care.</b> Never use a swollen or damaged battery. Check with a multimeter that the + and − of its plug match the board, because polarity varies between sellers. A reversed battery can destroy the board or start a fire. Have a qualified person check your build before using it.</p></div>
+  <p>Install the firmware on the board once <b>before</b> fitting the battery and closing the case. Always unplug USB before opening it.</p>
+  <ol class="etapes" id="etapes"></ol>
+  <div id="bloc-photos" hidden><h3>The real thing, assembled</h3><div class="galerie" id="photos"></div></div>
+  <h3 class="titre2">Printing</h3>
+  <p>PETG, 0.2 mm layers. Front shell: 3 walls, 15%, screen side down with supports. Back cover: 3 walls, 20%. Button, stand and insulating plate: 100%.</p>
+  <h3>Firmware</h3>
+  <p>The easiest way is to <a href="installer-en.html">install it from your browser</a>. The <a href="#studio">Studio</a> then lets you create your companion and send it.</p>
+</section>
+
+<section class="page" id="studio" hidden>
+  <h2>The Studio, to create your companion</h2>
+  <p>The software that gives your companion a face and a personality, without writing code. It runs on your computer (Windows, macOS or Linux with <a href="https://www.python.org/downloads/" target="_blank" rel="noopener">Python 3</a>) and also exists as an Android app. Its interface is in French for now.</p>
+  <div class="boutons">
+    <a class="btn" href="https://github.com/RaphaelGrj/IA-Compagnon/archive/refs/heads/main.zip">Download the Studio</a>
+    <a class="btn gris" href="https://huggingface.co/spaces/RaphaelGrj/studio-compagnon" target="_blank" rel="noopener">Open the Android app</a>
+  </div>
+  <p class="attente">Free for personal, non-commercial use.</p>
+  <div class="vues">
+    <figure><a href="docs/images/studio-images.png" target="_blank"><img src="docs/images/studio-images.png" alt="Studio: images." loading="lazy" width="1280" height="860"></a><figcaption><b>Images.</b> One slot per pose, with the animated preview beside it. A single image is enough to start.</figcaption></figure>
+    <figure><a href="docs/images/studio-ia.png" target="_blank"><img src="docs/images/studio-ia.png" alt="Studio: AI prompts." loading="lazy" width="1280" height="860"></a><figcaption><b>AI prompts.</b> Ready-made requests to paste into your image generator to create your character.</figcaption></figure>
+    <figure><a href="docs/images/studio-perso.png" target="_blank"><img src="docs/images/studio-perso.png" alt="Studio: personality." loading="lazy" width="1280" height="860"></a><figcaption><b>Personality.</b> Character, temperament, colours, jokes, dates and reminders.</figcaption></figure>
+    <figure><a href="docs/images/studio-expr.png" target="_blank"><img src="docs/images/studio-expr.png" alt="Studio: expressions." loading="lazy" width="1280" height="860"></a><figcaption><b>Expressions.</b> The images, speed and effects of each mood.</figcaption></figure>
+    <figure><a href="docs/images/studio-react.png" target="_blank"><img src="docs/images/studio-react.png" alt="Studio: reactions." loading="lazy" width="1280" height="860"></a><figcaption><b>Reactions.</b> What it shows, says and plays for each event.</figcaption></figure>
+    <figure><a href="docs/images/studio-soins.png" target="_blank"><img src="docs/images/studio-soins.png" alt="Studio: menu and care." loading="lazy" width="1280" height="860"></a><figcaption><b>Menu and care.</b> Menu bubbles, meals, drinks and gauges.</figcaption></figure>
+    <figure><a href="docs/images/studio-maison.png" target="_blank"><img src="docs/images/studio-maison.png" alt="Studio: home." loading="lazy" width="1280" height="860"></a><figcaption><b>Home.</b> The Home Assistant entities shown and controlled from the board.</figcaption></figure>
+    <figure><a href="docs/images/studio-essai.png" target="_blank"><img src="docs/images/studio-essai.png" alt="Studio: try it." loading="lazy" width="1280" height="860"></a><figcaption><b>Try it.</b> A simulated round screen to test everything before sending.</figcaption></figure>
+  </div>
+  <h3 class="titre2">Face, portrait or full body</h3>
+  <img class="large" src="docs/images/modes.png" alt="The three display modes: face, portrait, full body" loading="lazy" width="992" height="320">
+  <h3 class="titre2">On your phone</h3>
+  <p>Open the app in Chrome, then choose "Install app". It then works offline.</p>
+  <img class="large" src="docs/images/application-android.png" alt="The Android app: try, images, menu" loading="lazy" width="1210" height="844">
+  <h3 class="titre2">Sending to the board</h3>
+  <p>Unzip the Studio and start it: <code>Lancer-Studio.bat</code> (Windows), <code>lancer-studio.command</code> (macOS) or <code>./lancer-studio.sh</code> (Linux). Plug the board in over USB-C, open the "Carte Waveshare" tab and click "Envoyer programme + compagnon".</p>
+</section>
+
+<section class="page" id="compagnons" hidden>
+  <h2>Companions to download</h2>
+  <p>Download the zip, then import it in the Studio, "Compagnons" tab.</p>
+  <div class="bande proposer"><h3>Made a companion?</h3><p>Send its zip: its card is prepared automatically, and I publish it if it fits.</p><a class="btn" href="proposer.html?en">Send my companion</a></div>
+  <div id="liste-compagnons"></div>
+</section>
+
+<section class="page" id="nouveautes" hidden>
+  <h2>News</h2>
+  <p>Announcements and release notes. To be notified: <a href="feed.xml">RSS feed</a>, or "Watch" on <a href="https://github.com/RaphaelGrj/IA-Compagnon" target="_blank" rel="noopener">GitHub</a>.</p>
+  <div id="liste-nouveautes"></div>
+</section>
+
+<section class="page" id="aide" hidden>
+  <h2>Troubleshooting</h2>
+  <details><summary>The computer does not detect the board</summary><p>Use a USB-C data cable, not a charge-only one. Close other software using the board. Otherwise unplug it, hold the BOOT button, plug it back in, then release.</p></details>
+  <details><summary>Browser installation offers nothing</summary><p>You need Chrome or Edge on a computer. Firefox, Safari and phones cannot talk to the board over USB.</p></details>
+  <details><summary>The screen stays black after installing</summary><p>Unplug the board and plug it back in. If nothing changes, reinstall with the full erase option.</p></details>
+  <details><summary>The board's Wi-Fi network does not show up</summary><p>Stay on the board's "Recevoir" screen: the "Compagnon-XXXX" network only exists during that time. Bring the phone closer and refresh the network list.</p></details>
+  <details><summary>The "Maison" (home) menu is empty</summary><p>In the Studio, "Maison" tab: tick "Activé", add an entity, then send the companion to the board.</p></details>
+  <details><summary>The GPS finds no position</summary><p>Go outside or near a window, antenna active side outwards. The first fix can take several minutes.</p></details>
+  <details><summary>The GPS antenna does not fit its slot</summary><p>The slot takes an antenna up to 27.15 × 27.15 mm. Check you are using the latest front shell.</p></details>
+  <div class="contact titre2">
+    <div>
+      <h2>Contact</h2>
+      <p>A question, a build problem, a companion to share? Write to me.</p>
+      <p><b class="courriel"></b></p>
+      <div class="boutons"><a class="btn rouge" id="mailto" href="#contact">Send an email</a><button class="btn gris" id="copier" type="button">Copy the address</button></div>
+    </div>
+    <div class="bande">
+      <h3>Support the project</h3>
+      <p>If Porthole Pal makes you smile, a coffee helps me carry on.</p>
+      <a class="btn" href="https://buymeacoffee.com/raphaelgrj" target="_blank" rel="noopener">☕ Buy me a coffee</a>
+    </div>
+  </div>
+</section>
+
+<section class="page" id="legal" hidden>
+  <h2>Legal notice and privacy</h2>
+  <h3 class="titre2">Publisher</h3>
+  <p>Personal, non-professional site published by RaphaelGrj - R-Bot, also responsible for its content. Contact: <span class="courriel"></span></p>
+  <h3>Host</h3>
+  <p>GitHub Pages, GitHub, Inc., 88 Colin P. Kelly Jr. Street, San Francisco, CA 94107, United States, +1 877 448 4820, <a href="https://github.com" target="_blank" rel="noopener">github.com</a>.</p>
+  <h3>Intellectual property</h3>
+  <p>© 2026 RaphaelGrj - R-Bot. All rights reserved. Texts, images, animations, code and case are protected. Personal, non-commercial use is allowed; any redistribution or sale needs written permission (see the <a href="LICENSE.md">licence</a>).</p>
+  <p>Waveshare, ESP32, Home Assistant, Android and other names belong to their owners. Porthole Pal is a personal project, not affiliated with these brands.</p>
+  <h3>Personal data</h3>
+  <p>This site sets no cookies and uses no analytics. The host, GitHub, may log visitors' IP addresses for security.</p>
+  <p>The companion submission form sends your files, nickname and address by email through <a href="https://formsubmit.co/privacy.pdf" target="_blank" rel="noopener">FormSubmit</a>. You remain the author of your companion and can ask for its removal.</p>
+  <p>If you write to me or send a review, your address and message are only used to reply. A published review shows your nickname, rating and text, never your address. You can ask by email to see, correct or delete it, and you can contact the <a href="https://www.cnil.fr" target="_blank" rel="noopener">CNIL</a> in case of difficulty.</p>
+  <p>The author-only "Gérer le site" page can keep its GitHub key in the browser if the author chooses so.</p>
+  <p>The installation page uses ESP Web Tools (Apache 2.0 licence), hosted with this site.</p>
+  <p>Links to other sites (GitHub, Hugging Face, Buy Me a Coffee) follow their own rules.</p>
+  <h3>Liability</h3>
+  <p>The project is provided as is, without warranty. The build uses a LiPo battery: you make it at your own risk, with advice from a qualified person if in doubt.</p>
+</section>
+</main>
+
+<dialog id="dlg-avis">
+  <form method="dialog" id="form-avis">
+    <h3>Your review of <span id="avis-nom"></span></h3>
+    <label for="a-pseudo">Nickname</label><input id="a-pseudo" maxlength="40" required>
+    <label for="a-note">Rating</label><select id="a-note"><option value="5">★★★★★</option><option value="4">★★★★</option><option value="3">★★★</option><option value="2">★★</option><option value="1">★</option></select>
+    <label for="a-texte">Review</label><textarea id="a-texte" maxlength="800" required></textarea>
+    <p class="attente">Your review reaches me by email and appears here once read. The button opens your email app.</p>
+    <div class="boutons"><button class="btn" value="envoyer">Prepare the email</button><button class="btn gris" value="annuler" formnovalidate>Cancel</button></div>
+  </form>
+</dialog>
+
+<footer><div class="cadre"><span>© 2026 RaphaelGrj - R-Bot. All rights reserved. Personal, non-commercial use.</span><span class="liens"><a href="#legal">Legal notice and privacy</a><a href="LICENSE.md">Licence</a><a id="gerer" href="admin.html" hidden>Manage the site</a></span></div></footer>
+<script src="site/app.js"></script>
+</body>
+</html>

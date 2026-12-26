@@ -71,15 +71,48 @@ function dessiner() {
     suppr("cette photo", () => { retirer(p.img); data.montagePhotos.splice(i, 1); }))));
   $("#liste-avis").replaceChildren(...data.avis.map((a, i) => el("div", { className: "entree" }, el("span", { textContent: `${a.pseudo}, ${a.note}/5 : ${a.texte}` }),
     suppr("cet avis", () => data.avis.splice(i, 1)))));
+  $("#liste-nouv").replaceChildren(...(data.nouveautes ||= []).map((n, i) => el("div", { className: "entree" }, el("span", { textContent: `${n.date} : ${n.titre}` }),
+    suppr(n.titre, () => data.nouveautes.splice(i, 1)))));
   $("#v-comp").replaceChildren(...data.compagnons.map(c => el("option", { value: c.id, textContent: c.nom })));
   lignes("#liste-bom", data.bom, [["nom", "Élément"], ["qte", "Quantité"], ["note", "Remarque"], ["lien", "https://…"]], "");
   lignes("#liste-3d", data.fichiers3d, [["nom", "Nom du bouton"], ["lien", "https://…"]], "deux");
 }
 
+let prepare = null;                                  // image tirée du zip
+async function preparer() {
+  prepare = null; $("#c-fiche").hidden = true; $("#c-info").textContent = "";
+  const zip = $("#c-zip").files[0];
+  if (!zip) return;
+  try {
+    const c = await lireCompagnon(zip);
+    prepare = c.apercu;
+    if (!$("#c-nom").value) $("#c-nom").value = c.nom;
+    URL.revokeObjectURL($("#c-apercu").src); $("#c-apercu").src = URL.createObjectURL(c.apercu); $("#c-fiche").hidden = false;
+    if (c.prive) $("#c-info").textContent = "Attention : ce compagnon est marqué « privé ». Ne le publie pas sans être sûr des droits.";
+  } catch (e) { $("#c-info").textContent = e.message; }
+}
+$("#c-zip").onchange = preparer;
+$("#f-comp").onreset = () => { prepare = null; $("#c-fiche").hidden = true; $("#c-info").textContent = ""; };
+
+$("#f-nouv").onsubmit = e => {
+  e.preventDefault();
+  const n = { date: new Date().toISOString().slice(0, 10), type: $("#n-type").value, titre: $("#n-titre").value.trim(), texte: $("#n-texte").value.trim() };
+  if ($("#n-titre-en").value.trim()) n.titre_en = $("#n-titre-en").value.trim();
+  if ($("#n-texte-en").value.trim()) n.texte_en = $("#n-texte-en").value.trim();
+  (data.nouveautes ||= []).unshift(n); change(); e.target.reset(); dessiner();
+};
+
+/* Flux RSS des nouveautés, réécrit à chaque publication. */
+function flux() {
+  const x = t => String(t).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`), site = "https://raphaelgrj.github.io/IA-Compagnon/";
+  const items = (data.nouveautes || []).slice(0, 30).map((n, i, t) => `<item><title>${x(n.titre)}</title><link>${site}#nouveautes</link><guid isPermaLink="false">${x(n.date + "-" + n.titre)}</guid><pubDate>${new Date(n.date + "T12:00:00Z").toUTCString()}</pubDate><description>${x(n.texte)}</description></item>`);
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<rss version="2.0"><channel><title>Porthole Pal, nouveautés</title><link>${site}</link><description>Annonces et notes de version</description><language>fr</language>\n${items.join("\n")}\n</channel></rss>\n`;
+}
+
 $("#f-comp").onsubmit = async e => {
   e.preventDefault();
   try {
-    const nom = $("#c-nom").value.trim(), zip = $("#c-zip").files[0], img = $("#c-photo").files[0];
+    const nom = $("#c-nom").value.trim(), zip = $("#c-zip").files[0], img = $("#c-photo").files[0] || (prepare && new File([prepare], "apercu.png", { type: "image/png" }));
     if (!zip) throw new Error("Choisis le fichier zip du compagnon.");
     if (zip.size > 20e6) throw new Error("Ce zip dépasse 20 Mo.");
     const debut = new Uint8Array(await zip.slice(0, 2).arrayBuffer());
@@ -88,7 +121,7 @@ $("#f-comp").onsubmit = async e => {
     const c = { id, nom, texte: $("#c-texte").value.trim(), photo: "", zip: nomLibre(id, "zip"), date: new Date().toISOString().slice(0, 10) };
     if (img) c.photo = await photo(img, id);
     ajouts.set(c.zip, zip);
-    data.compagnons.unshift(c); change(); e.target.reset(); dessiner();
+    data.compagnons.unshift(c); change(); e.target.reset(); prepare = null; dessiner();
   } catch (err) { alert(err.message); }
 };
 $("#f-photo").onsubmit = async e => {
@@ -124,6 +157,7 @@ $("#publier").onclick = async () => {
       arbre.push({ path: chemin, mode: "100644", type: "blob", sha: r.sha });
     }
     for (const chemin of retraits) arbre.push({ path: chemin, mode: "100644", type: "blob", sha: null });
+    arbre.push({ path: "feed.xml", mode: "100644", type: "blob", content: flux() });
     arbre.push({ path: FICHIER, mode: "100644", type: "blob", content: JSON.stringify(data, null, 1) });
     etat.textContent = "Publication…";
     const base = (await gh(`/git/commits/${tete}`)).tree.sha;

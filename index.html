@@ -14,7 +14,7 @@
 <header><div class="cadre">
   <a class="marque" href="#accueil"><span class="hublot"></span>Porthole Pal</a>
   <nav aria-label="Rubriques">
-    <a href="#accueil">Accueil</a><a href="#bom">BOM</a><a href="#montage">Montage</a><a href="#studio">Studio</a><a href="#compagnons">Compagnons</a><a href="#contact">Contact</a>
+    <a href="#accueil">Accueil</a><a href="#bom">BOM</a><a href="#montage">Montage</a><a href="installer.html">Installer</a><a href="#studio">Studio</a><a href="#compagnons">Compagnons</a><a href="#nouveautes">Nouveautés</a><a href="#aide">Aide</a><a href="en.html" lang="en" title="English version">EN</a>
   </nav>
   <a class="btn petit" href="https://buymeacoffee.com/raphaelgrj" target="_blank" rel="noopener">☕ Offrir un café</a>
 </div></header>
@@ -29,6 +29,7 @@
           <p>Un personnage à toi, coincé derrière un petit hublot. Il respire, cligne des yeux, réagit quand tu le touches et parle avec le caractère que tu lui donnes.</p>
           <div class="boutons">
             <a class="btn" href="#montage">Le construire</a>
+            <a class="btn rouge" href="installer.html">L'installer</a>
             <a class="btn gris" href="https://github.com/RaphaelGrj/IA-Compagnon" target="_blank" rel="noopener">Voir le code</a>
           </div>
           <p class="attente defiler">Fais défiler pour l'ouvrir.</p>
@@ -77,7 +78,7 @@
   <h3 class="titre2">Impression</h3>
   <p>PETG, couches de 0,2 mm. Face avant : 3 parois, 15 %, écran vers le plateau avec supports. Couvercle : 3 parois, 20 %. Bouton, béquille et plaque isolante : 100 %.</p>
   <h3>Programme</h3>
-  <p>Le programme s'envoie avec le <a href="#studio">Studio</a>, le logiciel qui sert aussi à créer ton compagnon.</p>
+  <p>Le plus simple est d'<a href="installer.html">installer depuis le navigateur</a>. Le <a href="#studio">Studio</a> sert ensuite à créer ton compagnon et à l'envoyer.</p>
 </section>
 
 <section class="page" id="studio" hidden>
@@ -110,11 +111,26 @@
 <section class="page" id="compagnons" hidden>
   <h2>Compagnons à télécharger</h2>
   <p>Télécharge le zip, puis importe-le dans le Studio, onglet Compagnons.</p>
+  <div class="bande proposer"><h3>Tu as créé un compagnon ?</h3><p>Envoie son zip : la fiche se prépare toute seule, et je le publie s'il convient.</p><a class="btn" href="proposer.html">Proposer mon compagnon</a></div>
   <div id="liste-compagnons"></div>
 </section>
 
-<section class="page" id="contact" hidden>
-  <div class="contact">
+<section class="page" id="nouveautes" hidden>
+  <h2>Nouveautés</h2>
+  <p>Annonces et notes de version. Pour être prévenu : <a href="feed.xml">flux RSS</a>, ou « Watch » sur <a href="https://github.com/RaphaelGrj/IA-Compagnon" target="_blank" rel="noopener">GitHub</a>.</p>
+  <div id="liste-nouveautes"></div>
+</section>
+
+<section class="page" id="aide" hidden>
+  <h2>Dépannage</h2>
+  <details><summary>La carte n'est pas détectée par l'ordinateur</summary><p>Utilise un câble USB-C de données, pas un câble de charge seule. Ferme les autres logiciels qui utilisent la carte. Sinon, débranche-la, maintiens le bouton BOOT enfoncé, rebranche, puis relâche.</p></details>
+  <details><summary>L'installation depuis le navigateur ne propose rien</summary><p>Il faut Chrome ou Edge sur un ordinateur. Firefox, Safari et les téléphones ne savent pas parler à la carte en USB.</p></details>
+  <details><summary>L'écran reste noir après l'installation</summary><p>Débranche puis rebranche la carte. Si cela ne change rien, réinstalle en cochant l'effacement complet.</p></details>
+  <details><summary>Le réseau Wi-Fi de la carte n'apparaît pas</summary><p>Reste sur l'écran « Recevoir » de la carte : le réseau « Compagnon-XXXX » n'existe que pendant ce temps. Approche le téléphone et actualise la liste des réseaux.</p></details>
+  <details><summary>Le menu « Maison » est vide</summary><p>Dans le Studio, onglet Maison : coche « Activé », ajoute une entité, puis envoie le compagnon sur la carte.</p></details>
+  <details><summary>Le GPS ne trouve pas de position</summary><p>Va dehors ou près d'une fenêtre, antenne face active vers l'extérieur. La première recherche peut durer plusieurs minutes.</p></details>
+  <details><summary>L'antenne GPS n'entre pas dans son logement</summary><p>Le logement accepte une antenne de 27,15 × 27,15 mm au plus. Vérifie que tu utilises la dernière face avant.</p></details>
+  <div class="contact titre2">
     <div>
       <h2>Contact</h2>
       <p>Une question, un souci de montage, un compagnon à partager ? Écris-moi.</p>
@@ -128,6 +144,7 @@
     </div>
   </div>
 </section>
+
 <section class="page" id="legal" hidden>
   <h2>Mentions légales et confidentialité</h2>
   <h3 class="titre2">Éditeur</h3>
@@ -139,8 +156,10 @@
   <p>Waveshare, ESP32, Home Assistant, Android et les autres noms cités appartiennent à leurs propriétaires. Porthole Pal est un projet personnel, sans lien avec ces marques.</p>
   <h3>Données personnelles</h3>
   <p>Ce site ne dépose aucun cookie et n'utilise aucun outil de mesure d'audience. L'hébergeur, GitHub, peut enregistrer l'adresse IP des visiteurs pour sa sécurité.</p>
+  <p>Le formulaire de proposition d'un compagnon transmet tes fichiers, ton pseudo et ton adresse par mail, via le service <a href="https://formsubmit.co/privacy.pdf" target="_blank" rel="noopener">FormSubmit</a>. Tu restes l'auteur de ton compagnon et peux demander son retrait.</p>
   <p>Si tu m'écris ou m'envoies un avis, ton adresse et ton message servent seulement à te répondre. Un avis publié affiche le pseudo, la note et le texte, jamais ton adresse. Tu peux demander à le consulter, le corriger ou le supprimer par mail, et saisir la <a href="https://www.cnil.fr" target="_blank" rel="noopener">CNIL</a> en cas de difficulté.</p>
   <p>La page « Gérer le site », réservée à l'auteur, peut garder sa clé GitHub dans le navigateur s'il le choisit.</p>
+  <p>La page d'installation utilise ESP Web Tools (licence Apache 2.0), hébergé avec ce site.</p>
   <p>Les liens vers d'autres sites (GitHub, Hugging Face, Buy Me a Coffee) suivent leurs propres règles.</p>
   <h3>Responsabilité</h3>
   <p>Le projet est fourni tel quel, sans garantie. Le montage utilise une batterie LiPo : il se fait sous ta responsabilité, avec l'avis d'une personne qualifiée en cas de doute.</p>

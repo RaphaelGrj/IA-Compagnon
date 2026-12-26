@@ -1,0 +1,45 @@
+<!doctype html>
+<!-- Porthole Pal — © 2026 RaphaelGrj - R-Bot. Tous droits réservés. -->
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' blob: data:; object-src 'none'; base-uri 'none'; form-action 'self' https://formsubmit.co">
+<title>Proposer un compagnon, Porthole Pal</title>
+<link rel="stylesheet" href="site/style.css">
+</head>
+<body>
+<header><div class="cadre"><a class="marque" href="./"><span class="hublot"></span>Porthole Pal</a><nav aria-label="Rubriques"><a href="./#compagnons">Compagnons</a></nav><a class="btn gris petit" href="./">Retour au site</a></div></header>
+<main class="cadre">
+<section class="page etroit" id="merci" hidden>
+  <h2>Merci !</h2>
+  <p>Ta proposition est partie. Je la regarde, et je la publie si elle convient.</p>
+  <a class="btn" href="./#compagnons">Voir les compagnons</a>
+</section>
+<section class="page etroit" id="proposer">
+  <h2>Proposer ton compagnon</h2>
+  <p>Exporte-le depuis le Studio (onglet Compagnons), puis choisis le zip ici. Sa fiche se prépare toute seule. Rien n'est publié sans ma relecture.</p>
+  <form id="f" method="post" enctype="multipart/form-data">
+    <label for="zip">Fichier zip du compagnon (10 Mo au plus)</label><input id="zip" name="attachment" type="file" accept=".zip" required>
+    <p id="msg" role="alert"></p>
+    <div class="fiche" id="fiche" hidden><img id="apercu" alt="Aperçu du compagnon" width="200" height="200"><div><h3 id="nom"></h3><p class="attente">Voici l'image et le nom qui seront proposés.</p></div></div>
+    <input id="apercu-fichier" name="attachment2" type="file" hidden>
+    <input type="hidden" name="Nom du compagnon" id="champ-nom">
+    <label for="pseudo">Ton pseudo</label><input id="pseudo" name="Pseudo" maxlength="40" required>
+    <label for="mail">Ton e-mail (pour te répondre)</label><input id="mail" name="email" type="email" maxlength="120" required>
+    <label for="texte">Présente-le en quelques lignes</label><textarea id="texte" name="Présentation" maxlength="1500" required></textarea>
+    <label class="coche"><input type="checkbox" required name="Droits" value="oui">Ce personnage est ma création ou libre de droits (pas un personnage de film, de série, de jeu ou de marque).</label>
+    <label class="coche"><input type="checkbox" required name="Accord" value="oui">J'autorise RaphaelGrj - R-Bot à le publier gratuitement sur ce site. Je reste son auteur et je peux demander son retrait.</label>
+    <input type="hidden" name="_subject" value="Porthole Pal : nouveau compagnon proposé">
+    <input type="hidden" name="_next" id="suite">
+    <input type="text" name="_honey" hidden tabindex="-1" autocomplete="off">
+    <div class="boutons"><button class="btn rouge" id="envoyer" disabled>Envoyer ma proposition</button></div>
+  </form>
+  <p class="attente">L'envoi passe par le service FormSubmit, qui transmet tes fichiers par mail. Si l'envoi échoue, écris à <span class="courriel"></span> avec le zip en pièce jointe.</p>
+</section>
+</main>
+<footer><div class="cadre"><span>© 2026 RaphaelGrj - R-Bot. Tous droits réservés.</span><span class="liens"><a href="./#legal">Mentions légales et confidentialité</a></span></div></footer>
+<script src="site/compagnon-zip.js"></script>
+<script src="site/proposer.js"></script>
+</body>
+</html>

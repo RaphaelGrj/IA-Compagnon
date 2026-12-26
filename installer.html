@@ -1,0 +1,36 @@
+<!doctype html>
+<!-- Porthole Pal — © 2026 RaphaelGrj - R-Bot. Tous droits réservés. -->
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' data:; object-src 'none'; base-uri 'none'">
+<title>Installer Porthole Pal depuis le navigateur</title>
+<link rel="stylesheet" href="site/style.css">
+</head>
+<body>
+<header><div class="cadre"><a class="marque" href="./"><span class="hublot"></span>Porthole Pal</a><nav aria-label="Rubriques"><a href="./#montage">Montage</a><a href="./#aide">Aide</a><a href="installer-en.html" lang="en">EN</a></nav><a class="btn gris petit" href="./">Retour au site</a></div></header>
+<main class="cadre">
+<section class="page etroit">
+  <h2>Installer sur la carte</h2>
+  <p>Aucun logiciel à installer : la carte se programme depuis cette page, avec Lumo comme premier compagnon.</p>
+  <p class="alerte">Version 0.9.0 bêta : tout n'a pas encore été vérifié sur la carte.</p>
+  <ol>
+    <li>Utilise Chrome ou Edge sur un ordinateur.</li>
+    <li>Branche la carte Waveshare ESP32-S3-Touch-AMOLED-1.75 avec un câble USB-C de données.</li>
+    <li>Clique sur « Installer », puis choisis le port qui vient d'apparaître.</li>
+    <li>Attends la fin sans débrancher (quelques minutes).</li>
+  </ol>
+  <p>L'installation remplace le compagnon présent sur la carte par Lumo. Pour remettre le tien, renvoie-le depuis le Studio.</p>
+  <esp-web-install-button manifest="site/installer/manifest.json">
+    <button class="btn rouge" slot="activate">Installer Porthole Pal</button>
+    <span slot="unsupported" class="alerte">Ce navigateur ne sait pas parler à la carte. Ouvre cette page dans Chrome ou Edge sur un ordinateur.</span>
+    <span slot="not-allowed" class="alerte">L'installation ne fonctionne qu'en connexion sécurisée (https).</span>
+  </esp-web-install-button>
+  <p class="attente">La carte n'apparaît pas ? Maintiens son bouton BOOT en la branchant, puis relâche. Plus de cas dans le <a href="./#aide">dépannage</a>.</p>
+</section>
+</main>
+<footer><div class="cadre"><span>© 2026 RaphaelGrj - R-Bot. Tous droits réservés.</span><span class="liens"><a href="./#legal">Mentions légales</a></span></div></footer>
+<script type="module" src="site/vendor/esp-web-tools/install-button.js"></script>
+</body>
+</html>

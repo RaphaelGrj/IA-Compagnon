@@ -4,55 +4,73 @@
    "nom": "Waveshare ESP32-S3-Touch-AMOLED-1.75",
    "qte": "1",
    "note": "Version -G pour le GPS",
-   "lien": ""
+   "lien": "",
+   "nom_en": "Waveshare ESP32-S3-Touch-AMOLED-1.75",
+   "note_en": "-G version for GPS"
   },
   {
    "nom": "Batterie LiPo 3,7 V 2000 mAh, connecteur MX1.25",
    "qte": "1",
    "note": "Format 103450, avec protection",
-   "lien": ""
+   "lien": "",
+   "nom_en": "LiPo battery 3.7 V 2000 mAh, MX1.25 connector",
+   "note_en": "103450 size, protected"
   },
   {
    "nom": "Petit haut-parleur pour la carte",
    "qte": "1",
    "note": "Environ 30 × 20 × 6 mm",
-   "lien": ""
+   "lien": "",
+   "nom_en": "Small speaker for the board",
+   "note_en": "About 30 × 20 × 6 mm"
   },
   {
    "nom": "Antenne GPS plate (version -G)",
    "qte": "1",
    "note": "Jusqu'à 27,15 × 27,15 mm, 4 mm d'épaisseur",
-   "lien": ""
+   "lien": "",
+   "nom_en": "Flat GPS antenna (-G version)",
+   "note_en": "Up to 27.15 × 27.15 mm, 4 mm thick"
   },
   {
    "nom": "Vis M2 × 5 à tête fraisée",
    "qte": "3",
    "note": "Fixation de la carte",
-   "lien": ""
+   "lien": "",
+   "nom_en": "M2 × 5 countersunk screws",
+   "note_en": "Board mounting"
   },
   {
    "nom": "Vis M2 × 10 à tête fraisée",
    "qte": "4",
    "note": "Couvercle arrière",
-   "lien": ""
+   "lien": "",
+   "nom_en": "M2 × 10 countersunk screws",
+   "note_en": "Back cover"
   },
   {
    "nom": "Mousse 2 mm, ruban Kapton, double face mousse",
    "qte": "—",
    "note": "Calage",
-   "lien": ""
+   "lien": "",
+   "nom_en": "2 mm foam, Kapton tape, foam double-sided tape",
+   "note_en": "Padding"
   },
   {
    "nom": "Filament PETG",
    "qte": "environ 37 g",
    "note": "Plus les supports, à vérifier dans le trancheur",
-   "lien": ""
+   "lien": "",
+   "nom_en": "PETG filament",
+   "note_en": "Plus supports, check in your slicer"
   },
   {
    "nom": "Câble USB-C de données",
    "qte": "1",
    "note": "Un câble de charge seule ne convient pas",
-   "lien": ""
+   "lien": "",
+   "nom_en": "USB-C data cable",
+   "note_en": "A charge-only cable will not work"
   }
  ],
  "fichiers3d": [
@@ -77,8 +95,27 @@
    "texte": "Le compagnon d'origine, fourni avec le projet. Importe le zip dans le Studio, puis change ce que tu veux.",
    "photo": "site/uploads/lumo.jpg",
    "zip": "site/uploads/lumo.zip",
-   "date": "2026-12-26"
+   "date": "2026-12-26",
+   "texte_en": "Lumo, the original companion: a small curious being living in a round screen. Free to use for your tests."
   }
  ],
- "avis": []
+ "avis": [],
+ "nouveautes": [
+  {
+   "date": "2026-12-26",
+   "type": "version",
+   "titre": "Version 0.9.0 (bêta)",
+   "texte": "Première version publiée : le Studio, l'appli Android, le programme de la carte, l'installation depuis le navigateur et le compagnon Lumo.\nBêta : tout n'a pas encore été vérifié sur la carte. La 1.0 viendra après les essais.",
+   "titre_en": "Version 0.9.0 (beta)",
+   "texte_en": "First public release: the Studio, the Android app, the board firmware, browser installation and the Lumo companion.\nBeta: not everything has been checked on the board yet. 1.0 will follow after testing."
+  },
+  {
+   "date": "2026-12-26",
+   "type": "annonce",
+   "titre": "Porthole Pal ouvre son site",
+   "texte": "Montage, liste du matériel, compagnons à télécharger : tout est ici. Tu as créé un personnage ? Propose-le.",
+   "titre_en": "Porthole Pal has a website",
+   "texte_en": "Assembly guide, parts list and companions to download. Made a character? Send it in."
+  }
+ ]
 }

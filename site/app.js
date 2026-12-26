@@ -9,10 +9,15 @@ function el(tag, props, ...kids) {
 }
 const lienSur = u => /^https:\/\//i.test(u || "") ? u : "";
 const MAIL = ["r.bot.sup", "gmail.com"].join("@");
+/* La même page en anglais (en.html) : les textes venant d'ici suivent la langue de la page. */
+const EN = document.documentElement.lang === "en";
+const T = (fr, en) => EN ? en : fr;
+const champ = (o, k) => (EN && o[k + "_en"]) || o[k] || "";
 
-const PAGES = ["accueil", "bom", "montage", "studio", "compagnons", "contact", "legal"];
+const PAGES = ["accueil", "bom", "montage", "studio", "compagnons", "nouveautes", "aide", "legal"];
 function montrer() {
-  const p = PAGES.includes(location.hash.slice(1)) ? location.hash.slice(1) : "accueil";
+  const h = location.hash === "#contact" ? "aide" : location.hash.slice(1);
+  const p = PAGES.includes(h) ? h : "accueil";
   for (const n of PAGES) $("#" + n).hidden = n !== p;
   document.querySelectorAll("nav a").forEach(a =>
     a.getAttribute("href") === "#" + p ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"));
@@ -69,7 +74,16 @@ calme.addEventListener("change", animer);
 /* Lien de gestion : affiché seulement dans le navigateur où l'auteur s'est déjà connecté. */
 try { $("#gerer").hidden = !localStorage.getItem("pp-auteur"); } catch {}
 
-const ETAPES = [
+const ETAPES = EN ? [
+  "Lay the front shell face down.",
+  "Slide the button in from inside, at an angle, then push its stem into the guide.",
+  "Slide the board in from the front and fix it with 3 M2 × 5 screws, heads flush, without forcing.",
+  "Put the GPS antenna on the top rails, active side outwards, and connect it.",
+  "Put the insulating plate over the screw heads. It is mandatory.",
+  "Lay the battery against the plate, wires diagonally under Kapton tape, then connect.",
+  "Glue the speaker into its slot in the back cover.",
+  "Clip the stand in by gently squeezing its two arms.",
+  "Close it, stand at the bottom, without pinching a wire, then tighten the 4 M2 × 10 screws crosswise."] : [
   "Pose la face avant, écran vers le bas.",
   "Glisse le bouton par l'intérieur, en biais, puis pousse sa tige dans le guide.",
   "Glisse la carte par l'avant et fixe-la avec 3 vis M2 × 5, têtes à fleur, sans forcer.",
@@ -84,7 +98,7 @@ $("#etapes").append(...ETAPES.map((t, i) => el("li", null,
 
 document.querySelectorAll(".courriel").forEach(e => e.textContent = MAIL);
 $("#mailto").href = "mailto:" + MAIL + "?subject=" + encodeURIComponent("Porthole Pal");
-$("#copier").onclick = e => navigator.clipboard.writeText(MAIL).then(() => e.target.textContent = "Adresse copiée");
+$("#copier").onclick = e => navigator.clipboard.writeText(MAIL).then(() => e.target.textContent = T("Adresse copiée", "Address copied"));
 
 let avisPour = "";
 $("#dlg-avis").addEventListener("close", () => {
@@ -100,34 +114,38 @@ function compagnon(c, avis) {
     c.photo ? el("img", { className: "portrait", src: c.photo, alt: c.nom, loading: "lazy" }) : el("div"),
     el("div", null,
       el("h3", { textContent: c.nom }),
-      el("p", { className: "texte", textContent: c.texte || "" }),
+      el("p", { className: "texte", textContent: champ(c, "texte") }),
       el("div", { className: "boutons" },
-        c.zip ? el("a", { className: "btn", href: c.zip, download: c.id + ".zip", textContent: "Télécharger le zip" }) : null,
-        el("button", { className: "btn gris", type: "button", textContent: "Laisser un avis",
+        c.zip ? el("a", { className: "btn", href: c.zip, download: c.id + ".zip", textContent: T("Télécharger le zip", "Download the zip") }) : null,
+        el("button", { className: "btn gris", type: "button", textContent: T("Laisser un avis", "Leave a review"),
           onclick: () => { avisPour = c.nom; $("#avis-nom").textContent = c.nom; $("#dlg-avis").returnValue = ""; $("#dlg-avis").showModal(); } })),
       ...(siens.length ? siens.map(a => el("div", { className: "avis" },
         el("p", null, el("b", { textContent: a.pseudo + " " }), el("span", { className: "etoiles", textContent: "★".repeat(Math.min(5, Math.max(1, a.note | 0))) })),
         el("p", { className: "texte", textContent: a.texte })))
-        : [el("p", { className: "attente", textContent: "Pas encore d'avis. Essaie-le et donne le premier." })])));
+        : [el("p", { className: "attente", textContent: T("Pas encore d'avis. Essaie-le et donne le premier.", "No review yet. Try it and write the first one.") })])));
 }
 
 fetch("site/contenu.json", { cache: "no-cache" }).then(r => r.json()).then(d => {
   $("#bom-lignes").append(...d.bom.map(l => el("tr", null,
-    el("td", { textContent: l.nom }), el("td", { className: "q", textContent: l.qte }), el("td", { textContent: l.note }),
-    el("td", null, lienSur(l.lien) ? el("a", { href: l.lien, target: "_blank", rel: "noopener", textContent: "Voir" })
-      : el("span", { className: "attente", textContent: "Lien à venir" })))));
+    el("td", { textContent: champ(l, "nom") }), el("td", { className: "q", textContent: l.qte }), el("td", { textContent: champ(l, "note") }),
+    el("td", null, lienSur(l.lien) ? el("a", { href: l.lien, target: "_blank", rel: "noopener", textContent: T("Voir", "View") })
+      : el("span", { className: "attente", textContent: T("Lien à venir", "Link coming") })))));
   $("#fichiers3d").append(...d.fichiers3d.map(f => lienSur(f.lien)
     ? el("a", { className: "btn", href: f.lien, target: "_blank", rel: "noopener", textContent: f.nom })
-    : el("span", { className: "attente", textContent: f.nom + " : bientôt" })));
+    : el("span", { className: "attente", textContent: f.nom + T(" : bientôt", ": soon") })));
   if (d.montagePhotos.length) {
     $("#bloc-photos").hidden = false;
     $("#photos").append(...d.montagePhotos.map(p => el("figure", null,
       el("a", { href: p.img, target: "_blank" }, el("img", { src: p.img, alt: p.legende || "Photo du montage", loading: "lazy" })),
-      el("figcaption", { textContent: p.legende || "" }))));
+      el("figcaption", { textContent: champ(p, "legende") }))));
   }
   $("#liste-compagnons").append(...d.compagnons.map(c => compagnon(c, d.avis)));
+  const jour = x => new Date(x + "T12:00:00").toLocaleDateString(T("fr-FR", "en-GB"), { day: "numeric", month: "long", year: "numeric" });
+  $("#liste-nouveautes").append(...(d.nouveautes || []).map(n => el("article", { className: "nouveaute" },
+    el("p", { className: "attente", textContent: jour(n.date) + " · " + (n.type === "version" ? T("Version", "Release") : T("Annonce", "News")) }),
+    el("h3", { textContent: champ(n, "titre") }), el("p", { className: "texte", textContent: champ(n, "texte") }))));
 }).catch(() => {
-  $("#liste-compagnons").append(el("p", { textContent: "Le contenu n'a pas pu être chargé. Recharge la page." }));
+  $("#liste-compagnons").append(el("p", { textContent: T("Le contenu n'a pas pu être chargé. Recharge la page.", "The content could not be loaded. Reload the page.") }));
 });
 
 addEventListener("hashchange", montrer);

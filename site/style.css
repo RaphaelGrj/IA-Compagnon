@@ -127,3 +127,17 @@ footer .liens{display:flex;gap:18px;flex-wrap:wrap}
  .moment{opacity:1;visibility:visible;transition:none}
  .defiler{display:none}
 }
+.etroit{max-width:720px}
+.fiche{display:flex;gap:24px;align-items:center;flex-wrap:wrap;margin:18px 0}
+.fiche[hidden]{display:none}
+.fiche img{width:200px;height:200px;border-radius:50%;border:10px solid var(--gris);box-shadow:0 0 0 3px var(--orange)}
+label.coche{font-weight:400;display:flex;gap:4px;align-items:flex-start}
+label.coche input{margin-top:7px;flex:none}
+button.btn:disabled{opacity:.45;cursor:default}
+.proposer{margin:0 0 24px;padding:24px}
+.nouveaute{border-top:1px solid var(--trait);padding:24px 0}
+.nouveaute p.attente{margin:0 0 6px}
+details{border-bottom:1px solid var(--trait);padding:14px 0}
+summary{cursor:pointer;font-weight:700}
+details p{margin:10px 0 0}
+nav a{padding:6px 11px}

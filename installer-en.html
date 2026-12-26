@@ -1,0 +1,36 @@
+<!doctype html>
+<!-- Porthole Pal — © 2026 RaphaelGrj - R-Bot. All rights reserved. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' data:; object-src 'none'; base-uri 'none'">
+<title>Install Porthole Pal from your browser</title>
+<link rel="stylesheet" href="site/style.css">
+</head>
+<body>
+<header><div class="cadre"><a class="marque" href="en.html"><span class="hublot"></span>Porthole Pal</a><nav aria-label="Sections"><a href="en.html#montage">Assembly</a><a href="en.html#aide">Help</a><a href="installer.html" lang="fr">FR</a></nav><a class="btn gris petit" href="en.html">Back to the site</a></div></header>
+<main class="cadre">
+<section class="page etroit">
+  <h2>Install on the board</h2>
+  <p>No software to install: the board is programmed from this page, with Lumo as its first companion.</p>
+  <p class="alerte">Version 0.9.0 beta: not everything has been checked on the board yet. The on-screen texts are currently in French.</p>
+  <ol>
+    <li>Use Chrome or Edge on a computer.</li>
+    <li>Plug the Waveshare ESP32-S3-Touch-AMOLED-1.75 board in with a USB-C data cable.</li>
+    <li>Click "Install", then pick the port that just appeared.</li>
+    <li>Wait until it finishes, without unplugging (a few minutes).</li>
+  </ol>
+  <p>Installing replaces the companion on the board with Lumo. To get yours back, send it again from the Studio.</p>
+  <esp-web-install-button manifest="site/installer/manifest.json">
+    <button class="btn rouge" slot="activate">Install Porthole Pal</button>
+    <span slot="unsupported" class="alerte">This browser cannot talk to the board. Open this page in Chrome or Edge on a computer.</span>
+    <span slot="not-allowed" class="alerte">Installation only works over a secure connection (https).</span>
+  </esp-web-install-button>
+  <p class="attente">Board not listed? Hold its BOOT button while plugging it in, then release. More cases in <a href="en.html#aide">troubleshooting</a>.</p>
+</section>
+</main>
+<footer><div class="cadre"><span>© 2026 RaphaelGrj - R-Bot. All rights reserved.</span><span class="liens"><a href="en.html#legal">Legal notice</a></span></div></footer>
+<script type="module" src="site/vendor/esp-web-tools/install-button.js"></script>
+</body>
+</html>

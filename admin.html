@@ -32,13 +32,28 @@
 
 <div id="editeur" hidden>
 <section class="bloc">
+  <h3>Nouveautés</h3>
+  <div id="liste-nouv"></div>
+  <form id="f-nouv">
+    <label for="n-type">Type</label><select id="n-type"><option value="annonce">Annonce</option><option value="version">Note de version</option></select>
+    <label for="n-titre">Titre</label><input id="n-titre" maxlength="100" required>
+    <label for="n-texte">Texte</label><textarea id="n-texte" maxlength="3000" required></textarea>
+    <label for="n-titre-en">Titre en anglais (facultatif)</label><input id="n-titre-en" maxlength="100">
+    <label for="n-texte-en">Texte en anglais (facultatif)</label><textarea id="n-texte-en" maxlength="3000"></textarea>
+    <div class="boutons"><button class="btn">Ajouter</button></div>
+  </form>
+</section>
+<section class="bloc">
   <h3 id="t-comp">Ajouter un compagnon</h3>
+  <p><b>Proposition reçue par mail ?</b> Choisis seulement le zip ci-dessous : le nom et l'image se remplissent tout seuls. Colle ensuite le texte du mail, relis, ajoute.</p>
   <div id="liste-comp"></div>
   <form id="f-comp">
+    <label for="c-zip">Fichier zip du compagnon</label><input id="c-zip" type="file" accept=".zip">
+    <p id="c-info" role="status"></p>
+    <div class="fiche" id="c-fiche" hidden><img id="c-apercu" alt="Image préparée" width="200" height="200"><p class="attente">Image préparée d'après le zip. Choisis une autre photo si tu préfères.</p></div>
     <label for="c-nom">Nom</label><input id="c-nom" maxlength="60" required>
     <label for="c-texte">Texte de présentation</label><textarea id="c-texte" maxlength="1500"></textarea>
-    <label for="c-photo">Photo</label><input id="c-photo" type="file" accept="image/*">
-    <label for="c-zip">Fichier zip exporté depuis le Studio</label><input id="c-zip" type="file" accept=".zip">
+    <label for="c-photo">Photo (facultatif)</label><input id="c-photo" type="file" accept="image/*">
     <label><input type="checkbox" id="c-droits" required>Ce personnage est à moi ou libre de droits, et le zip peut être public.</label>
     <div class="boutons"><button class="btn">Ajouter à la liste</button><button class="btn gris" type="reset">Effacer</button></div>
   </form>
@@ -73,6 +88,7 @@
 </div>
 </main>
 <div class="barre" id="barre" hidden><div class="cadre"><button class="btn rouge" id="publier" type="button">Publier les changements</button><span id="etat" role="status">Rien à publier.</span></div></div>
+<script src="site/compagnon-zip.js"></script>
 <script src="site/admin.js"></script>
 </body>
 </html>
