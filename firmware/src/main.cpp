@@ -674,13 +674,11 @@ static std::vector<const Care *> careList(const std::string &cat) {
   return v;
 }
 static bool canTalk() { return aiCanListen(); }
-static bool hasHomePanel();
 static std::vector<const HomeAction *> menuActions() {
   std::vector<const HomeAction *> v;
   if (comp.home) for (const HomeAction &a : comp.homeActions) if (a.on == "menu" && v.size() < 7) v.push_back(&a);
   return v;
 }
-static bool hasHomePanel() { return comp.home && (!comp.entities.empty() || !menuActions().empty()); }
 static const char *const VOLUMES[] = {"muet", "très bas", "bas", "moyen", "fort", "très fort"};
 static std::string sleepName() { return SLEEPS[sleepIdx] ? std::to_string(SLEEPS[sleepIdx]) + " min" : "jamais"; }
 static void open(int p) { page = p; menuSince = millis(); }
@@ -692,7 +690,6 @@ static std::vector<Bubble> bubbles() {
     for (const auto &m : comp.menu) {
       const std::string &id = m.first;
       if (asleep && id != "dormir" && id != "jauges" && id != "reglages" && id != "maison") continue;   // éteindre la lumière reste possible
-      if (id == "maison" && !hasHomePanel()) continue;
       if (id == "parler" && !canTalk()) continue;
       if (id == "fumer" && careList("fumer").empty()) continue;
       if (id == "dormir" && asleep) add("Réveiller", "m_lumiere", "dormir");
@@ -719,7 +716,7 @@ static std::vector<Bubble> bubbles() {
     add("À propos", "m_apropos", "apropos");
   } else if (page == P_HOME) {
     std::vector<Bubble> all;                               // les entités, puis les boutons (webhooks) du Studio
-    for (size_t i = 0; i < comp.entities.size(); i++) {
+    for (size_t i = 0; comp.home && i < comp.entities.size(); i++) {
       const HomeEntity &e = comp.entities[i];
       HaState s = netHomeState(i);
       bool command = *haService(e.id);
@@ -992,6 +989,11 @@ static void drawMenu() {
   if (page == P_TIMER) drawTimer();
   for (size_t i = 0; i < list.size() && i < spots.size(); i++) drawBubble(spots[i], list[i].icon, list[i].mark.c_str(), list[i].label, room, comp.accent, grow, list[i].lit);
   if (page == P_HOME && *netHomeError() && !comp.entities.empty()) drawCentered(netHomeError(), 52, RGB565(240, 170, 20));
+  if (page == P_HOME && list.empty()) {                    // la bulle est toujours là : on dit quoi faire quand il n'y a rien
+    drawCentered(comp.home ? "Aucune entité" : "Maison désactivée", 190, RGB565_WHITE);
+    drawCentered("Dans le Studio,", 240, 0x8410);
+    drawCentered(comp.home ? "onglet Maison, + Entité" : "onglet Maison, Activé", 272, 0x8410);
+  }
   if (page == P_ADJUST) drawAdjust();
   if (page == P_ALARM) {
     char t[8]; snprintf(t, sizeof t, "%02d:%02d", alarmAt() / 60, alarmAt() % 60);

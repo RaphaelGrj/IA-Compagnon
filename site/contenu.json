@@ -1,0 +1,84 @@
+{
+ "bom": [
+  {
+   "nom": "Waveshare ESP32-S3-Touch-AMOLED-1.75",
+   "qte": "1",
+   "note": "Version -G pour le GPS",
+   "lien": ""
+  },
+  {
+   "nom": "Batterie LiPo 3,7 V 2000 mAh, connecteur MX1.25",
+   "qte": "1",
+   "note": "Format 103450, avec protection",
+   "lien": ""
+  },
+  {
+   "nom": "Petit haut-parleur pour la carte",
+   "qte": "1",
+   "note": "Environ 30 × 20 × 6 mm",
+   "lien": ""
+  },
+  {
+   "nom": "Antenne GPS plate (version -G)",
+   "qte": "1",
+   "note": "Jusqu'à 27,15 × 27,15 mm, 4 mm d'épaisseur",
+   "lien": ""
+  },
+  {
+   "nom": "Vis M2 × 5 à tête fraisée",
+   "qte": "3",
+   "note": "Fixation de la carte",
+   "lien": ""
+  },
+  {
+   "nom": "Vis M2 × 10 à tête fraisée",
+   "qte": "4",
+   "note": "Couvercle arrière",
+   "lien": ""
+  },
+  {
+   "nom": "Mousse 2 mm, ruban Kapton, double face mousse",
+   "qte": "—",
+   "note": "Calage",
+   "lien": ""
+  },
+  {
+   "nom": "Filament PETG",
+   "qte": "environ 37 g",
+   "note": "Plus les supports, à vérifier dans le trancheur",
+   "lien": ""
+  },
+  {
+   "nom": "Câble USB-C de données",
+   "qte": "1",
+   "note": "Un câble de charge seule ne convient pas",
+   "lien": ""
+  }
+ ],
+ "fichiers3d": [
+  {
+   "nom": "Boîtier sur MakerWorld",
+   "lien": ""
+  },
+  {
+   "nom": "Boîtier sur Printables",
+   "lien": ""
+  },
+  {
+   "nom": "Boîtier sur Cults",
+   "lien": ""
+  }
+ ],
+ "montagePhotos": [],
+ "compagnons": [
+  {
+   "id": "lumo",
+   "nom": "Lumo",
+   "texte": "Le compagnon d'origine, fourni avec le projet. Importe le zip dans le Studio, puis change ce que tu veux.",
+   "photo": "site/uploads/lumo.jpg",
+   "zip": "site/uploads/lumo.zip",
+   "date": "2026-12-26"
+  }
+ ],
+ "avis": []
+}

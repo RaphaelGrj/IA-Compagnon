@@ -1,0 +1,78 @@
+<!doctype html>
+<!-- Porthole Pal — © 2026 RaphaelGrj - R-Bot. Tous droits réservés. -->
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' blob: data:; connect-src 'self' https://api.github.com; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Gérer le site Porthole Pal</title>
+<link rel="stylesheet" href="site/style.css">
+</head>
+<body>
+<header><div class="cadre"><a class="marque" href="./"><span class="hublot"></span>Porthole Pal</a><nav></nav><a class="btn gris petit" href="./">Voir le site</a></div></header>
+<main class="cadre">
+<section class="page" id="connexion">
+  <h2>Gérer le site</h2>
+  <p>Cette page modifie le site à ta place. Il lui faut une clé GitHub, à créer une seule fois. Sans la clé, personne ne peut rien changer.</p>
+  <ol>
+    <li>Ouvre <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">la création de clé GitHub</a>.</li>
+    <li>Nom : « Site Porthole Pal ». Expiration : 90 jours.</li>
+    <li>« Repository access » : « Only select repositories », puis IA-Compagnon.</li>
+    <li>« Permissions », « Repository » : « Contents » en « Read and write ». Rien d'autre.</li>
+    <li>Génère la clé, copie-la et colle-la ici. Ne la donne à personne.</li>
+  </ol>
+  <form id="f-cle">
+    <label for="cle">Clé GitHub</label><input id="cle" type="password" autocomplete="off" required>
+    <label><input type="checkbox" id="retenir">Retenir la clé sur cet appareil (seulement si c'est le tien)</label>
+    <div class="boutons"><button class="btn">Ouvrir</button><button class="btn gris" type="button" id="oublier">Oublier la clé</button></div>
+  </form>
+  <p id="err-cle" role="alert"></p>
+</section>
+
+<div id="editeur" hidden>
+<section class="bloc">
+  <h3 id="t-comp">Ajouter un compagnon</h3>
+  <div id="liste-comp"></div>
+  <form id="f-comp">
+    <label for="c-nom">Nom</label><input id="c-nom" maxlength="60" required>
+    <label for="c-texte">Texte de présentation</label><textarea id="c-texte" maxlength="1500"></textarea>
+    <label for="c-photo">Photo</label><input id="c-photo" type="file" accept="image/*">
+    <label for="c-zip">Fichier zip exporté depuis le Studio</label><input id="c-zip" type="file" accept=".zip">
+    <label><input type="checkbox" id="c-droits" required>Ce personnage est à moi ou libre de droits, et le zip peut être public.</label>
+    <div class="boutons"><button class="btn">Ajouter à la liste</button><button class="btn gris" type="reset">Effacer</button></div>
+  </form>
+</section>
+<section class="bloc">
+  <h3>Photos du montage réel</h3>
+  <div id="liste-photos"></div>
+  <form id="f-photo">
+    <label for="p-img">Photos (tu peux en choisir plusieurs)</label><input id="p-img" type="file" accept="image/*" multiple required>
+    <label for="p-leg">Légende</label><input id="p-leg" maxlength="140">
+    <div class="boutons"><button class="btn">Ajouter les photos</button></div>
+  </form>
+</section>
+<section class="bloc">
+  <h3>Avis reçus par mail</h3>
+  <div id="liste-avis"></div>
+  <form id="f-avis">
+    <label for="v-comp">Compagnon</label><select id="v-comp"></select>
+    <label for="v-pseudo">Pseudo</label><input id="v-pseudo" maxlength="40" required>
+    <label for="v-note">Note sur 5</label><input id="v-note" type="number" min="1" max="5" value="5" required>
+    <label for="v-texte">Avis</label><textarea id="v-texte" maxlength="800" required></textarea>
+    <div class="boutons"><button class="btn">Publier cet avis</button></div>
+  </form>
+</section>
+<section class="bloc">
+  <h3>Liste du matériel (BOM)</h3>
+  <p>Nom, quantité, remarque, lien d'achat (commençant par https://).</p>
+  <div id="liste-bom"></div><button class="btn gris petit" type="button" id="plus-bom">Ajouter une ligne</button>
+  <h3 class="titre2">Fichiers 3D</h3>
+  <div id="liste-3d"></div><button class="btn gris petit" type="button" id="plus-3d">Ajouter un lien</button>
+</section>
+</div>
+</main>
+<div class="barre" id="barre" hidden><div class="cadre"><button class="btn rouge" id="publier" type="button">Publier les changements</button><span id="etat" role="status">Rien à publier.</span></div></div>
+<script src="site/admin.js"></script>
+</body>
+</html>

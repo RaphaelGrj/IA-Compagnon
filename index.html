@@ -1,0 +1,133 @@
+<!doctype html>
+<!-- Porthole Pal — © 2026 RaphaelGrj - R-Bot. Tous droits réservés (voir LICENSE.md). -->
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'">
+<title>Porthole Pal, compagnon de bureau IA sur écran rond ESP32-S3</title>
+<meta name="description" content="Un personnage à toi dans un petit écran rond : boîtier imprimé en 3D, carte Waveshare ESP32-S3 AMOLED et Studio pour le créer.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='13' fill='%23262a31' stroke='%23ff7a1f' stroke-width='6'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="site/style.css">
+</head>
+<body>
+<header><div class="cadre">
+  <a class="marque" href="#accueil"><span class="hublot"></span>Porthole Pal</a>
+  <nav aria-label="Rubriques">
+    <a href="#accueil">Accueil</a><a href="#bom">BOM</a><a href="#montage">Montage</a><a href="#studio">Studio</a><a href="#compagnons">Compagnons</a><a href="#contact">Contact</a>
+  </nav>
+  <a class="btn petit" href="https://buymeacoffee.com/raphaelgrj" target="_blank" rel="noopener">☕ Offrir un café</a>
+</div></header>
+
+<main class="cadre">
+<section class="page" id="accueil">
+  <div class="hero">
+    <div>
+      <h1>Porthole Pal</h1>
+      <p>Un personnage à toi, coincé derrière un petit hublot. Il respire, cligne des yeux, réagit quand tu le touches et parle avec le caractère que tu lui donnes.</p>
+      <div class="boutons">
+        <a class="btn" href="#montage">Le construire</a>
+        <a class="btn gris" href="https://github.com/RaphaelGrj/IA-Compagnon" target="_blank" rel="noopener">Voir le code</a>
+      </div>
+      <p class="attente">Première version, certaines fonctions sont encore à valider sur la carte.</p>
+    </div>
+    <figure class="scene">
+      <video id="anim" muted loop playsinline preload="auto" poster="site/media/poster.jpg" width="1200" height="840" aria-label="Le boîtier s'ouvre en vue éclatée, se referme, tourne sur lui-même et fait un petit bond"><source src="site/media/boitier.mp4" type="video/mp4"></video>
+      <figcaption><span>Image calculée, électronique simplifiée.</span><button class="btn gris petit" id="pause" type="button">Pause</button></figcaption>
+    </figure>
+  </div>
+  <div class="bande">
+    <div class="trois">
+      <div><h3>Ton personnage</h3><p>Visage, portrait ou corps entier. Tu remplaces des images dans le <a href="#studio">Studio</a>, sans écrire de code.</p></div>
+      <div><h3>Vivant et utile</h3><p>Humeurs, jeux, réveil, minuteur, notifications du téléphone, Home Assistant et conversation par IA en option.</p></div>
+      <div><h3>À imprimer chez toi</h3><p>Cinq pièces en PETG, une carte Waveshare ronde de 1,75 pouce, une batterie et sept vis.</p></div>
+    </div>
+    <img src="site/media/ecrans.png" alt="Écrans du compagnon : repos, menu, notification, appel, maison, guidage, minuteur, téléphone" loading="lazy">
+  </div>
+</section>
+
+<section class="page" id="bom" hidden>
+  <h2>Ce qu'il te faut</h2>
+  <p>Il faut aussi un ordinateur Windows, macOS ou Linux avec Python 3, un petit tournevis et un multimètre.</p>
+  <table class="bom"><thead><tr><th>Élément</th><th>Quantité</th><th>Remarque</th><th>Où l'acheter</th></tr></thead><tbody id="bom-lignes"></tbody></table>
+  <h3 class="titre2">Fichiers 3D</h3>
+  <div class="boutons" id="fichiers3d"></div>
+</section>
+
+<section class="page" id="montage" hidden>
+  <h2>Montage</h2>
+  <div class="alerte"><p><b>Batterie LiPo : attention.</b> N'utilise jamais une batterie gonflée ou abîmée. Vérifie au multimètre que le + et le − de sa prise correspondent à la carte, car la polarité change selon les vendeurs. Une inversion peut détruire la carte ou provoquer un incendie. Fais vérifier ton montage par une personne qualifiée avant de t'en servir.</p></div>
+  <p>Installe le programme sur la carte une première fois <b>avant</b> de poser la batterie et de fermer le boîtier. Débranche toujours l'USB avant d'ouvrir.</p>
+  <ol class="etapes" id="etapes"></ol>
+  <div id="bloc-photos" hidden><h3>En vrai, une fois monté</h3><div class="galerie" id="photos"></div></div>
+  <h3 class="titre2">Impression</h3>
+  <p>PETG, couches de 0,2 mm. Face avant : 3 parois, 15 %, écran vers le plateau avec supports. Couvercle : 3 parois, 20 %. Bouton, béquille et plaque isolante : 100 %.</p>
+  <h3>Programme</h3>
+  <p>Le programme s'envoie avec le <a href="#studio">Studio</a>, le logiciel qui sert aussi à créer ton compagnon.</p>
+</section>
+
+<section class="page" id="studio" hidden>
+  <h2>Le Studio, pour créer ton compagnon</h2>
+  <p>Le logiciel qui donne un visage et un caractère à ton compagnon, sans écrire de code. Il tourne sur ton ordinateur (Windows, macOS ou Linux avec <a href="https://www.python.org/downloads/" target="_blank" rel="noopener">Python 3</a>), et existe aussi en appli pour Android.</p>
+  <div class="boutons">
+    <a class="btn" href="https://github.com/RaphaelGrj/IA-Compagnon/archive/refs/heads/main.zip">Télécharger le Studio</a>
+    <a class="btn gris" href="https://huggingface.co/spaces/RaphaelGrj/studio-compagnon" target="_blank" rel="noopener">Ouvrir l'appli Android</a>
+  </div>
+  <p class="attente">Gratuit pour un usage personnel et non commercial.</p>
+  <div class="vues">
+    <figure><a href="docs/images/studio-images.png" target="_blank"><img src="docs/images/studio-images.png" alt="Studio : Images." loading="lazy" width="1280" height="860"></a><figcaption><b>Images.</b> Une case par pose, avec le rendu animé à côté. Une seule image suffit pour commencer.</figcaption></figure>
+    <figure><a href="docs/images/studio-ia.png" target="_blank"><img src="docs/images/studio-ia.png" alt="Studio : IA (prompts)." loading="lazy" width="1280" height="860"></a><figcaption><b>IA (prompts).</b> Les demandes à copier dans ton générateur d'images, pour créer ton personnage.</figcaption></figure>
+    <figure><a href="docs/images/studio-perso.png" target="_blank"><img src="docs/images/studio-perso.png" alt="Studio : Personnalité." loading="lazy" width="1280" height="860"></a><figcaption><b>Personnalité.</b> Caractère, tempérament, couleurs, blagues, dates et rappels.</figcaption></figure>
+    <figure><a href="docs/images/studio-expr.png" target="_blank"><img src="docs/images/studio-expr.png" alt="Studio : Expressions." loading="lazy" width="1280" height="860"></a><figcaption><b>Expressions.</b> Les images, la vitesse et les effets de chaque humeur.</figcaption></figure>
+    <figure><a href="docs/images/studio-react.png" target="_blank"><img src="docs/images/studio-react.png" alt="Studio : Réactions." loading="lazy" width="1280" height="860"></a><figcaption><b>Réactions.</b> Ce qu'il montre, dit et joue à chaque événement.</figcaption></figure>
+    <figure><a href="docs/images/studio-soins.png" target="_blank"><img src="docs/images/studio-soins.png" alt="Studio : Menu et soins." loading="lazy" width="1280" height="860"></a><figcaption><b>Menu et soins.</b> Les bulles du menu, les repas, les boissons et les jauges.</figcaption></figure>
+    <figure><a href="docs/images/studio-maison.png" target="_blank"><img src="docs/images/studio-maison.png" alt="Studio : Maison." loading="lazy" width="1280" height="860"></a><figcaption><b>Maison.</b> Les entités Home Assistant affichées et commandées depuis la carte.</figcaption></figure>
+    <figure><a href="docs/images/studio-essai.png" target="_blank"><img src="docs/images/studio-essai.png" alt="Studio : Essayer." loading="lazy" width="1280" height="860"></a><figcaption><b>Essayer.</b> L'écran rond simulé, pour tout tester avant d'envoyer.</figcaption></figure>
+  </div>
+  <h3 class="titre2">Visage, portrait ou corps entier</h3>
+  <img class="large" src="docs/images/modes.png" alt="Les trois modes d'affichage : visage, portrait, corps entier" loading="lazy" width="992" height="320">
+  <h3 class="titre2">Sur le téléphone</h3>
+  <p>Ouvre l'appli dans Chrome, puis « Installer l'application ». Elle marche ensuite hors ligne.</p>
+  <img class="large" src="docs/images/application-android.png" alt="L'appli Android : essayer, images, menu" loading="lazy" width="1210" height="844">
+  <h3 class="titre2">Envoyer sur la carte</h3>
+  <p>Dézippe le Studio et lance-le : <code>Lancer-Studio.bat</code> (Windows), <code>lancer-studio.command</code> (macOS) ou <code>./lancer-studio.sh</code> (Linux). Branche la carte en USB-C, puis onglet « Carte Waveshare » et « Envoyer programme + compagnon ».</p>
+</section>
+
+<section class="page" id="compagnons" hidden>
+  <h2>Compagnons à télécharger</h2>
+  <p>Télécharge le zip, puis importe-le dans le Studio, onglet Compagnons.</p>
+  <div id="liste-compagnons"></div>
+</section>
+
+<section class="page" id="contact" hidden>
+  <div class="contact">
+    <div>
+      <h2>Contact</h2>
+      <p>Une question, un souci de montage, un compagnon à partager ? Écris-moi.</p>
+      <p><b class="courriel"></b></p>
+      <div class="boutons"><a class="btn rouge" id="mailto" href="#contact">Envoyer un mail</a><button class="btn gris" id="copier" type="button">Copier l'adresse</button></div>
+    </div>
+    <div class="bande">
+      <h3>Soutenir le projet</h3>
+      <p>Si Porthole Pal t'amuse, un café m'aide à continuer.</p>
+      <a class="btn" href="https://buymeacoffee.com/raphaelgrj" target="_blank" rel="noopener">☕ Offrir un café</a>
+    </div>
+  </div>
+</section>
+</main>
+
+<dialog id="dlg-avis">
+  <form method="dialog" id="form-avis">
+    <h3>Ton avis sur <span id="avis-nom"></span></h3>
+    <label for="a-pseudo">Pseudo</label><input id="a-pseudo" maxlength="40" required>
+    <label for="a-note">Note</label><select id="a-note"><option value="5">★★★★★</option><option value="4">★★★★</option><option value="3">★★★</option><option value="2">★★</option><option value="1">★</option></select>
+    <label for="a-texte">Avis</label><textarea id="a-texte" maxlength="800" required></textarea>
+    <p class="attente">Ton avis m'arrive par mail et s'affiche ici après relecture. Le bouton ouvre ta messagerie.</p>
+    <div class="boutons"><button class="btn" value="envoyer">Préparer le mail</button><button class="btn gris" value="annuler" formnovalidate>Annuler</button></div>
+  </form>
+</dialog>
+
+<footer><div class="cadre"><span>© 2026 RaphaelGrj - R-Bot. Tous droits réservés. Usage personnel et non commercial.</span><span><a href="LICENSE.md">Licence</a> &nbsp; <a href="admin.html">Gérer le site</a></span></div></footer>
+<script src="site/app.js"></script>
+</body>
+</html>

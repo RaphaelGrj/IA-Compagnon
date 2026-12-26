@@ -1,7 +1,7 @@
 # Le compagnon et Home Assistant
 
 La carte parle directement à Home Assistant sur le Wi-Fi de la maison (sans MQTT ni module à installer).
-**Pas encore essayé sur une vraie carte.**
+**Les premiers essais sur la vraie carte sont en cours.**
 
 ## 1. Relier la carte à la maison
 1. Sur la carte : appui long → **Réglages** → **Recevoir (Wi-Fi)**.
@@ -53,7 +53,7 @@ sensor:
 2. Sur la carte : menu → Réglages → **Recevoir**, ouvre la page et colle le jeton dans « Panneau Maison ».
 3. Dans le Studio, onglet **Maison** : coche « Activé », mets l'adresse (`http://ADRESSE:8123`, pas `https`),
    ajoute tes entités (`light.salon`, `switch.atelier`, `sensor.temperature_atelier`...), puis envoie sur la carte.
-4. Sur la carte : appui long → **Maison**. Une bulle teintée = allumé. Les capteurs affichent leur valeur.
+4. Sur la carte : appui long → **Maison** (la bulle est toujours là ; sans entité, elle dit quoi faire). Une bulle teintée = allumé. Les capteurs affichent leur valeur.
    L'état est relu toutes les 5 secondes tant que le panneau est ouvert (il se ferme après 20 s sans toucher).
 
 **Impression 3D** : indique dans « Progression » le capteur en % fourni par l'intégration de ton imprimante, et de

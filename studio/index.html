@@ -884,7 +884,7 @@ function bubbleLayout(n) {
     return Array.from({ length: k }, (_, i) => [233 + Math.trunc((2 * i - (k - 1)) * gap / 2), 222 + Math.trunc((2 * r - (rows.length - 1)) * (rows.length === 3 ? 112 : 124) / 2)]); });
 }
 const menuIcon = id => id === "jeu" ? "m_activites" : id === "minuteur" ? "m_outils" : "m_" + id;
-const panel = () => [...(D.home.entities || []).filter(e => e.id), ...D.home.actions.filter(a => a.on === "menu" && a.webhook).slice(0, 7)];
+const panel = () => D.home.enabled ? [...(D.home.entities || []).filter(e => e.id), ...D.home.actions.filter(a => a.on === "menu" && a.webhook).slice(0, 7)] : [];
 const domain = id => id.split(".")[0];
 const commands = id => ["light", "switch", "input_boolean", "fan", "cover", "media_player", "scene", "script", "button", "input_button"].includes(domain(id));
 const jobNow = () => D.home.progress_state ? sim.job : "";             // comme jobState sur la carte
@@ -1394,7 +1394,7 @@ const sleepName = () => SLEEPS[opt.sleep] ? SLEEPS[opt.sleep] + " min" : "jamais
 /* ---------- Menu caché ---------- */
 function openPage(p) { sim.page = p; sim.since = performance.now(); }
 function bubbles() {                                           // [nom, image, action, objet, signe]
-  if (sim.page === "root") return D.menu.filter(m => !(sim.asleep && !["dormir", "jauges", "reglages", "maison"].includes(m.id)) && !(m.id === "maison" && !(D.home.enabled && panel().length)) && !(m.id === "fumer" && !careList("fumer").length))
+  if (sim.page === "root") return D.menu.filter(m => !(sim.asleep && !["dormir", "jauges", "reglages", "maison"].includes(m.id)) && !(m.id === "fumer" && !careList("fumer").length))
     .map(m => m.id === "dormir" && sim.asleep ? ["Réveiller", "m_lumiere", "dormir"] : m.id === "minuteur" && (sim.timer.running || sim.focus.running) ? [clockText(sim.timer.running ? timerLeft() : focusLeft()), "m_minuteur", m.id] : [m.name, menuIcon(m.id), m.id]);
   if (sim.page === "outils") return [["Minuteur", "m_minuteur", "compte"], ["Réveil", "m_reveil", "reveil"], ["Veilleuse", "m_veilleuse", "veilleuse"], ...(D.jokes.length ? [["Blague", "m_blague", "blague"]] : []), ...(D.riddles.length ? [["Devinette", "m_devinette", "devinette"]] : []), ["Dé", "m_de", "de"], ["Pile ou face", "m_piece", "piece"], ["Pas", "m_pas", "pas"], ...(D.dates.length ? [["Dates", "m_dates", "dates"]] : []), ["Niveau", "m_niveau", "niveau"], ["Respirer", "m_respirer", "respirer"], ["Compteur", "m_compteur", "compteur"], ["Message", "m_message", "message"], ["Téléphone", "m_telephone", "telephone"]].reduce((all, b, i, a) => { if (a.length <= 8) return a; const per = 7; if (sim.part * per >= a.length) sim.part = 0; return i ? all : [...a.slice(sim.part * per, (sim.part + 1) * per), [`Suite ${sim.part + 1}/${Math.ceil(a.length / per)}`, "", "suite", null, "»"]]; }, []);
   if (sim.page === "reveil") { const d = alarmDays(); return [["-1 h", "", "h-", null, "−"], ["+1 h", "", "h+", null, "+"], ["-5 min", "", "m-", null, "−"], [["Coupé", "Chaque jour", "En semaine"][d], "m_reveil", "jours", null, "", d > 0], ["+5 min", "", "m+", null, "+"]]; }
@@ -1458,6 +1458,9 @@ function drawMenu(c) {
   if (sim.page === "apropos") {
     c.fillStyle = D.accent; c.fillText("Studio Compagnon", 233, 166); c.fillStyle = "#fff"; c.fillText("© 2026", 233, 221); c.fillText("RaphaelGrj - R-Bot", 233, 256);
     c.fillStyle = "#888"; c.fillText("Tous droits réservés", 233, 311); }
+  if (sim.page === "maison" && !list.length) {
+    c.fillStyle = "#fff"; c.fillText(D.home.enabled ? "Aucune entité" : "Maison désactivée", 233, 196);
+    c.fillStyle = "#888"; c.fillText("Dans le Studio,", 233, 246); c.fillText(D.home.enabled ? "onglet Maison, + Entité" : "onglet Maison, Activé", 233, 278); }
   if (sim.page === "reveil") { c.fillStyle = D.accent; c.fillText("Réveil", 233, 86); c.fillStyle = alarmDays() ? "#fff" : "#888"; c.fillText(hhmm(alarmAt()), 233, 204); }
   if (sim.page === "regler") {
     const w = sim.adjust, levels = w === "bright" ? 10 : w === "volume" ? 6 : SLEEPS.length, level = w === "bright" ? opt.bright - 1 : opt[w];

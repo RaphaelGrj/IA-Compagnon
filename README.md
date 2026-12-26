@@ -2,13 +2,36 @@
 
 *Compagnon de bureau IA pour écran rond ESP32-S3, créé avec le Studio Compagnon.*
 
+**[Site du projet](https://raphaelgrj.github.io/IA-Compagnon/)** · [Appli Android](https://huggingface.co/spaces/RaphaelGrj/studio-compagnon) · [M'offrir un café](https://buymeacoffee.com/raphaelgrj)
+
+![Le boîtier : vue d'ensemble, éclaté, puis refermé](docs/images/boitier.gif)
+
+*Image calculée d'après le boîtier 3D, électronique simplifiée.*
+
 **Ton personnage à toi, vivant dans un petit écran rond.** Tu choisis son apparence, son caractère et ses réactions dans le Studio, puis tu l'envoies sur une carte Waveshare ESP32-S3-Touch-AMOLED-1.75.
 
 ![Le compagnon sur l'écran rond : au repos, menu, notification, appel, maison, guidage, minuteur, téléphone](docs/images/ecrans.png)
 
 *Les captures viennent de l'écran simulé du Studio, avec « Lumo », le compagnon d'origine.*
 
-> Le firmware compile et le Studio est testé, mais rien n'a encore été essayé sur une vraie carte ni avec un vrai téléphone.
+> Les premiers essais sur la vraie carte sont en cours : tout n'y a pas encore été vérifié, en particulier le lien avec le téléphone.
+
+**Sommaire** : [Le matériel](#le-matériel) · [Personnage](#mets-le-personnage-que-tu-veux) · [Démarrage](#démarrage-rapide) · [Fonctionnalités](#toutes-les-fonctionnalités) · [Maison et IA](#la-maison-et-la-conversation) · [Appli](#appli-téléphone-android) · [Envoyer sur la carte](#envoyer-sur-la-carte) · [Copyright](#copyright)
+
+## Le matériel
+
+| Pièce | Précision |
+|---|---|
+| Waveshare ESP32-S3-Touch-AMOLED-1.75 | Version -G pour le GPS |
+| Batterie LiPo 3,7 V 2000 mAh, connecteur MX1.25 | Format 103450, avec protection |
+| Petit haut-parleur | Environ 30 × 20 × 6 mm |
+| Antenne GPS plate (version -G) | Jusqu'à 27,15 × 27,15 mm |
+| Vis à tête fraisée | 3 × M2 × 5, 4 × M2 × 8, 2 × M3 × 8 |
+| Boîtier imprimé en 3D | Quelques pièces, sans vis visible de face |
+
+Le [site du projet](https://raphaelgrj.github.io/IA-Compagnon/) donne la liste d'achat, le montage pas à pas et des compagnons à télécharger.
+
+> Batterie LiPo : vérifie la polarité du connecteur avant de brancher, ne la perce pas, ne la coince pas, et fais contrôler le montage par quelqu'un qui s'y connaît avant de t'en servir.
 
 ## Mets le personnage que tu veux
 
@@ -77,7 +100,9 @@ Cliquer sur **Enregistrer** (ou Ctrl+S) après des changements. **Historique** p
 
 ## Toutes les fonctionnalités
 
-Il n'est jamais immobile : il respire, cligne, regarde sur les côtés et sautille, même avec une seule image. Il affiche ses expressions et ses répliques, joue des sons, réagit au toucher, au mouvement, à la batterie et à l'heure (GPS : détection de la marche et, avec le Wi-Fi, météo locale). Appui long : menu caché en bulles rondes, à la manière d'une montre (place, nom et logo modifiables dans « Menu et soins » ; activités, manger, boire, fumer (compagnons privés), chacun avec son image PNG modifiable dans « Menu et soins », jauges de bonheur, humeur, faim et soif, dormir, réglages). Il affiche ses expressions et ses répliques, joue des sons, réagit au toucher, au mouvement, à la batterie et à l'heure (avec le GPS : détection de la marche et, avec le Wi-Fi, météo locale). Un **appui long** ouvre le menu caché en bulles rondes, comme sur une montre : activités, manger, boire, fumer (compagnons privés seulement), jauges de bonheur, humeur, faim et soif, outils, réglages.
+Il n'est jamais immobile : il respire, cligne, regarde sur les côtés et sautille, même avec une seule image. Il affiche ses expressions et ses répliques, joue des sons, et réagit au toucher, au mouvement, à la batterie, à l'heure et, avec le GPS et le Wi-Fi, à la marche et à la météo.
+
+Un **appui long** ouvre le menu caché en bulles rondes, comme sur une montre : activités, manger, boire, fumer (compagnons privés seulement), jauges de bonheur, humeur, faim et soif, maison, outils, dormir, réglages. La place, le nom et le logo de chaque bulle se changent dans « Menu et soins ».
 
 ### Un personnage vivant
 - **Vivant** : bercé doucement, il s'endort (une secousse le réveille, ronchon) ; il danse quand il entend un rythme ; il glisse quand on penche la carte ; il a de petites occupations selon l'heure ; au réveil, il raconte un rêve fait de la veille ; oublié six heures en journée, il boude jusqu'à une caresse.
@@ -118,7 +143,7 @@ Il n'est jamais immobile : il respire, cligne, regarde sur les côtés et sautil
 - **Labyrinthe** (activités) : on penche la carte, ou on glisse le doigt.
 
 ### Avec ton téléphone Android
-- **Téléphone (Android)** : messages, WhatsApp, Snapchat et appels s'affichent comme sur une montre connectée, via l'appli libre [Gadgetbridge](https://gadgetbridge.org). Sur la carte : appui long → Outils → Téléphone → Activé ; dans Gadgetbridge, ajouter l'appareil « Espruino Compagnon » (type Bangle.js), saisir le code affiché, puis autoriser l'accès aux notifications. Le texte des messages reste caché tant que tu ne l'actives pas.
+- **Téléphone (Android)** : messages, WhatsApp, Snapchat et appels s'affichent comme sur une montre connectée, via l'appli libre [Gadgetbridge](https://gadgetbridge.org). Installe-la depuis [F-Droid](https://f-droid.org/packages/nodomain.freeyourgadget.gadgetbridge/) (la version « Bangle.js » n'est pas proposée aux Android récents). Sur la carte : appui long → Outils → Téléphone → Activé ; dans Gadgetbridge, ajoute l'appareil « Espruino Compagnon » (type Bangle.js), saisis le code affiché, puis autorise l'accès aux notifications. Le texte des messages reste caché tant que tu ne l'actives pas.
 - **Avec le téléphone relié**, aussi :
   - **Musique** : il danse, annonce le titre ; pause, suivant, précédent et volume depuis Outils → Téléphone → Musique.
   - **Réponses** : deux tapes pendant une notification qui l'autorise, puis « J'arrive », « Je te rappelle », « Ok ! » ou « Pas maintenant ».
@@ -127,7 +152,7 @@ Il n'est jamais immobile : il respire, cligne, regarde sur les côtés et sautil
   - Dans Gadgetbridge, activer aussi la synchronisation de l'agenda des réveils et du GPS selon ce que tu veux utiliser.
 
 ### La maison et la conversation
-Avec Home Assistant, un panneau « Maison » en bulles affiche et commande tes entités (lumières, prises, volets, scènes, capteurs…), et un anneau montre la progression d'une impression 3D. La maison peut aussi faire parler le compagnon (lave-linge terminé, sonnette, garage resté ouvert). Détails : [docs/HOME-ASSISTANT.md](docs/HOME-ASSISTANT.md).
+La bulle **Maison** est toujours dans le menu ; tant qu'aucune entité n'est ajoutée, elle explique comment faire. Avec Home Assistant, ce panneau en bulles affiche et commande tes entités (lumières, prises, volets, scènes, capteurs…), et un anneau montre la progression d'une impression 3D. La maison peut aussi faire parler le compagnon (lave-linge terminé, sonnette, garage resté ouvert). Détails : [docs/HOME-ASSISTANT.md](docs/HOME-ASSISTANT.md).
 
 Il peut aussi discuter avec l'IA de ton choix, à la voix : [docs/IA.md](docs/IA.md).
 
@@ -145,6 +170,8 @@ Le Studio existe aussi en application pour téléphone : [studio-compagnon sur H
 
 ## Envoyer sur la carte
 
+Pour ajouter des entités ou changer le compagnon, le bouton « Seulement le compagnon (rapide) » suffit. Après une mise à jour du Studio, utilise « Envoyer programme + compagnon ».
+
 1. Onglet Carte : installer PlatformIO si demandé, puis relancer le Studio.
 2. Brancher la carte en USB-C et « Chercher les ports ».
 3. Première fois : **Test matériel** (conseillé), puis **Envoyer programme + compagnon**.
@@ -155,6 +182,8 @@ L'envoi remplace ce qu'il y a sur la carte.
 ## Partager
 
 **Partager → version publique** : une archive du Studio avec les seuls compagnons non privés.
+
+Le [site](https://raphaelgrj.github.io/IA-Compagnon/) a un onglet Compagnons pour télécharger des compagnons exportés en .zip.
 
 ## Vérifier
 
