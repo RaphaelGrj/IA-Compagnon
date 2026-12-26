@@ -1,4 +1,6 @@
-# Studio Compagnon
+# Porthole Pal
+
+*Compagnon de bureau IA pour écran rond ESP32-S3, créé avec le Studio Compagnon.*
 
 **Ton personnage à toi, vivant dans un petit écran rond.** Tu choisis son apparence, son caractère et ses réactions dans le Studio, puis tu l'envoies sur une carte Waveshare ESP32-S3-Touch-AMOLED-1.75.
 
