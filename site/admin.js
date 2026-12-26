@@ -28,6 +28,7 @@ async function ouvrir() {
     existants.clear();
     [...data.compagnons.flatMap(c => [c.photo, c.zip]), ...data.montagePhotos.map(p => p.img)].filter(Boolean).forEach(x => existants.add(x));
     $("#connexion").hidden = true; $("#editeur").hidden = false; $("#barre").hidden = false; $("#err-cle").textContent = "";
+    try { localStorage.setItem("pp-auteur", "1"); } catch {}
     dessiner();
   } catch (e) { $("#err-cle").textContent = e.message; }
 }
@@ -141,7 +142,7 @@ $("#f-cle").onsubmit = e => {
   try { $("#retenir").checked ? localStorage.setItem(CLE, cle) : localStorage.removeItem(CLE); } catch {}
   ouvrir();
 };
-$("#oublier").onclick = () => { try { localStorage.removeItem(CLE); } catch {} cle = ""; $("#cle").value = ""; $("#err-cle").textContent = "Clé oubliée sur cet appareil."; };
+$("#oublier").onclick = () => { try { localStorage.removeItem(CLE); localStorage.removeItem("pp-auteur"); } catch {} cle = ""; $("#cle").value = ""; $("#err-cle").textContent = "Clé oubliée sur cet appareil."; };
 addEventListener("beforeunload", e => { if (modifie) e.preventDefault(); });
 try { cle = localStorage.getItem(CLE) || ""; } catch {}
 if (cle) { $("#cle").value = cle; $("#retenir").checked = true; ouvrir(); }

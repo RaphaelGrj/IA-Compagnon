@@ -66,6 +66,9 @@ addEventListener("scroll", demander, { passive: true });
 addEventListener("resize", mesurer);
 calme.addEventListener("change", animer);
 
+/* Lien de gestion : affiché seulement dans le navigateur où l'auteur s'est déjà connecté. */
+try { $("#gerer").hidden = !localStorage.getItem("pp-auteur"); } catch {}
+
 const ETAPES = [
   "Pose la face avant, écran vers le bas.",
   "Glisse le bouton par l'intérieur, en biais, puis pousse sa tige dans le guide.",
