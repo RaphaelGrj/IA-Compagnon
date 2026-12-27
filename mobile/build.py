@@ -5,7 +5,7 @@ Ne contient que les compagnons publics (les privés s'importent en .zip depuis l
 import hashlib, io, json, shutil, sys, zipfile
 from pathlib import Path
 
-from PIL import Image
+from PIL import Image, ImageDraw
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
@@ -56,13 +56,14 @@ def light(raw):
 
 
 def icon(n):
-    im = Image.new("RGBA", (512, 512), "#0b1420")
-    lumo = Image.open(ROOT / "companions" / "generic" / "sprites" / "c_content.png").convert("RGBA")
-    lumo = lumo.crop(lumo.getbbox())
-    k = 390 / lumo.height                               # tout entier dans la zone sûre d'une icône ronde
-    lumo = lumo.resize((round(lumo.width * k), 390), Image.LANCZOS)
-    im.alpha_composite(lumo, ((512 - lumo.width) // 2, 61))
-    return im.convert("RGB").resize((n, n), Image.LANCZOS)
+    """Le hublot du logo Porthole Pal (mêmes proportions que l'animation de démarrage)."""
+    side = 2048
+    im = Image.new("RGBA", (side, side), "#ffffff")
+    d = ImageDraw.Draw(im)
+    for k, color in ((1, "#ff7a1f"), (.59, "#ffffff"), (.47, "#262932")):
+        r = side * .34 * k                              # dans la zone sûre d'une icône ronde
+        d.ellipse((side / 2 - r, side / 2 - r, side / 2 + r, side / 2 + r), fill=color)
+    return im.resize((n, n), Image.LANCZOS)
 
 
 def pages(out, base):
