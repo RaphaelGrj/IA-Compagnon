@@ -6,7 +6,7 @@
 
 ![Le boîtier : vue d'ensemble, éclaté, puis refermé](docs/images/boitier.gif)
 
-*Image calculée d'après le boîtier 3D, électronique simplifiée.*
+
 
 **Ton personnage à toi, vivant dans un petit écran rond.** Tu choisis son apparence, son caractère et ses réactions dans le Studio, puis tu l'envoies sur une carte Waveshare ESP32-S3-Touch-AMOLED-1.75.
 
