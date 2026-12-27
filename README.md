@@ -29,7 +29,7 @@
 | Batterie LiPo 3,7 V 2000 mAh, connecteur MX1.25 | Format 103450, avec protection |
 | Petit haut-parleur | Environ 30 × 20 × 6 mm |
 | Antenne GPS plate (version -G) | Jusqu'à 27,15 × 27,15 mm |
-| Vis à tête fraisée | 2 × M2 × 5 et 4 × M2 × 10 |
+| Vis à tête fraisée | 3 × M2 × 5 et 4 × M2 × 10 |
 | Boîtier imprimé en 3D | Rond, 69,2 mm, anneau pour dragonne, sans vis visible de face |
 
 Le [site du projet](https://raphaelgrj.github.io/IA-Compagnon/) donne la liste d'achat, le montage pas à pas et des compagnons à télécharger.
