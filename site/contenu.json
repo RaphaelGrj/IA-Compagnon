@@ -92,6 +92,14 @@
  "avis": [],
  "nouveautes": [
   {
+   "date": "2026-12-27",
+   "type": "version",
+   "titre": "Version 0.9.2 (bêta)",
+   "texte": "Une animation de démarrage « Porthole Pal » sur la carte et dans le Studio (onglet Essayer).",
+   "titre_en": "Version 0.9.2 (beta)",
+   "texte_en": "A “Porthole Pal” startup animation on the board and in the Studio (Try tab)."
+  },
+  {
    "date": "2026-12-26",
    "type": "version",
    "titre": "Version 0.9.1 (bêta)",

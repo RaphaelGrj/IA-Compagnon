@@ -1,5 +1,9 @@
 # Notes de version
 
+## 0.9.2 (bêta) — 27 décembre 2026
+
+- **Animation de démarrage** « Porthole Pal » : le hublot apparaît au centre, glisse à gauche et le nom en sort, avec le copyright en bas. Sur la carte et dans le Studio (onglet Essayer, bouton « ▶ Démarrage »).
+
 ## 0.9.1 (bêta) — 26 décembre 2026
 
 - **Mise à jour par Wi-Fi** : sur la carte, Réglages → À propos → « Mettre à jour ». On peut aussi envoyer le fichier `firmware.bin` depuis la page Wi-Fi de la carte. Le compagnon et les réglages sont gardés.

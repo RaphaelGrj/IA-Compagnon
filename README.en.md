@@ -4,7 +4,7 @@ A character of your own, living in a small round screen on your desk. It breathe
 
 ![The case opening](docs/images/boitier.gif)
 
-**[Website](https://raphaelgrj.github.io/IA-Compagnon/en.html)** · **[Install from your browser](https://raphaelgrj.github.io/IA-Compagnon/installer-en.html)** (0.9.1 beta) · [Send your companion](https://raphaelgrj.github.io/IA-Compagnon/proposer.html?en) · [Version française](README.md)
+**[Website](https://raphaelgrj.github.io/IA-Compagnon/en.html)** · **[Install from your browser](https://raphaelgrj.github.io/IA-Compagnon/installer-en.html)** (0.9.2 beta) · [Send your companion](https://raphaelgrj.github.io/IA-Compagnon/proposer.html?en) · [Version française](README.md)
 
 ## What it is
 

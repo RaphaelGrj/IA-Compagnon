@@ -1,6 +1,6 @@
 {
   "name": "Porthole Pal",
-  "version": "0.9.1 bêta",
+  "version": "0.9.2 bêta",
   "new_install_prompt_erase": true,
   "new_install_improv_wait_time": 0,
   "builds": [{

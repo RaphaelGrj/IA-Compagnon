@@ -10,6 +10,7 @@
 #include "SensorPCF85063.hpp"
 #include "SensorQMI8658.hpp"
 #include "app.h"
+#include "splash.h"
 #include "version.h"
 
 Arduino_DataBus *bus = new Arduino_ESP32QSPI(PIN_LCD_CS, PIN_LCD_SCLK, PIN_LCD_D0, PIN_LCD_D1, PIN_LCD_D2, PIN_LCD_D3);
@@ -1359,6 +1360,12 @@ static void fatal(const char *m) {
   while (true) { Serial.println(m); delay(2000); }
 }
 
+// animation de démarrage (voir splash.h)
+static void splash() {
+  uint32_t start = millis(), t = 0;
+  while (t < SPLASH_MS) { t = millis() - start; splashDraw(canvas->getFramebuffer(), W, t); canvas->flush(); delay(1); }
+}
+
 void setup() {
   Serial.begin(115200);
   Wire.begin(PIN_I2C_SDA, PIN_I2C_SCL);
@@ -1380,7 +1387,7 @@ void setup() {
   File hf = LittleFS.open("/h.txt", "r");                  // réglages maison, envoyés à part
   if (hf && !text.empty()) { std::string extra(hf.size(), 0); hf.read((uint8_t *)&extra[0], extra.size()); text += extra; }
   if (hf) hf.close();
-  if (text.empty() || !companionParse(text, comp)) { setScreen(true); receiveMode(false, longPress, setClock); }   // pas encore de compagnon
+  if (text.empty() || !companionParse(text, comp)) { setScreen(true); splash(); receiveMode(false, longPress, setClock); }   // pas encore de compagnon
 
   prefs.begin(comp.id.substr(0, 15).c_str(), false);
   for (int i = 0; i < 3; i++) mood.g[i] = comp.start[i];
@@ -1422,7 +1429,7 @@ void setup() {
   if (comp.home) netHomeSetup(comp);
   if (comp.meet) netMeet(comp.name);
   setScreen(true);
-  canvas->fillScreen(RGB565_BLACK); drawCentered("...", 233, comp.accent); canvas->flush();
+  splash();                                                // reste à l'écran pendant le chargement des images
   preloadSprites(comp);
   trigger(EV_reveil, true);
 }
