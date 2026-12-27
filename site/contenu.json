@@ -90,11 +90,12 @@
  "montagePhotos": [],
  "compagnons": [
   {
-   "id": "lumo",
+   "id": "lumo-my5xj2va",
    "nom": "Lumo",
    "texte": "",
-   "photo": "site/uploads/lumo-my5plmdzt4z.jpg",
-   "zip": "site/uploads/lumo-my5plmdplwv.zip",
+   "langue": "fr",
+   "photo": "site/uploads/lumo-my5xj2va-my5xj2vl3u4.jpg",
+   "zip": "site/uploads/lumo-my5xj2va-my5xj2vaf1c.zip",
    "date": "2026-12-27"
   }
  ],
@@ -125,5 +126,6 @@
    "texte_en": "Assembly guide, parts list and companions to download. Made a character? Send it in."
   }
  ],
- "vote_url": "https://script.google.com/macros/s/AKfycbyQ4dZqWl6RnfoSjKR7hc4Dda70dN3JiOAXNWP4fxW5VnQcznYpx6bk5Y9ECD73EL7E8Q/exec"
+ "vote_url": "https://script.google.com/macros/s/AKfycbyQ4dZqWl6RnfoSjKR7hc4Dda70dN3JiOAXNWP4fxW5VnQcznYpx6bk5Y9ECD73EL7E8Q/exec",
+ "idees": []
 }
