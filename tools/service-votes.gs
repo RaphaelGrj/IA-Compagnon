@@ -1,6 +1,8 @@
 /**
  * Porthole Pal : boîte à idées et votes. © 2026 RaphaelGrj - R-Bot.
  * À coller dans un projet Google Apps Script lié à une feuille Google (voir docs/VOTES.md).
+ * La ligne suivante limite l'accès à cette seule feuille.
+ * @OnlyCurrentDoc
  */
 const DESTINATAIRE = "r.bot.sup@gmail.com";
 
