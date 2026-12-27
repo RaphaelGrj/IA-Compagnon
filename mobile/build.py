@@ -65,6 +65,42 @@ def icon(n):
     return im.convert("RGB").resize((n, n), Image.LANCZOS)
 
 
+def pages(out, base):
+    """Variante pour l'hébergement en ligne : les gros fichiers et les images viennent du site du projet (GitHub Pages).
+
+    Ils sont copiés dans site/appli/ ; il faut donc pousser le dépôt AVANT de mettre l'appli en ligne.
+    """
+    pub = ROOT / "site" / "appli"
+    pub.mkdir(parents=True, exist_ok=True)
+    def url(path, data):
+        return base + path + "?v=" + hashlib.sha1(data).hexdigest()[:10]
+    ext = []
+    for name in ("generic.zip", "icon-192.png", "icon-512.png"):
+        data = (out / name).read_bytes()
+        (pub / name).write_bytes(data)
+        u = url("site/appli/" + name, data)
+        ext.append(u)
+        for f in ("backend.js", "index.html", "manifest.webmanifest"):
+            t = (out / f).read_text(encoding="utf-8")
+            (out / f).write_text(t.replace('"%s"' % name, '"%s"' % u), encoding="utf-8")
+        (out / name).unlink()
+    icons = {p.stem: url("studio/icons/" + p.name, p.read_bytes()) for p in sorted((ROOT / "studio" / "icons").glob("*.png"))}
+    (out / "icons.js").write_text("window.MODEL.icons = %s;\n" % json.dumps(icons), encoding="utf-8")
+    lang = url("studio/i18n.js", (out / "i18n.js").read_bytes())
+    t = (out / "index.html").read_text(encoding="utf-8")
+    (out / "index.html").write_text(sub(t, '<script src="i18n.js"></script>', '<script src="%s"></script>' % lang), encoding="utf-8")
+    (out / "i18n.js").unlink()
+    ext += [lang] + list(icons.values())
+    files = sorted(p.name for p in out.iterdir() if p.name != "sw.js")
+    version = hashlib.sha1(b"".join((out / f).read_bytes() for f in files) + "".join(ext).encode()).hexdigest()[:10]
+    sw = (out / "sw.js").read_text(encoding="utf-8")
+    a, b = sw.index('const V = '), sw.index('self.addEventListener("install"')
+    sw = sw[:a] + 'const V = "compagnon-%s", F = %s;\n' % (version, json.dumps(["./"] + files + ext)) + sw[b:]
+    origin = "/".join(base.split("/")[:3])
+    sw = sub(sw, "new URL(e.request.url).origin === location.origin", '[location.origin, "%s"].includes(new URL(e.request.url).origin)' % origin)
+    (out / "sw.js").write_text(sw, encoding="utf-8")
+
+
 def build(out=HERE / "dist"):
     shutil.rmtree(out, ignore_errors=True)
     out.mkdir(parents=True)
@@ -121,4 +157,7 @@ self.addEventListener("fetch", e => { if (e.request.method === "GET" && new URL(
 
 
 if __name__ == "__main__":
-    build()
+    if sys.argv[1:2] == ["--pages"]:                # pour Hugging Face : python3 mobile/build.py --pages [adresse]
+        pages(build(HERE / "dist-pages"), sys.argv[2] if len(sys.argv) > 2 else "https://raphaelgrj.github.io/IA-Compagnon/")
+    else:
+        build()

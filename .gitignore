@@ -9,3 +9,4 @@ firmware/data/
 companions/*
 !companions/generic/
 mobile/dist/
+mobile/dist-pages/
