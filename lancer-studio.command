@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
-# Lance Studio Compagnon (Linux / macOS). macOS : double-clic sur lancer-studio.command
-cd "$(dirname "$0")"
-command -v python3 >/dev/null || { echo "Python 3 est requis (https://www.python.org/downloads/)"; exit 1; }
-python3 -c "import PIL, numpy, scipy" 2>/dev/null || python3 -m pip install -r requirements.txt
-exec python3 studio/server.py
+# Double-clic sur macOS : même préparation que sous Linux (bibliothèques dans .venv, rien d'autre n'est touché).
+cd "$(dirname "$0")" || exit 1
+if ! python3 -c "import venv" >/dev/null 2>&1; then
+  echo "Python 3 n'est pas installé. La page de téléchargement s'ouvre : installe-le, puis relance ce fichier."
+  open "https://www.python.org/downloads/" 2>/dev/null
+  read -r -p "Appuie sur Entrée pour fermer. "
+  exit 1
+fi
+bash ./lancer-studio.sh "$@" || read -r -p "Le Studio s'est arrêté sur une erreur. Appuie sur Entrée pour fermer. "

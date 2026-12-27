@@ -279,7 +279,7 @@ def api_import(b):
 
 
 # Liste blanche : seul ce qui fait partie du Studio est partagé (un fichier perso posé ailleurs ne part jamais).
-PUBLIC_FILES = ["README.md", "LICENSE.md", "CLAUDE.md", ".gitignore", "requirements.txt", "Lancer-Studio.bat", "lancer-studio.command",
+PUBLIC_FILES = ["README.md", "LICENSE.md", "CLAUDE.md", ".gitignore", "requirements.txt", "Lancer-Studio.bat", "DEMARRER-ICI.txt", "lancer-studio.command",
                 "lancer-studio.sh", "firmware/platformio.ini", "firmware/partitions.csv"]
 PUBLIC_DIRS = ["docs/*.md", "docs/images/*.png", "studio/*.py", "studio/*.html", "studio/i18n.js", "studio/lang_en.json", "studio/icons/*.png", "tools/*.py", "firmware/src/*.cpp", "firmware/src/*.h", "tests/*.py", "tests/*.cpp", "tests/*.sh", "mobile/*.py", "mobile/*.js", "mobile/*.css"]
 

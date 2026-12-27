@@ -1,0 +1,32 @@
+﻿PORTHOLE PAL - DÉMARRER ICI
+
+1) METTRE LE PROGRAMME SUR LA CARTE (rien à installer)
+   Ouvre https://raphaelgrj.github.io/IA-Compagnon/installer.html
+   dans Chrome ou Edge sur un ordinateur, branche la carte avec un câble USB-C
+   de données, clique sur « Installer ». Lumo est déjà dedans.
+
+2) CRÉER TON PERSONNAGE (le Studio)
+   Extrais d'abord tout le zip (ne lance rien depuis l'intérieur).
+   - Windows : double-clic sur Lancer-Studio.bat
+     Si SmartScreen s'affiche : « Informations complémentaires », « Exécuter quand même ».
+   - macOS : double-clic sur lancer-studio.command
+     Si macOS refuse : Réglages système > Confidentialité et sécurité > « Ouvrir quand même ».
+   - Linux : ./lancer-studio.sh dans un terminal
+   Il faut Python 3 (sous Windows, le lanceur propose de l'installer).
+   Le premier lancement a besoin d'internet et prend quelques minutes.
+
+------------------------------------------------------------------------------
+
+PORTHOLE PAL - START HERE  (the Studio and guides are in French for now)
+
+1) FLASH THE BOARD (nothing to install)
+   Open https://raphaelgrj.github.io/IA-Compagnon/installer-en.html
+   in Chrome or Edge on a computer, plug the board in with a USB-C data cable,
+   click Install. Lumo is included.
+
+2) CREATE YOUR CHARACTER (the Studio)
+   Unzip everything first.
+   Windows: Lancer-Studio.bat - macOS: lancer-studio.command - Linux: ./lancer-studio.sh
+   Python 3 is required; the first start needs internet and takes a few minutes.
+
+(c) 2026 RaphaelGrj - R-Bot

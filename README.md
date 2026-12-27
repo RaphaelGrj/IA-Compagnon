@@ -82,11 +82,13 @@ L'onglet **IA (prompts)** rédige les demandes à copier dans ton générateur d
 
 ## Démarrage rapide
 
+**[Télécharger le Studio (zip)](https://github.com/RaphaelGrj/IA-Compagnon/archive/refs/heads/main.zip)**, extrais tout, puis :
+
 - **Windows** : double-clic sur `Lancer-Studio.bat`
 - **macOS** : double-clic sur `lancer-studio.command`
 - **Linux** : `./lancer-studio.sh`
 
-Il faut Python 3. Le Studio s'ouvre dans le navigateur et reste sur ton ordinateur.
+Il faut Python 3 (sous Windows, le lanceur propose de l'installer). Le premier lancement prend quelques minutes et a besoin d'internet. Le Studio s'ouvre dans le navigateur et reste sur ton ordinateur.
 
 ## Créer un compagnon
 
