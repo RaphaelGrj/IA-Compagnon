@@ -8,7 +8,7 @@ if (EN) {
   document.documentElement.lang = "en"; document.title = "Send your companion, Porthole Pal";
   for (const [s, t] of [["#merci h2", "Thank you!"], ["#merci p", "Your submission is on its way. I will look at it and publish it if it fits."], ["#merci a", "See the companions"],
     ["#proposer h2", "Send your companion"], ["#proposer > p", "Export it from the Studio (Compagnons tab), then choose the zip here. Its card is prepared automatically. Nothing is published before I read it."],
-    ["label[for=zip]", "Companion zip file (10 MB max)"], [".fiche .attente", "This is the picture and name that will be submitted."], ["label[for=pseudo]", "Your nickname"],
+    ["label[for=zip]", "Companion zip file (10 MB max)"], [".fiche .attente", "This is the picture and name that will be submitted."], ["label[for=langue]", "Companion language"], ["label[for=pseudo]", "Your nickname"],
     ["label[for=mail]", "Your email (so I can reply)"], ["label[for=texte]", "Introduce it in a few lines"], ["#envoyer", "Send my submission"], ["header .btn", "Back to the site"], ["header nav a", "Companions"],
     ["footer .liens a", "Legal notice and privacy"], ["footer span", "© 2026 RaphaelGrj - R-Bot. All rights reserved."]]) document.querySelector(s).textContent = t;
   const coches = document.querySelectorAll("label.coche");
@@ -36,6 +36,7 @@ $("#zip").onchange = async () => {
     if (f.size + c.apercu.size > MAX) throw new Error(T(`Ce zip dépasse 10 Mo. Envoie-le par mail à ${MAIL}, avec un lien de partage.`, `This zip is over 10 MB. Email a sharing link to ${MAIL}.`));
     URL.revokeObjectURL(url); url = URL.createObjectURL(c.apercu);
     $("#apercu").src = url; $("#nom").textContent = c.nom; $("#champ-nom").value = c.nom; $("#fiche").hidden = false;
+    $("#langue").value = c.langue === "en" ? "English" : "Français";
     const t = new DataTransfer(); t.items.add(new File([c.apercu], "apercu.png", { type: "image/png" })); $("#apercu-fichier").files = t.files;
     $("#envoyer").disabled = false;
   } catch (e) { $("#msg").textContent = e.message; }

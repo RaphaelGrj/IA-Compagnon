@@ -4,7 +4,7 @@ A character of your own, living in a small round screen on your desk. It breathe
 
 ![The case opening](docs/images/boitier.gif)
 
-**[Website](https://raphaelgrj.github.io/IA-Compagnon/en.html)** · **[Install from your browser](https://raphaelgrj.github.io/IA-Compagnon/installer-en.html)** (0.9.0 beta) · [Send your companion](https://raphaelgrj.github.io/IA-Compagnon/proposer.html?en) · [Version française](README.md)
+**[Website](https://raphaelgrj.github.io/IA-Compagnon/en.html)** · **[Install from your browser](https://raphaelgrj.github.io/IA-Compagnon/installer-en.html)** (0.9.1 beta) · [Send your companion](https://raphaelgrj.github.io/IA-Compagnon/proposer.html?en) · [Version française](README.md)
 
 ## What it is
 
@@ -12,7 +12,7 @@ A character of your own, living in a small round screen on your desk. It breathe
 - **Studio:** create your companion (face, portrait or full body) without writing code, on Windows, macOS, Linux or Android
 - **Features:** moods, games, alarm, timer, phone notifications, Home Assistant, optional AI chat
 
-The board interface, the Studio and the detailed guides are currently in French. Beta: not everything has been checked on the board yet.
+The board and the Studio are available in English and French (the detailed guides are in French). Beta: not everything has been checked on the board yet.
 
 ## Get started
 

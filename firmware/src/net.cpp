@@ -82,7 +82,7 @@ static void weatherTask(void *) {
     p.end();
     if (hasGps) { portENTER_CRITICAL(&lock); lat = gpsLat; lon = gpsLon; portEXIT_CRITICAL(&lock); }
     else if (lat > 900 && city.length()) {              // ville -> position, une fois
-      std::string r = fetch("https://geocoding-api.open-meteo.com/v1/search?count=1&language=fr&name=" + encoded(city));
+      std::string r = fetch("https://geocoding-api.open-meteo.com/v1/search?count=1&name=" + encoded(city) + TR("&language=fr", "&language=en"));
       if (!jsonNumber(r, "latitude", lat) || !jsonNumber(r, "longitude", lon)) continue;
       p.begin("net", false); p.putFloat("lat", lat); p.putFloat("lon", lon); p.end();
     }
@@ -120,7 +120,7 @@ static int haRequest(const std::string &path, const char *body, std::string *out
   int code = body ? http.POST((uint8_t *)body, strlen(body)) : http.GET();
   if (code == 200 && out) *out = http.getString().c_str();
   http.end();
-  haError = code == 401 || code == 403 ? "Jeton refusé" : code <= 0 ? "Home Assistant injoignable" : "";
+  haError = code == 401 || code == 403 ? TR("Jeton refusé", "Token refused") : code <= 0 ? TR("Home Assistant injoignable", "Home Assistant unreachable") : "";
   return code;
 }
 static HaState haRead(const std::string &id) {
@@ -273,7 +273,7 @@ HaState netHomeRoom() {
   return s;
 }
 const char *netHomeError() {
-  return haToken.empty() ? "Jeton à saisir (page Wi-Fi)" : haUrl.empty() ? "Adresse HA à régler" : WiFi.status() != WL_CONNECTED ? "Pas de Wi-Fi" : haError;
+  return haToken.empty() ? TR("Jeton à saisir (page Wi-Fi)", "Enter the token (Wi-Fi page)") : haUrl.empty() ? TR("Adresse HA à régler", "Set the HA address") : WiFi.status() != WL_CONNECTED ? TR("Pas de Wi-Fi", "No Wi-Fi") : haError;
 }
 void netSaveToken(const String &token) {
   Preferences p; p.begin("net", false);
@@ -335,28 +335,31 @@ void netInit(int (*event)(const std::string &, const char *), std::string (*stat
     if (!netAllowed(web)) return;
     std::string text = cleanText(web.arg("texte").c_str(), 200);
     bool ok = !text.empty() && onTalk(text);
-    web.send(ok ? 200 : 409, "text/plain; charset=utf-8", ok ? "ok" : "Pas disponible : IA non réglée, désactivée ou déjà occupée.");
+    web.send(ok ? 200 : 409, "text/plain; charset=utf-8", ok ? "ok" : TR("Pas disponible : IA non réglée, désactivée ou déjà occupée.", "Unavailable: AI not set up, disabled or busy."));
   });
   web.on("/mot", HTTP_GET, []() {                        // à garder en favori sur les téléphones de la maison
     if (!netAllowed(web)) return;
-    web.send(200, "text/html; charset=utf-8", "<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width'><title>Un mot</title>"
+    web.send(200, "text/html; charset=utf-8", gEnglish ? "<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width'><title>A note</title>"
+             "<body style='font:18px sans-serif;margin:20px'><h3>Leave a note</h3><form method=post><textarea name=texte maxlength=140 rows=4 style='width:100%;font:inherit' required></textarea>"
+             "<p><button style='font:inherit;padding:8px 16px'>Send</button></form>" : "<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width'><title>Un mot</title>"
              "<body style='font:18px sans-serif;margin:20px'><h3>Laisser un mot</h3><form method=post><textarea name=texte maxlength=140 rows=4 style='width:100%;font:inherit' required></textarea>"
              "<p><button style='font:inherit;padding:8px 16px'>Envoyer</button></form>");
   });
   web.on("/mot", HTTP_POST, []() {
     if (!netAllowed(web)) return;
     bool ok = onNote && onNote(web.arg("texte").c_str());
-    web.send(ok ? 200 : 409, "text/plain; charset=utf-8", ok ? "C'est noté : il le donnera au prochain double appui." : "Pas enregistré : mot vide, ou déjà 5 mots en attente.");
+    web.send(ok ? 200 : 409, "text/plain; charset=utf-8", ok ? TR("C'est noté : il le donnera au prochain double appui.", "Noted: it will deliver it at the next double tap.") : TR("Pas enregistré : mot vide, ou déjà 5 mots en attente.", "Not saved: empty note, or 5 notes already waiting."));
   });
   web.on("/ou", HTTP_GET, []() {                         // « Où es-tu ? » : à garder en favori
     if (!netAllowed(web)) return;
-    web.send(200, "text/html; charset=utf-8", "<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width'><title>Où es-tu ?</title>"
+    web.send(200, "text/html; charset=utf-8", gEnglish ? "<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width'><title>Where are you?</title>"
+             "<body style='font:18px sans-serif;margin:20px;text-align:center'><h3>Where are you?</h3><form method=post><button style='font:inherit;padding:24px 32px'>Make a sound</button></form>" : "<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width'><title>Où es-tu ?</title>"
              "<body style='font:18px sans-serif;margin:20px;text-align:center'><h3>Où es-tu ?</h3><form method=post><button style='font:inherit;padding:24px 32px'>Fais-toi entendre</button></form>");
   });
   web.on("/ou", HTTP_POST, []() {
     if (!netAllowed(web)) return;
     onEvent("trouve", nullptr);
-    web.send(200, "text/plain; charset=utf-8", "Il sonne pendant 30 secondes. Touche-le ou secoue-le pour l'arreter.");
+    web.send(200, "text/plain; charset=utf-8", TR("Il sonne pendant 30 secondes. Touche-le ou secoue-le pour l'arreter.", "It rings for 30 seconds. Touch or shake it to stop."));
   });
   web.on("/reponse", HTTP_GET, []() { if (netAllowed(web)) web.send(200, "text/plain; charset=utf-8", onReply().c_str()); });
   attachSync(web, status);
@@ -394,8 +397,8 @@ void netStop() {
 }
 
 std::string netLabel() {
-  if (!ssid.length()) return "Maison : à régler";
-  if (!enabled) return "Maison : coupée";
-  if (WiFi.status() != WL_CONNECTED) return "Maison : connexion...";
-  return std::string("Maison : ") + WiFi.localIP().toString().c_str();
+  if (!ssid.length()) return TR("Maison : à régler", "Home: set it up");
+  if (!enabled) return TR("Maison : coupée", "Home: off");
+  if (WiFi.status() != WL_CONNECTED) return TR("Maison : connexion...", "Home: connecting...");
+  return std::string(TR("Maison : ", "Home: ")) + WiFi.localIP().toString().c_str();
 }

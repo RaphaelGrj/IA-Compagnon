@@ -69,16 +69,21 @@ details{border:1px solid var(--line);border-radius:12px;padding:8px 12px;margin-
 </style>
 </head>
 <body>
-<header><h1>Studio Compagnon</h1><select id="who" title="Compagnon en cours d'édition"></select><nav id="nav"></nav></header>
+<header><h1>Studio Compagnon</h1><select id="who" title="Compagnon en cours d'édition"></select><nav id="nav"></nav><button id="lg" class="b sec s" data-noi18n></button></header>
 <main id="main">Chargement…</main>
 <footer style="text-align:center;font-size:11px;opacity:.5;padding:14px">© 2026 RaphaelGrj - R-Bot · Studio Compagnon · Tous droits réservés</footer>
 <div id="save"><span>Modifications non enregistrées</span><button class="b sec" id="undo">Annuler</button><button class="b" id="dosave">Enregistrer (Ctrl+S)</button></div>
 <div id="modal"><div id="side"></div></div>
 <div id="toast"></div>
+<script src="i18n.js"></script>
 <script>
 const TOKEN = "__TOKEN__";
 let S = null, D = null, dirty = false, tab = "compagnons", selExpr = "neutre", ports = null, port = "", aid = 0, timer = 0, jobBusy = false;
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
+I18N.board(() => D && D.lang);
+I18N.start();
+$("#lg").textContent = I18N.lang === "en" ? "Français" : "English";
+$("#lg").onclick = async () => { if (!dirty || await save()) I18N.set(I18N.lang === "en" ? "fr" : "en"); };
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const clone = o => JSON.parse(JSON.stringify(o));
 const opts = (list, cur) => list.map(x => { const [v, l] = Array.isArray(x) ? x : [x, x]; return `<option value="${esc(v)}" ${v === cur ? "selected" : ""}>${esc(l)}</option>`; }).join("");
@@ -144,7 +149,7 @@ function vList() {
     else if (a === "del") { if (confirm("Supprimer « " + S.profiles.find(p => p.id === id).name + " » ?\nUne sauvegarde est faite avant (onglet Historique).")) { if (id === D.id) setDirty(false); await act(() => api("/api/delete", { id }), "Supprimé"); } }
     else { if (id !== S.active) await selectCompanion(id); tab = "perso"; render(); } };
   $("#nb").onclick = async () => { const name = $("#nn").value.trim(); if (!name) return toast("Donne-lui un nom", true); if (!leave()) return; setDirty(false);
-    if (await act(() => api("/api/new", { name, source: $("#ns").value, private: $("#np").checked }), "Compagnon créé")) { tab = "perso"; render(); } };
+    if (await act(() => api("/api/new", { name, source: $("#ns").value, private: $("#np").checked, lang: I18N.lang }), "Compagnon créé")) { tab = "perso"; render(); } };
   picker($("#imp"), ".zip", false, ([f]) => importZip(f));
 }
 async function importZip(file, mode, data) {
@@ -166,6 +171,8 @@ function vPerso() {
   while (D.levels.length < 3) D.levels.push({ from: [0, 50, 80][D.levels.length], note: "" });
   $("#main").innerHTML = `<div class="split"><div><div class="card"><h2>Identité</h2>
       <div class="row"><label>Nom <input data-p="name" value="${esc(D.name)}" maxlength="30"></label><label><input type="checkbox" data-p="private" ${D.private ? "checked" : ""}> privé (usage personnel)</label></div>
+      <div class="row"><label>Langue du compagnon <select data-p="lang">${opts([["fr", "Français"], ["en", "English"]], D.lang)}</select></label></div>
+      <p class="hint">La langue de la carte suit celle du compagnon : menus, jeux et phrases de départ. Ce que tu as écrit toi-même reste tel quel.</p>
       <div class="row"><input class="grow" data-p="description" value="${esc(D.description)}" placeholder="En une phrase" maxlength="300"></div></div>
     <div class="card"><h2>Caractère (pour l'intelligence artificielle)</h2><textarea rows="9" data-p="system_prompt" placeholder="Tu es … coincé dans un petit écran rond …">${esc(D.system_prompt)}</textarea>
       <div class="row"><button class="b sec" id="cp">Copier le texte</button></div><p class="hint">Pour une IA sur ton ordinateur ou ton téléphone.</p></div>

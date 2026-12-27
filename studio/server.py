@@ -108,7 +108,7 @@ def budget(doc, sprites):
             w, h, big = _area(p)
             k = min(1, model.ICON_SIDE / big)
             used += (int(w * k * h * k * 1.5) + 526 + 4095) // 4096 * 4096
-    return {"total": 0xCF0000 - 512 * 1024, "used": used}
+    return {"total": 0x9F0000 - 512 * 1024, "used": used}
 
 
 # ---------------------------------------------------------------- sauvegardes
@@ -166,6 +166,8 @@ def api_new(b):
     else:
         doc = model.normalize({"format": 1, "id": pid, "name": name})
     doc.update({"id": pid, "name": name[:30], "private": bool(b.get("private", doc["private"] if source else False))})
+    if b.get("lang") in model.LANGS:
+        doc["lang"] = b["lang"]
     write(model.normalize(doc))
     set_active(pid)
     return {"id": pid}
@@ -279,7 +281,7 @@ def api_import(b):
 # Liste blanche : seul ce qui fait partie du Studio est partagé (un fichier perso posé ailleurs ne part jamais).
 PUBLIC_FILES = ["README.md", "LICENSE.md", "CLAUDE.md", ".gitignore", "requirements.txt", "Lancer-Studio.bat", "lancer-studio.command",
                 "lancer-studio.sh", "firmware/platformio.ini", "firmware/partitions.csv"]
-PUBLIC_DIRS = ["docs/*.md", "docs/images/*.png", "studio/*.py", "studio/*.html", "studio/icons/*.png", "tools/*.py", "firmware/src/*.cpp", "firmware/src/*.h", "tests/*.py", "tests/*.cpp", "tests/*.sh", "mobile/*.py", "mobile/*.js", "mobile/*.css"]
+PUBLIC_DIRS = ["docs/*.md", "docs/images/*.png", "studio/*.py", "studio/*.html", "studio/i18n.js", "studio/lang_en.json", "studio/icons/*.png", "tools/*.py", "firmware/src/*.cpp", "firmware/src/*.h", "tests/*.py", "tests/*.cpp", "tests/*.sh", "mobile/*.py", "mobile/*.js", "mobile/*.css"]
 
 
 def api_public(b):
@@ -570,6 +572,8 @@ class H(BaseHTTPRequestHandler):
         u = urlparse(self.path)
         if u.path == "/":
             return self._send(200, (HERE / "index.html").read_text(encoding="utf-8").replace("__TOKEN__", TOKEN), "text/html; charset=utf-8")
+        if u.path == "/i18n.js":
+            return self._send(200, (HERE / "i18n.js").read_text(encoding="utf-8"), "text/javascript; charset=utf-8")
         m = re.fullmatch(r"/img/([a-z][a-z0-9_]{1,19})/([a-z][a-z0-9_]{0,30})\.png", u.path)
         if m:
             f = COMP / m.group(1) / "sprites" / (m.group(2) + ".png")

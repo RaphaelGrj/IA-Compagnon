@@ -19,7 +19,7 @@
 **Sommaire** : [Le matériel](#le-matériel) · [Personnage](#mets-le-personnage-que-tu-veux) · [Démarrage](#démarrage-rapide) · [Fonctionnalités](#toutes-les-fonctionnalités) · [Maison et IA](#la-maison-et-la-conversation) · [Appli](#appli-téléphone-android) · [Envoyer sur la carte](#envoyer-sur-la-carte) · [Copyright](#copyright)
 
 
-**[Installer depuis le navigateur](https://raphaelgrj.github.io/IA-Compagnon/installer.html)** (version 0.9.0 bêta) · [Proposer un compagnon](https://raphaelgrj.github.io/IA-Compagnon/proposer.html) · [Notes de version](CHANGELOG.md) · [English](README.en.md)
+**[Installer depuis le navigateur](https://raphaelgrj.github.io/IA-Compagnon/installer.html)** (version 0.9.1 bêta) · [Proposer un compagnon](https://raphaelgrj.github.io/IA-Compagnon/proposer.html) · [Notes de version](CHANGELOG.md) · [English](README.en.md)
 
 ## Le matériel
 
@@ -181,6 +181,8 @@ Pour ajouter des entités ou changer le compagnon, le bouton « Seulement le com
 4. Poser la carte à plat et cliquer **Calibrer**.
 
 L'envoi remplace ce qu'il y a sur la carte.
+
+**Mettre à jour le programme** : sur la carte, Réglages → À propos → « Mettre à jour » (Wi-Fi). La langue de la carte (français ou anglais) suit celle du compagnon.
 
 ## Partager
 

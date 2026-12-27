@@ -103,6 +103,14 @@
   {
    "date": "2026-12-26",
    "type": "version",
+   "titre": "Version 0.9.1 (bêta)",
+   "texte": "Porthole Pal parle anglais : la carte suit la langue du compagnon, et le Studio a un bouton FR / English.\nLa carte peut se mettre à jour par Wi-Fi. Si tu avais la 0.9.0, réinstalle-la une dernière fois par câble.",
+   "titre_en": "Version 0.9.1 (beta)",
+   "texte_en": "Porthole Pal speaks English: the board uses the companion's language, and the Studio has an FR / English button.\nThe board can now update over Wi-Fi. If you had 0.9.0, reinstall it one last time over USB."
+  },
+  {
+   "date": "2026-12-26",
+   "type": "version",
    "titre": "Version 0.9.0 (bêta)",
    "texte": "Première version publiée : le Studio, l'appli Android, le programme de la carte, l'installation depuis le navigateur et le compagnon Lumo.\nBêta : tout n'a pas encore été vérifié sur la carte. La 1.0 viendra après les essais.",
    "titre_en": "Version 0.9.0 (beta)",

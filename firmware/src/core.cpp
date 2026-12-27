@@ -35,6 +35,7 @@ const HomeReaction *Companion::homeReaction(const std::string &id) const {
 }
 bool companionParse(const std::string &text, Companion &c) {
   c = Companion();
+  gEnglish = false;
   bool version = false;
   for (std::string l : split(text, '\n')) {
     if (!l.empty() && l.back() == '\r') l.pop_back();
@@ -42,6 +43,7 @@ bool companionParse(const std::string &text, Companion &c) {
     std::vector<std::string> f = split(l, '\t');
     const std::string &k = f[0]; size_t n = f.size();
     if (k == "V" && n >= 2) version = f[1] == "1";
+    else if (k == "LG" && n >= 2) gEnglish = f[1] == "en";
     else if (k == "I" && n >= 3) { c.id = f[1]; c.name = f[2]; }
     else if (k == "C" && n >= 3) { c.accent = (uint16_t)num(f[1]); c.bg = (uint16_t)num(f[2]); }
     else if (k == "T" && n >= 2) c.talk = f[1];
@@ -79,7 +81,7 @@ bool companionParse(const std::string &text, Companion &c) {
     else if (k == "M" && n >= 3) c.menu.push_back({f[1], f[2]});
     else if (k == "QI" && n >= 2) c.drunk.push_back(f[1]);
   }
-  if (c.menu.empty()) c.menu = {{"parler", "Parler"}, {"jeu", "Activités"}, {"manger", "Manger"}, {"boire", "Boire"}, {"fumer", "Fumer"}, {"jauges", "Jauges"}, {"dormir", "Dormir"}, {"maison", "Maison"}, {"reglages", "Réglages"}, {"minuteur", "Minuteur"}};
+  if (c.menu.empty()) c.menu = {{"parler", TR("Parler", "Talk")}, {"jeu", TR("Activités", "Play")}, {"manger", TR("Manger", "Eat")}, {"boire", TR("Boire", "Drink")}, {"fumer", TR("Fumer", "Smoke")}, {"jauges", TR("Jauges", "Gauges")}, {"dormir", TR("Dormir", "Sleep")}, {"maison", TR("Maison", "Home")}, {"reglages", TR("Réglages", "Settings")}, {"minuteur", TR("Minuteur", "Timer")}};
   return version;
 }
 
@@ -152,38 +154,39 @@ static void catchSpot(Game &g, uint32_t now, uint32_t rnd) {
 }
 static void gameEnd(Game &g) {
   g.over = true; g.x = g.y = g.look = 0;
-  g.text = g.kind == GAME_DANCE ? "Quelle danse !" : "Fini : " + std::to_string(g.score) + (g.kind == GAME_MAZE ? " sur 3 !" : " sur 5 !");
+  g.text = g.kind == GAME_DANCE ? TR("Quelle danse !", "What a dance!") : TR("Fini : ", "Done: ") + std::to_string(g.score) + (g.kind == GAME_MAZE ? TR(" sur 3 !", " out of 3!") : TR(" sur 5 !", " out of 5!"));
 }
 void gameStart(Game &g, int kind, uint32_t now, uint32_t rnd) {
   g = Game(); g.kind = kind;
-  if (kind == GAME_CATCH) { g.text = "Attrape-moi !"; catchSpot(g, now, rnd); }
-  if (kind == GAME_GUESS) { g.text = "Gauche ou droite ?"; g.until = now + 10000; }
-  if (kind == GAME_RPS) { g.text = "Choisis, ou secoue-moi !"; g.until = now + 20000; }
-  if (kind == GAME_DIE) { g.text = "Secoue-moi : le dé !"; g.until = now + 20000; }
-  if (kind == GAME_COIN) { g.text = "Secoue-moi : pile ou face !"; g.until = now + 20000; }
-  if (kind == GAME_BALL) { g.text = "Pose ta question, puis secoue-moi."; g.until = now + 20000; }
-  if (kind == GAME_SIMON) { g.text = "Regarde bien..."; g.showing = true; g.seq = std::string(1, '0' + rnd % 4); g.until = now + 1200; }
-  if (kind == GAME_DANCE) { g.text = "Tape pour me faire danser"; g.until = now + 20000; }
-  if (kind == GAME_MAZE) { g.text = "Penche-moi jusqu'à l'étoile"; g.until = now + 60000; g.bx = MAZE[0].sx; g.by = MAZE[0].sy; }
+  if (kind == GAME_CATCH) { g.text = TR("Attrape-moi !", "Catch me!"); catchSpot(g, now, rnd); }
+  if (kind == GAME_GUESS) { g.text = TR("Gauche ou droite ?", "Left or right?"); g.until = now + 10000; }
+  if (kind == GAME_RPS) { g.text = TR("Choisis, ou secoue-moi !", "Pick one, or shake me!"); g.until = now + 20000; }
+  if (kind == GAME_DIE) { g.text = TR("Secoue-moi : le dé !", "Shake me: the dice!"); g.until = now + 20000; }
+  if (kind == GAME_COIN) { g.text = TR("Secoue-moi : pile ou face !", "Shake me: heads or tails!"); g.until = now + 20000; }
+  if (kind == GAME_BALL) { g.text = TR("Pose ta question, puis secoue-moi.", "Ask your question, then shake me."); g.until = now + 20000; }
+  if (kind == GAME_SIMON) { g.text = TR("Regarde bien...", "Watch closely..."); g.showing = true; g.seq = std::string(1, '0' + rnd % 4); g.until = now + 1200; }
+  if (kind == GAME_DANCE) { g.text = TR("Tape pour me faire danser", "Tap to make me dance"); g.until = now + 20000; }
+  if (kind == GAME_MAZE) { g.text = TR("Penche-moi jusqu'à l'étoile", "Tilt me to the star"); g.until = now + 60000; g.bx = MAZE[0].sx; g.by = MAZE[0].sy; }
 }
-const char *const RPS_NAMES[3] = {"Pierre", "Feuille", "Ciseaux"};
+const char *rpsName(int i) { return i == 0 ? TR("Pierre", "Rock") : i == 1 ? TR("Feuille", "Paper") : TR("Ciseaux", "Scissors"); }
+bool gEnglish = false;
 // his : sa main ; mine : la tienne (-1 : jouée en vrai, devant lui)
 static void rpsPlay(Game &g, int mine, uint32_t now, uint32_t rnd) {
   int his = (rnd >> 4) % 3;
   g.look = his + 1; g.until = now + 2500;
-  g.text = std::string("Moi : ") + RPS_NAMES[his] + " !";
+  g.text = std::string(TR("Moi : ", "Me: ")) + rpsName(his) + " !";
   if (mine < 0) return;
-  if (mine == his) g.text += " Égalité.";
-  else if ((mine - his + 3) % 3 == 1) { static const char *const L[] = {" Ça ne compte pas !", " Tu triches !", " Revanche !"}; g.score++; g.text += L[rnd % 3]; }
-  else { static const char *const W[] = {" Trop facile !", " Je lis en toi.", " Gagné !"}; g.text += W[rnd % 3]; }
+  if (mine == his) g.text += TR(" Égalité.", " A tie.");
+  else if ((mine - his + 3) % 3 == 1) { static const char *const L[] = {TR(" Ça ne compte pas !", " Doesn't count!"), TR(" Tu triches !", " You cheat!"), TR(" Revanche !", " Rematch!")}; g.score++; g.text += L[rnd % 3]; }
+  else { static const char *const W[] = {TR(" Trop facile !", " Too easy!"), TR(" Je lis en toi.", " I can read you."), TR(" Gagné !", " I win!")}; g.text += W[rnd % 3]; }
 }
 void gameShake(Game &g, uint32_t now, uint32_t rnd) {
   if (g.over) return;
   if (g.kind == GAME_RPS) { if (!g.look) rpsPlay(g, -1, now, rnd); }
-  else if (g.kind == GAME_DIE) { g.over = true; g.text = "Le dé : " + std::to_string(1 + (rnd >> 3) % 6) + " !"; }
-  else if (g.kind == GAME_COIN) { g.over = true; g.text = (rnd >> 3) & 1 ? "Face !" : "Pile !"; }
+  else if (g.kind == GAME_DIE) { g.over = true; g.text = TR("Le dé : ", "Dice: ") + std::to_string(1 + (rnd >> 3) % 6) + " !"; }
+  else if (g.kind == GAME_COIN) { g.over = true; g.text = (rnd >> 3) & 1 ? TR("Face !", "Heads!") : TR("Pile !", "Tails!"); }
   else if (g.kind == GAME_BALL) {
-    static const char *const A[] = {"Oui !", "Non.", "Sans aucun doute.", "Redemande plus tard.", "Même pas en rêve.", "Mes capteurs disent oui.", "Hmm... non.", "Fonce !"};
+    static const char *const A[] = {TR("Oui !", "Yes!"), TR("Non.", "No."), TR("Sans aucun doute.", "No doubt."), TR("Redemande plus tard.", "Ask again later."), TR("Même pas en rêve.", "Not a chance."), TR("Mes capteurs disent oui.", "My sensors say yes."), TR("Hmm... non.", "Hmm... no."), TR("Fonce !", "Go for it!")};
     g.over = true; g.text = A[(rnd >> 3) % 8];
   }
 }
@@ -196,21 +199,21 @@ void gameTap(Game &g, int px, int py, uint32_t now, uint32_t rnd) {
     if (g.showing) return;
     int pad = (px > 233 ? 1 : 0) + (py > 233 ? 2 : 0);
     g.look = pad + 1; g.beep = pad + 1; g.flash = now + 250; g.until = now + 8000;
-    if (g.seq[g.round] - '0' != pad) { g.over = true; g.text = "Raté ! Suite de " + std::to_string(g.score) + "."; return; }
+    if (g.seq[g.round] - '0' != pad) { g.over = true; g.text = TR("Raté ! Suite de ", "Missed! Streak of ") + std::to_string(g.score) + "."; return; }
     if (++g.round < (int)g.seq.size()) return;
     g.score = g.round;
-    if (g.score >= 12) { g.over = true; g.text = "12 sur 12 ! Tu es une machine."; return; }
-    g.seq += '0' + (rnd >> 5) % 4; g.showing = true; g.round = 0; g.text = "Bien !"; g.until = now + 900;
+    if (g.score >= 12) { g.over = true; g.text = TR("12 sur 12 ! Tu es une machine.", "12 out of 12! You're a machine."); return; }
+    g.seq += '0' + (rnd >> 5) % 4; g.showing = true; g.round = 0; g.text = TR("Bien !", "Nice!"); g.until = now + 900;
   }
   else if (g.kind == GAME_CATCH) {
     int dx = px - 233 - g.x, dy = py - 233 - g.y;
     if (dx * dx + dy * dy > 80 * 80) return;
-    g.score++; g.text = "Aïe, trouvé !";
+    g.score++; g.text = TR("Aïe, trouvé !", "Ouch, found!");
     if (++g.round >= 5) gameEnd(g); else catchSpot(g, now, rnd);
   } else if (g.kind == GAME_GUESS && !g.look) {
     int side = px < 233 ? -1 : 1;
     g.look = (rnd >> 3) & 1 ? 1 : -1;
-    bool won = side == g.look; g.score += won; g.text = won ? "Gagné !" : "Raté !";
+    bool won = side == g.look; g.score += won; g.text = won ? TR("Gagné !", "You win!") : TR("Raté !", "Missed!");
     g.until = now + 1400;
   } else if (g.kind == GAME_DANCE) {
     static const char *const M[] = {"saute", "tourne", "salut", "secoue"};
@@ -230,7 +233,7 @@ void mazeMove(Game &g, float dx, float dy, uint32_t now) {
   if (!mazeHit(l, g.bx + dx, g.by)) g.bx += dx;
   if (!mazeHit(l, g.bx, g.by + dy)) g.by += dy;
   if ((g.bx - l.gx) * (g.bx - l.gx) + (g.by - l.gy) * (g.by - l.gy) > 30.0f * 30.0f) return;
-  g.score++; g.text = "Bravo !";
+  g.score++; g.text = TR("Bravo !", "Bravo!");
   if (++g.round >= 3) { g.round = 2; gameEnd(g); return; }
   g.bx = MAZE[g.round].sx; g.by = MAZE[g.round].sy; (void)now;
 }
@@ -239,23 +242,23 @@ void gameUpdate(Game &g, uint32_t now, uint32_t rnd) {
     if (g.showing) {
       if ((int32_t)(now - g.until) < 0) return;
       if (g.look) { g.look = 0; g.until = now + 220; }                       // noir entre deux zones
-      else if (g.round < (int)g.seq.size()) { g.text = "Regarde bien..."; g.look = g.seq[g.round++] - '0' + 1; g.beep = g.look; g.until = now + 500; }
-      else { g.showing = false; g.round = 0; g.text = "À toi !"; g.until = now + 8000; }
+      else if (g.round < (int)g.seq.size()) { g.text = TR("Regarde bien...", "Watch closely..."); g.look = g.seq[g.round++] - '0' + 1; g.beep = g.look; g.until = now + 500; }
+      else { g.showing = false; g.round = 0; g.text = TR("À toi !", "Your turn!"); g.until = now + 8000; }
       return;
     }
     if (g.look && (int32_t)(now - g.flash) >= 0) g.look = 0;
-    if ((int32_t)(now - g.until) >= 0) { g.over = true; g.text = "Trop tard ! Suite de " + std::to_string(g.score) + "."; }
+    if ((int32_t)(now - g.until) >= 0) { g.over = true; g.text = TR("Trop tard ! Suite de ", "Too late! Streak of ") + std::to_string(g.score) + "."; }
     return;
   }
   if (g.over || g.kind == GAME_NONE || (int32_t)(now - g.until) < 0) return;
-  if (g.kind == GAME_CATCH) { g.text = "Raté !"; if (++g.round >= 5) gameEnd(g); else catchSpot(g, now, rnd); }
+  if (g.kind == GAME_CATCH) { g.text = TR("Raté !", "Missed!"); if (++g.round >= 5) gameEnd(g); else catchSpot(g, now, rnd); }
   else if (g.kind == GAME_GUESS && g.look) {
-    g.look = 0; g.text = "Gauche ou droite ?"; g.until = now + 10000;
+    g.look = 0; g.text = TR("Gauche ou droite ?", "Left or right?"); g.until = now + 10000;
     if (++g.round >= 5) gameEnd(g);
   } else if (g.kind == GAME_RPS && g.look) {
-    g.look = 0; g.text = "Choisis, ou secoue-moi !"; g.until = now + 20000;
+    g.look = 0; g.text = TR("Choisis, ou secoue-moi !", "Pick one, or shake me!"); g.until = now + 20000;
     if (++g.round >= 5) gameEnd(g);
-  } else if (g.kind == GAME_DIE || g.kind == GAME_COIN || g.kind == GAME_BALL) { g.over = true; g.text = "Une autre fois."; }
+  } else if (g.kind == GAME_DIE || g.kind == GAME_COIN || g.kind == GAME_BALL) { g.over = true; g.text = TR("Une autre fois.", "Another time."); }
   else gameEnd(g);
 }
 void gameReward(const Game &g, Needs &n, Mood &m) {
@@ -442,7 +445,7 @@ std::string haShort(const HaState &s) {
     std::string u = s.unit == "°C" ? "°" : s.unit;
     return u.size() <= 2 ? b + u : std::string(b);
   }
-  static const char *const WORDS[][2] = {{"on", "oui"}, {"off", "non"}, {"open", "ouvert"}, {"closed", "fermé"}, {"home", "ici"}, {"not_home", "parti"},
+  static const char *const WORDS[][2] = {{"on", "oui"}, {"off", "non"}, {"open", "ouvert"}, {"closed", TR("fermé", "closed")}, {"home", "ici"}, {"not_home", "parti"},
     {"playing", "joue"}, {"paused", "pause"}, {"idle", "repos"}, {"printing", "imprime"}, {"finish", "fini"}, {"running", "marche"}};
   for (const auto &w : WORDS) if (s.state == w[0]) return w[1];
   std::string t = s.state.substr(0, 6);
@@ -509,7 +512,7 @@ int weatherEvent(const Weather &w) {
   return w.sky == SKY_SUN ? EV_soleil : -1;
 }
 const char *weatherName(int sky) {
-  static const char *const N[] = {"", "soleil", "nuages", "pluie", "neige", "orage"};
+  static const char *const N[] = {"", TR("soleil", "sunny"), TR("nuages", "cloudy"), TR("pluie", "rain"), TR("neige", "snow"), TR("orage", "storm")};
   return sky >= 0 && sky <= SKY_STORM ? N[sky] : "";
 }
 
@@ -616,6 +619,13 @@ uint32_t crc32(const uint8_t *d, size_t n, uint32_t crc) {
 bool keptBy(const std::string &list, const std::string &name) {
   return ("\n" + list + "\n").find("\n" + name + "\n") != std::string::npos;
 }
+bool versionNewer(const std::string &a, const std::string &b) {
+  int x[3] = {0, 0, 0}, y[3] = {0, 0, 0};
+  sscanf(a.c_str(), "%d.%d.%d", &x[0], &x[1], &x[2]);
+  sscanf(b.c_str(), "%d.%d.%d", &y[0], &y[1], &y[2]);
+  for (int i = 0; i < 3; i++) if (x[i] != y[i]) return x[i] > y[i];
+  return false;
+}
 std::string jsonEscape(const std::string &s) {
   std::string out;
   for (unsigned char c : s) {
@@ -670,23 +680,22 @@ std::string jsonString(const std::string &j, const char *key) {
 }
 // les textes de c.txt sont en UTF-8 : ils vont tels quels dans la demande
 std::string aiSystemPrompt(const Companion &c, const Mood &m, const Needs *needs) {
-  std::string s = "Tu es " + c.name + ", un petit compagnon qui vit dans un écran rond. Tu restes toujours dans ce personnage. ";
-  if (!c.persona.empty()) s += "Ton caractère : " + c.persona + " ";
+  std::string s = TR("Tu es ", "You are ") + c.name + TR(", un petit compagnon qui vit dans un écran rond. Tu restes toujours dans ce personnage. ", ", a little companion living in a round screen. You always stay in character. ");
+  if (!c.persona.empty()) s += TR("Ton caractère : ", "Your personality: ") + c.persona + " ";
   if (!c.chatter.empty()) {
-    s += "Ta façon de parler, par exemple :";
+    s += TR("Ta façon de parler, par exemple :", "The way you talk, for example:");
     for (size_t i = 0; i < c.chatter.size() && i < 4; i++) s += " \"" + c.chatter[i].text + "\"";
     s += ". ";
   }
   auto level = [](int v) { return v < 34 ? "faible" : v < 67 ? "moyenne" : "forte"; };
-  s += std::string("En ce moment : confiance ") + level(m.g[0]) + ", bonne humeur " + level(m.g[1]) + ", envie de sortir de l'écran " + level(m.g[2]) + ". ";
+  s += std::string(TR("En ce moment : confiance ", "Right now: trust ")) + level(m.g[0]) + TR(", bonne humeur ", ", good mood ") + level(m.g[1]) + TR(", envie de sortir de l'écran ", ", urge to leave the screen ") + level(m.g[2]) + ". ";
   if (needs) {
-    if (needs->faim >= 70) s += "Tu as très faim. ";
-    if (needs->soif >= 70) s += "Tu as très soif. ";
-    if (needs->high) s += "Tu planes : yeux rouges, somnolent, tu ris pour un rien et tu fais beaucoup d'humour absurde, sans rien conseiller sur les drogues. ";
-    if (needs->drunk) s += "Tu as bu trop de bière : tu es éméché, très bavard, fatigué et la tête te tourne ; tu perds un peu le fil, sans jamais devenir grossier ni dangereux. ";
+    if (needs->faim >= 70) s += TR("Tu as très faim. ", "You are very hungry. ");
+    if (needs->soif >= 70) s += TR("Tu as très soif. ", "You are very thirsty. ");
+    if (needs->high) s += TR("Tu planes : yeux rouges, somnolent, tu ris pour un rien et tu fais beaucoup d'humour absurde, sans rien conseiller sur les drogues. ", "You are high: red eyes, sleepy, giggly and full of absurd humour, never giving any advice about drugs. ");
+    if (needs->drunk) s += TR("Tu as bu trop de bière : tu es éméché, très bavard, fatigué et la tête te tourne ; tu perds un peu le fil, sans jamais devenir grossier ni dangereux. ", "You had too much beer: tipsy, very chatty, tired and dizzy; you lose the thread a little, never rude or dangerous. ");
   }
-  s += "Réponds en français, en une ou deux phrases très courtes, 90 caractères au plus, sans émoji ni mise en forme. "
-       "Si on te demande sérieusement si tu es une vraie personne, dis que tu es un programme.";
+  s += std::string(TR("Réponds en français, en une ou deux phrases très courtes, 90 caractères au plus, sans émoji ni mise en forme. ", "Answer in English, in one or two very short sentences, 90 characters at most, no emoji or formatting. ")) + TR("Si on te demande sérieusement si tu es une vraie personne, dis que tu es un programme.", "If someone seriously asks whether you are a real person, say you are a program.");
   return s;
 }
 std::string aiBody(bool anthropic, const std::string &model, const std::string &system,
@@ -740,7 +749,7 @@ int jobMinutes(const HaState &s) {
 std::string durationText(int minutes, bool spoken) {
   int h = minutes / 60, m = minutes % 60;
   if (!h) return std::to_string(m) + (spoken ? (m > 1 ? " minutes" : " minute") : " min");
-  std::string out = std::to_string(h) + (spoken ? (h > 1 ? " heures" : " heure") : " h");
+  std::string out = std::to_string(h) + (spoken ? (h > 1 ? TR(" heures", " hours") : TR(" heure", " hour")) : " h");
   if (m) out += std::string(" ") + (!spoken && m < 10 ? "0" : "") + std::to_string(m);
   return out;
 }
@@ -787,11 +796,11 @@ bool Bond::add(int n, int dayNow) {
 // ---------- point du matin ----------
 std::string morningLine(const Weather &w, const std::string &room, const HaState &temp, const std::string &print) {
   std::string out;
-  if (w.known) out += " Dehors " + std::to_string((int)lroundf(w.temp)) + "°, " + weatherName(w.sky) + ".";
+  if (w.known) out += TR(" Dehors ", " Outside ") + std::to_string((int)lroundf(w.temp)) + "°, " + weatherName(w.sky) + ".";
   std::string t = temp.known ? haShort(temp) : "?";
   if (!room.empty() && t != "?" && t != "-") out += " " + room + " : " + t + ".";
   if (!print.empty()) out += " " + print + ".";
-  return out.empty() ? "" : "Bonjour !" + out;
+  return out.empty() ? "" : TR("Bonjour !", "Hello!") + out;
 }
 
 // ---------- commandes à la voix ----------
@@ -828,8 +837,16 @@ static std::string shopItem(const std::string &said) {
   }
   size_t verb = words.size(), list = words.size();
   for (size_t i = 0; i < words.size() && i < 4 && verb == words.size(); i++)
-    for (const char *v : {"ajoute", "ajouter", "rajoute", "rajouter", "mets", "mettre", "note", "noter"}) if (plain[i] == v) verb = i;
+    for (const char *v : {"ajoute", "ajouter", "rajoute", "rajouter", "mets", "mettre", "note", "noter", "add", "put"}) if (plain[i] == v) verb = i;
   for (size_t i = verb + 1; i + 1 < words.size() && list == words.size(); i++) {
+    if (gEnglish) {                                       // « add milk to the shopping list »
+      size_t j = i + 1;
+      if (plain[i] != "to" && plain[i] != "on") continue;
+      if (j < words.size() && (plain[j] == "the" || plain[j] == "my")) j++;
+      if (j < words.size() && plain[j] == "shopping") j++;
+      if (j < words.size() && plain[j] == "list") list = i;
+      continue;
+    }
     bool to = plain[i] == "a" || plain[i] == "sur" || plain[i] == "dans";
     if (!to) continue;
     if (plain[i + 1] == "la" && i + 2 < words.size() && plain[i + 2] == "liste") list = i;
@@ -906,9 +923,28 @@ static std::string afterWords(const std::string &said, int n) {
   }
   return out.size() > 140 ? "" : out;
 }
+static std::string frenchWords(std::string t) {
+  static const char *const MAP[][2] = {
+    {"leave a note", "laisse un mot"}, {"leave a message", "laisse un message"}, {"record a message", "enregistre un message"}, {"voice message", "message vocal"},
+    {"read my messages", "lis mes messages"}, {"any messages", "as tu des messages"}, {"how was your day", "comment s est passee ta journee"}, {"tell me about your day", "raconte ta journee"},
+    {"this is home", "ici c est la maison"}, {"where are you", "ou es tu"}, {"magic ball", "boule magique"}, {"spirit level", "niveau a bulle"}, {"breathing", "respiration"}, {"breathe", "respirer"},
+    {"counter", "compteur"}, {"joke", "blague"}, {"riddle", "devinette"}, {"heads or tails", "pile ou face"}, {"flip a coin", "pile ou face"}, {"roll a die", "lance le de"}, {"roll the dice", "lance le de"},
+    {"how many steps", "combien de pas"}, {"how many days", "combien de jours"}, {"night light", "veilleuse"}, {"wake me up", "reveille moi"}, {"alarm", "reveil"}, {"focus", "concentration"},
+    {"where is my car", "ou est ma voiture"}, {"where is the car", "ou est la voiture"}, {"where did i park", "ou je suis gare"}, {"i parked", "j ai gare"}, {"next appointment", "prochain rendez vous"},
+    {"countdown", "compte a rebours"}, {"minutes", "minutes"}, {"remind me", "rappelle moi"}, {"print progress", "impression ou en"}, {"how is the print", "impression ou en"}, {"printer", "imprimante"},
+    {"turn on", "allume"}, {"switch on", "allume"}, {"open", "ouvre"}, {"turn off", "eteins"}, {"switch off", "eteins"}, {"close", "ferme"}, {"cancel", "annule"}, {"don t", "ne pas"},
+    {"the light", "la lumiere"}, {"lamp", "lampe"}, {"in", "dans"}};
+  for (const auto &m : MAP) {
+    std::string from = std::string(" ") + m[0] + " ", to = std::string(" ") + m[1] + " ";
+    if (from == to) continue;
+    for (size_t at = t.find(from); at != std::string::npos; at = t.find(from, at + to.size())) t.replace(at, from.size(), to);
+  }
+  return t;
+}
 Command parseCommand(const std::string &said, const std::vector<HomeEntity> &entities) {
   Command c;
   std::string t = plainWords(said);
+  if (gEnglish) t = frenchWords(t);
   bool stop = hasAny(t, {"arrete", "annule", "stop", "coupe", "eteins", "eteint"});
   if ((c.item = shopItem(said)).size()) { c.kind = CMD_SHOP; return c; }
   if (t.rfind(" laisse un mot ", 0) == 0 || t.rfind(" laisse un message ", 0) == 0) { c.item = afterWords(said, 3); c.kind = c.item.empty() ? CMD_NONE : CMD_NOTE; return c; }
@@ -987,18 +1023,18 @@ void memoryNote(Memory &m, const Care &c, int today) {
   if (c.cat == "manger" || c.cat == "boire") { m.mealDay = today; snprintf(m.meal, sizeof m.meal, "%s", c.name.c_str()); }
   else if (c.cat == "jeu") { m.playDay = today; snprintf(m.game, sizeof m.game, "%s", c.name.c_str()); }
 }
-static std::string ago(int days) { return days == 1 ? "Hier" : "Il y a " + std::to_string(days) + " jours"; }
+static std::string ago(int days) { return days == 1 ? TR("Hier", "Yesterday") : "Il y a " + std::to_string(days) + " jours"; }
 std::string memoryLine(const Memory &m, int today, uint32_t rnd) {
   std::vector<std::string> v;
   int meal = m.mealDay < 0 ? 0 : today - m.mealDay, play = m.playDay < 0 ? 0 : today - m.playDay;
-  if (meal >= 1 && meal <= 7) v.push_back(ago(meal) + ", au menu : " + m.meal + ". J'y pense encore.");
-  if (play == 1) v.push_back(std::string("Hier on a joué : ") + m.game + ". Revanche ?");
-  if (play >= 2) v.push_back("Ça fait " + std::to_string(play) + " jours qu'on n'a pas joué...");
+  if (meal >= 1 && meal <= 7) v.push_back(ago(meal) + TR(", au menu : ", ", on the menu: ") + m.meal + TR(". J'y pense encore.", ". Still thinking about it."));
+  if (play == 1) v.push_back(std::string(TR("Hier on a joué : ", "Yesterday we played: ")) + m.game + TR(". Revanche ?", ". Rematch?"));
+  if (play >= 2) v.push_back(TR("Ça fait ", "It's been ") + std::to_string(play) + TR(" jours qu'on n'a pas joué...", " days since we played..."));
   return v.empty() ? "" : v[rnd % v.size()];
 }
 std::string missedLine(const Memory &m, int today) {
   int days = m.seen < 0 ? 0 : today - m.seen;
-  return days >= 2 ? "Te revoilà ! " + std::to_string(days) + " jours sans toi." : "";
+  return days >= 2 ? TR("Te revoilà ! ", "You're back! ") + std::to_string(days) + TR(" jours sans toi.", " days without you.") : "";
 }
 
 // ---------- rappels ----------
@@ -1054,8 +1090,8 @@ std::string appointmentLine(const Appointment &a, int today) {
   if (!a.known || today <= 0 || a.day < today) return "";
   char at[24];
   snprintf(at, sizeof at, "%d h %02d", a.minute / 60, a.minute % 60);
-  std::string when = a.day == today ? "aujourd'hui" : a.day == today + 1 ? "demain" : "dans " + std::to_string(a.day - today) + " jours";
-  return "Rendez-vous " + when + " à " + at + " : " + a.title;
+  std::string when = a.day == today ? TR("aujourd'hui", "today") : a.day == today + 1 ? "demain" : TR("dans ", "in ") + std::to_string(a.day - today) + " jours";
+  return TR("Rendez-vous ", "Appointment ") + when + " à " + at + " : " + a.title;
 }
 bool appointmentSoon(const Appointment &a, int today, int minute) {
   if (!a.known || today <= 0 || minute < 0) return false;
@@ -1074,20 +1110,20 @@ float bearingDeg(const Place &a, const Place &b) {
   return d < 0 ? d + 360 : d;
 }
 std::string carLine(const Place &me, const Place &car, float course) {
-  if (!car.known) return "Tu ne m'as pas dit où tu étais garé.";
-  if (!me.known) return "Je cherche les satellites...";
+  if (!car.known) return TR("Tu ne m'as pas dit où tu étais garé.", "You never told me where you parked.");
+  if (!me.known) return TR("Je cherche les satellites...", "Looking for satellites...");
   float d = distanceM(me, car);
-  if (d < 15) return "La voiture est juste là !";
+  if (d < 15) return TR("La voiture est juste là !", "The car is right here!");
   int rounded = d < 100 ? (int)lroundf(d / 5) * 5 : (int)lroundf(d / 10) * 10;
   std::string far = d < 950 ? std::to_string(rounded) + " m" : std::to_string((int)(d / 1000)) + "," + std::to_string((int)(d / 100) % 10) + " km";
   float b = bearingDeg(me, car);
   if (course >= 0) {                                       // en marchant : par rapport à la direction suivie
     float rel = fmodf(b - course + 360, 360);
-    const char *side = rel < 45 || rel >= 315 ? "devant toi" : rel < 135 ? "sur ta droite" : rel < 225 ? "derrière toi" : "sur ta gauche";
-    return "Voiture à " + far + ", " + side + ".";
+    const char *side = rel < 45 || rel >= 315 ? TR("devant toi", "ahead of you") : rel < 135 ? TR("sur ta droite", "on your right") : rel < 225 ? TR("derrière toi", "behind you") : TR("sur ta gauche", "on your left");
+    return TR("Voiture à ", "Car is ") + far + ", " + side + ".";
   }
-  static const char *const N[] = {"le nord", "le nord-est", "l'est", "le sud-est", "le sud", "le sud-ouest", "l'ouest", "le nord-ouest"};
-  return "Voiture à " + far + ", vers " + N[(int)((b + 22.5f) / 45) % 8] + ".";
+  static const char *const N[] = {TR("le nord", "north"), TR("le nord-est", "north-east"), TR("l'est", "east"), TR("le sud-est", "south-east"), TR("le sud", "south"), TR("le sud-ouest", "south-west"), TR("l'ouest", "west"), TR("le nord-ouest", "north-west")};
+  return TR("Voiture à ", "Car is ") + far + TR(", vers ", ", towards ") + N[(int)((b + 22.5f) / 45) % 8] + ".";
 }
 float nmeaCourse(const std::string &line) {
   std::vector<std::string> f = rmc(line);
@@ -1131,19 +1167,19 @@ bool Beat::feed(float rms, uint32_t now) {
 }
 // ---------- petites occupations ----------
 Activity activityFor(int hour, uint32_t rnd) {
-  static const Activity MORNING[] = {{"mi_clos", "immobile", "Haaa... *bâille*"}, {"fermes", "saute", "Un, deux... je m'étire."}, {"content", "marche", ""}, {"boit", "immobile", "Petit café imaginaire."}};
-  static const Activity DAY[] = {{"concentres", "assis", "Je lis un truc passionnant."}, {"content", "marche", ""}, {"cherchent", "toque", "Toc toc. Il y a quelqu'un ?"}, {"fermes_souriants", "tourne", "La la la..."}};
-  static const Activity EVENING[] = {{"fermes", "assis", "Je repense à ma journée."}, {"mi_clos", "couche", "Je m'installe..."}, {"content", "salut", ""}, {"concentres", "assis", "Encore une page."}};
-  static const Activity NIGHT[] = {{"mi_clos", "couche", "Il est tard..."}, {"endormi", "couche", ""}, {"mi_clos", "immobile", "*bâille*"}};
+  static const Activity MORNING[] = {{"mi_clos", "immobile", TR("Haaa... *bâille*", "Haaa... *yawns*")}, {"fermes", "saute", TR("Un, deux... je m'étire.", "One, two... stretching.")}, {"content", "marche", ""}, {"boit", "immobile", TR("Petit café imaginaire.", "A little imaginary coffee.")}};
+  static const Activity DAY[] = {{"concentres", "assis", TR("Je lis un truc passionnant.", "Reading something thrilling.")}, {"content", "marche", ""}, {"cherchent", "toque", TR("Toc toc. Il y a quelqu'un ?", "Knock knock. Anyone there?")}, {"fermes_souriants", "tourne", TR("La la la...", "La la la...")}};
+  static const Activity EVENING[] = {{"fermes", "assis", TR("Je repense à ma journée.", "Thinking about my day.")}, {"mi_clos", "couche", TR("Je m'installe...", "Getting comfy...")}, {"content", "salut", ""}, {"concentres", "assis", TR("Encore une page.", "One more page.")}};
+  static const Activity NIGHT[] = {{"mi_clos", "couche", TR("Il est tard...", "It's late...")}, {"endormi", "couche", ""}, {"mi_clos", "immobile", TR("*bâille*", "*yawns*")}};
   if (hour >= 6 && hour < 11) return MORNING[rnd % 4];
   if (hour >= 22 || (hour >= 0 && hour < 6)) return NIGHT[rnd % 3];
   if (hour >= 18) return EVENING[rnd % 4];
   return DAY[rnd % 4];
 }
 std::string dreamLine(const Memory &m, uint32_t rnd) {
-  std::vector<std::string> v = {"J'ai rêvé que l'écran était carré. Un cauchemar.", "J'ai rêvé que je sortais... et que je revenais pour la batterie."};
-  if (m.meal[0]) { v.push_back(std::string("J'ai rêvé d'un plat géant : ") + m.meal + ". Il me poursuivait."); v.push_back(std::string("Dans mon rêve, il pleuvait : ") + m.meal + ". Partout !"); }
-  if (m.game[0]) v.push_back(std::string("J'ai rêvé que je gagnais à « ") + m.game + " » mille fois de suite.");
+  std::vector<std::string> v = {TR("J'ai rêvé que l'écran était carré. Un cauchemar.", "I dreamt the screen was square. A nightmare."), TR("J'ai rêvé que je sortais... et que je revenais pour la batterie.", "I dreamt I got out... and came back for the battery.")};
+  if (m.meal[0]) { v.push_back(std::string(TR("J'ai rêvé d'un plat géant : ", "I dreamt of a giant dish: ")) + m.meal + TR(". Il me poursuivait.", ". It was chasing me.")); v.push_back(std::string(TR("Dans mon rêve, il pleuvait : ", "In my dream it was raining: ")) + m.meal + TR(". Partout !", ". Everywhere!")); }
+  if (m.game[0]) v.push_back(std::string(TR("J'ai rêvé que je gagnais à « ", "I dreamt I won at \"")) + m.game + TR(" » mille fois de suite.", "\" a thousand times in a row."));
   return v[rnd % v.size()];
 }
 
@@ -1175,16 +1211,16 @@ std::string dateLine(const std::vector<Companion::Date> &dates, int year, int mo
   for (const Companion::Date &e : dates) { int n = daysUntil(e.month, e.day, year, month, day); if (n < best) { best = n; which = &e; } }
   if (!which) return "";
   if (today) *today = best == 0;
-  if (best == 0) return "C'est aujourd'hui : " + which->label + " ! Youpi !";
-  if (best == 1) return "Demain : " + which->label + " !";
-  return "Plus que " + std::to_string(best) + " jours : " + which->label + ".";
+  if (best == 0) return TR("C'est aujourd'hui : ", "It's today: ") + which->label + TR(" ! Youpi !", "! Yay!");
+  if (best == 1) return TR("Demain : ", "Tomorrow: ") + which->label + " !";
+  return TR("Plus que ", "Only ") + std::to_string(best) + TR(" jours : ", " days: ") + which->label + ".";
 }
 // ---------- saisons ----------
 int seasonOf(int month, int day) { return month == 12 ? SEASON_XMAS : month == 10 && day >= 24 ? SEASON_HALLOWEEN : SEASON_NONE; }
 int costumeFor(int choice, int season) { return choice == 1 ? season : choice == 2 ? SEASON_XMAS : choice == 3 ? SEASON_HALLOWEEN : SEASON_NONE; }
 const char *seasonLine(int season, uint32_t rnd) {
-  static const char *const X[] = {"Ça sent le sapin !", "Tu as été sage ? Moi, presque.", "Il neige dans mon écran !", "J'ai demandé un écran plus grand."};
-  static const char *const H[] = {"Bouh ! Tu as eu peur ?", "Des bonbons ou je boude !", "J'ai vu une araignée dans les pixels.", "Ce soir, je hante ton écran."};
+  static const char *const X[] = {TR("Ça sent le sapin !", "It smells like Christmas!"), TR("Tu as été sage ? Moi, presque.", "Been good? Me, almost."), TR("Il neige dans mon écran !", "It's snowing in my screen!"), TR("J'ai demandé un écran plus grand.", "I asked for a bigger screen.")};
+  static const char *const H[] = {TR("Bouh ! Tu as eu peur ?", "Boo! Scared?"), TR("Des bonbons ou je boude !", "Trick or treat!"), TR("J'ai vu une araignée dans les pixels.", "I saw a spider in the pixels."), TR("Ce soir, je hante ton écran.", "Tonight I haunt your screen.")};
   return season == SEASON_XMAS ? X[rnd % 4] : season == SEASON_HALLOWEEN ? H[rnd % 4] : "";
 }
 // ---------- réveil, compte à rebours, humeur du jour ----------
@@ -1197,22 +1233,22 @@ bool alarmDue(int at, int days, int today, int minute, int &rungDay) {
   return true;
 }
 std::string alarmText(int at, int days) {
-  if (!days) return "Réveil coupé";
+  if (!days) return TR("Réveil coupé", "Alarm off");
   char b[64];
-  snprintf(b, sizeof b, "Réveil à %d h %02d, %s", at / 60, at % 60, days == 2 ? "en semaine" : "tous les jours");
+  snprintf(b, sizeof b, TR("Réveil à %d h %02d, %s", "Alarm at %d:%02d, %s"), at / 60, at % 60, days == 2 ? TR("en semaine", "weekdays") : TR("tous les jours", "every day"));
   return b;
 }
 std::string countdownLine(const std::vector<Companion::Date> &dates, int year, int month, int day, int within) {
   int best = within + 1; std::string label;
   for (const auto &d : dates) { int n = daysUntil(d.month, d.day, year, month, day); if (n >= 0 && n < best) { best = n; label = d.label; } }
   if (label.empty()) return "";
-  return best ? "J-" + std::to_string(best) + " : " + label : "C'est aujourd'hui : " + label + " !";
+  return best ? "J-" + std::to_string(best) + " : " + label : TR("C'est aujourd'hui : ", "It's today: ") + label + " !";
 }
 const char *weekdayLine(int weekday, uint32_t rnd, int &delta) {
-  static const char *const MON[] = {"Lundi... ne me parle pas trop.", "Encore un lundi. Courage à nous."};
-  static const char *const FRI[] = {"C'est vendredi ! Je me sens léger.", "Vendredi ! Le meilleur jour."};
-  static const char *const END[] = {"C'est le week-end, on traîne ?", "Pas de réveil, pas de stress."};
-  static const char *const MID[] = {"Une journée de plus ensemble.", "Au boulot, je te surveille."};
+  static const char *const MON[] = {TR("Lundi... ne me parle pas trop.", "Monday... don't talk too much."), TR("Encore un lundi. Courage à nous.", "Another Monday. We can do it.")};
+  static const char *const FRI[] = {TR("C'est vendredi ! Je me sens léger.", "It's Friday! I feel light."), TR("Vendredi ! Le meilleur jour.", "Friday! The best day.")};
+  static const char *const END[] = {TR("C'est le week-end, on traîne ?", "Weekend, shall we laze?"), TR("Pas de réveil, pas de stress.", "No alarm, no stress.")};
+  static const char *const MID[] = {TR("Une journée de plus ensemble.", "One more day together."), TR("Au boulot, je te surveille.", "Get to work, I'm watching.")};
   delta = weekday == 1 ? -5 : weekday == 5 ? 8 : weekday == 0 || weekday == 6 ? 5 : 0;
   return (weekday == 1 ? MON : weekday == 5 ? FRI : weekday == 0 || weekday == 6 ? END : MID)[rnd % 2];
 }
@@ -1233,9 +1269,9 @@ int Pedometer::feed(float m, uint32_t now) {
   return run < 5 ? 0 : run == 5 ? 5 : 1;
 }
 const char *stepMilestone(int before, int after) {
-  if (before < 10000 && after >= 10000) return "10000 pas ! Champion !";
-  if (before < 5000 && after >= 5000) return "5000 pas, quelle balade !";
-  if (before < 1000 && after >= 1000) return "Déjà 1000 pas, bravo !";
+  if (before < 10000 && after >= 10000) return TR("10000 pas ! Champion !", "10,000 steps! Champion!");
+  if (before < 5000 && after >= 5000) return TR("5000 pas, quelle balade !", "5,000 steps, what a walk!");
+  if (before < 1000 && after >= 1000) return TR("Déjà 1000 pas, bravo !", "1,000 steps already, bravo!");
   return nullptr;
 }
 
@@ -1254,16 +1290,16 @@ const char *Seek::feed(const Place &here) {
   if (found || !spot.known || !here.known) return nullptr;
   float d = distanceM(spot, here);
   if (!armed) {
-    if (d > 20) { armed = true; last = d; return "C'est parti, cherche !"; }
-    return "Trop près : éloigne-toi d'abord.";
+    if (d > 20) { armed = true; last = d; return TR("C'est parti, cherche !", "Go, search!"); }
+    return TR("Trop près : éloigne-toi d'abord.", "Too close: walk away first.");
   }
-  if (d < 10) { found = true; return "Trouvé ! Bravo !"; }
+  if (d < 10) { found = true; return TR("Trouvé ! Bravo !", "Found it! Bravo!"); }
   if (d > last - 4 && d < last + 4) return nullptr;       // le GPS bouge tout seul de quelques mètres
   bool closer = d < last;
   last = d;
-  if (d < 25) return closer ? "Brûlant !" : "Tu étais tout près...";
-  if (d > 150) return closer ? "Glacial, mais ça va mieux." : "Glacial !";
-  return closer ? "Tu chauffes !" : "Tu refroidis...";
+  if (d < 25) return closer ? TR("Brûlant !", "Burning hot!") : TR("Tu étais tout près...", "You were so close...");
+  if (d > 150) return closer ? TR("Glacial, mais ça va mieux.", "Freezing, but better.") : TR("Glacial !", "Freezing!");
+  return closer ? TR("Tu chauffes !", "Getting warmer!") : TR("Tu refroidis...", "Getting colder...");
 }
 
 size_t voiceStart(const int16_t *s, size_t n) {
@@ -1446,7 +1482,7 @@ std::string distanceText(const std::string &d) {
 }
 
 std::string phoneLine(const PhoneMsg &m, bool showText) {
-  std::string line = cleanText(m.app.empty() ? std::string("Téléphone") : m.app, 24);
+  std::string line = cleanText(m.app.empty() ? std::string(TR("Téléphone", "Phone")) : m.app, 24);
   if (!m.title.empty()) line += " : " + cleanText(m.title, 40);
   if (showText && !m.body.empty()) line += " - " + cleanText(m.body, 90);
   return line;
@@ -1460,10 +1496,10 @@ static void count(std::string &out, int n, const char *one, const char *many) {
 }
 std::string journalLine(const DayLog &l) {
   std::string out;
-  count(out, l.meals, "repas", "repas"); count(out, l.drinks, "boisson", "boissons"); count(out, l.games, "partie", "parties");
-  count(out, l.strokes, "caresse", "caresses"); count(out, l.focus, "tour de concentration", "tours de concentration"); count(out, l.naps, "sieste", "siestes");
-  if (out.empty()) return "Journée calme. Trop calme... tu m'as manqué.";
-  return "Aujourd'hui : " + out + ". " + (l.strokes > 2 || l.games > 1 ? "Belle journée !" : "Pas mal du tout.");
+  count(out, l.meals, TR("repas", "meal"), TR("repas", "meal")); count(out, l.drinks, TR("boisson", "drink"), TR("boissons", "drinks")); count(out, l.games, TR("partie", "game"), TR("parties", "games"));
+  count(out, l.strokes, TR("caresse", "cuddle"), TR("caresses", "cuddles")); count(out, l.focus, TR("tour de concentration", "focus round"), TR("tours de concentration", "focus rounds")); count(out, l.naps, TR("sieste", "nap"), TR("siestes", "naps"));
+  if (out.empty()) return TR("Journée calme. Trop calme... tu m'as manqué.", "Quiet day. Too quiet... I missed you.");
+  return TR("Aujourd'hui : ", "Today: ") + out + ". " + (l.strokes > 2 || l.games > 1 ? TR("Belle journée !", "Lovely day!") : TR("Pas mal du tout.", "Not bad at all."));
 }
 // ---------- départ et retour ----------
 int Away::back(uint32_t now) {

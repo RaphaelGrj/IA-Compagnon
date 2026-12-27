@@ -87,6 +87,7 @@ async function preparer() {
     const c = await lireCompagnon(zip);
     prepare = c.apercu;
     if (!$("#c-nom").value) $("#c-nom").value = c.nom;
+    $("#c-langue").value = c.langue;
     URL.revokeObjectURL($("#c-apercu").src); $("#c-apercu").src = URL.createObjectURL(c.apercu); $("#c-fiche").hidden = false;
     if (c.prive) $("#c-info").textContent = "Attention : ce compagnon est marqué « privé ». Ne le publie pas sans être sûr des droits.";
   } catch (e) { $("#c-info").textContent = e.message; }
@@ -118,7 +119,7 @@ $("#f-comp").onsubmit = async e => {
     const debut = new Uint8Array(await zip.slice(0, 2).arrayBuffer());
     if (debut[0] !== 0x50 || debut[1] !== 0x4b) throw new Error("Ce fichier n'est pas un zip.");
     const id = slug(nom) + (data.compagnons.some(c => c.id === slug(nom)) ? "-" + Date.now().toString(36) : "");
-    const c = { id, nom, texte: $("#c-texte").value.trim(), photo: "", zip: nomLibre(id, "zip"), date: new Date().toISOString().slice(0, 10) };
+    const c = { id, nom, texte: $("#c-texte").value.trim(), langue: $("#c-langue").value, photo: "", zip: nomLibre(id, "zip"), date: new Date().toISOString().slice(0, 10) };
     if (img) c.photo = await photo(img, id);
     ajouts.set(c.zip, zip);
     data.compagnons.unshift(c); change(); e.target.reset(); prepare = null; dessiner();

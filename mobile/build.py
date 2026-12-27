@@ -5,7 +5,7 @@ Ne contient que les compagnons publics (les privés s'importent en .zip depuis l
 import hashlib, io, json, shutil, sys, zipfile
 from pathlib import Path
 
-from PIL import Image, ImageDraw
+from PIL import Image
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
@@ -49,30 +49,32 @@ def light(raw):
             d = src.read(n)
             if n.endswith(".png"):
                 b = io.BytesIO()
-                Image.open(io.BytesIO(d)).convert("RGBA").quantize(64, method=Image.Quantize.FASTOCTREE).save(b, "PNG", optimize=True)
+                Image.open(io.BytesIO(d)).convert("RGBA").quantize(256, method=Image.Quantize.FASTOCTREE).save(b, "PNG", optimize=True)
                 d = b.getvalue()
             z.writestr(n, d)
     return out.getvalue()
 
 
 def icon(n):
-    im = Image.new("RGB", (512, 512), "#0b1420")
-    d = ImageDraw.Draw(im)
-    d.ellipse((76, 76, 436, 436), outline="#40e0ff", width=18)
-    for x in (176, 284):
-        d.rounded_rectangle((x, 186, x + 52, 296), 26, fill="#40e0ff")
-    return im.resize((n, n), Image.LANCZOS)
+    im = Image.new("RGBA", (512, 512), "#0b1420")
+    lumo = Image.open(ROOT / "companions" / "generic" / "sprites" / "c_content.png").convert("RGBA")
+    lumo = lumo.crop(lumo.getbbox())
+    k = 390 / lumo.height                               # tout entier dans la zone sûre d'une icône ronde
+    lumo = lumo.resize((round(lumo.width * k), 390), Image.LANCZOS)
+    im.alpha_composite(lumo, ((512 - lumo.width) // 2, 61))
+    return im.convert("RGB").resize((n, n), Image.LANCZOS)
 
 
 def build(out=HERE / "dist"):
     shutil.rmtree(out, ignore_errors=True)
     out.mkdir(parents=True)
     data = {"events": model.EVENTS, "expressions": model.EXPRESSIONS, "fx": model.FX, "sounds": model.SOUNDS, "when": model.WHEN, "talk": model.TALK,
-            "views": model.VIEW_IMPORTANCE, "prefix": model.PREFIX, "moves": model.MOVES, "anims": anims.ANIMS, "sizes": model.SIZES, "default_move": model.DEFAULT_MOVE, "default_expr": model.DEFAULT_EXPR, "care_cats": model.CARE_CATS, "games": model.GAMES, "effects": model.EFFECTS, "default_care": model.DEFAULT_CARE, "default_drunk": model.DEFAULT_DRUNK, "boosts": model.BOOSTS, "ui_images": model.UI_IMAGES, "since_v2": model.SINCE_V2, "since_v3": model.SINCE_V3, "since_v4": model.SINCE_V4, "since_v5": model.SINCE_V5, "default_jokes": model.DEFAULT_JOKES, "default_riddles": model.DEFAULT_RIDDLES, "default_high": model.DEFAULT_HIGH, "menu": model.MENU, "default_bond": model.DEFAULT_BOND, "default_reminders": model.DEFAULT_REMINDERS, "default_phrases": model.DEFAULT_PHRASES, "phone": True}
+            "views": model.VIEW_IMPORTANCE, "prefix": model.PREFIX, "moves": model.MOVES, "anims": anims.ANIMS, "sizes": model.SIZES, "default_move": model.DEFAULT_MOVE, "default_expr": model.DEFAULT_EXPR, "care_cats": model.CARE_CATS, "games": model.GAMES, "effects": model.EFFECTS, "fr_en": model.FR_EN, "default_care": model.DEFAULT_CARE, "default_drunk": model.DEFAULT_DRUNK, "boosts": model.BOOSTS, "ui_images": model.UI_IMAGES, "since_v2": model.SINCE_V2, "since_v3": model.SINCE_V3, "since_v4": model.SINCE_V4, "since_v5": model.SINCE_V5, "default_jokes": model.DEFAULT_JOKES, "default_riddles": model.DEFAULT_RIDDLES, "default_high": model.DEFAULT_HIGH, "menu": model.MENU, "default_bond": model.DEFAULT_BOND, "default_reminders": model.DEFAULT_REMINDERS, "default_phrases": model.DEFAULT_PHRASES, "phone": True}
     (out / "data.js").write_text("window.MODEL = %s;\n" % json.dumps(data, ensure_ascii=False), encoding="utf-8")
     server.configure(ROOT)
     shutil.copy(ROOT / "LICENSE.md", out / "LICENSE.md")
-    shutil.copy(HERE / "icons.js", out / "icons.js")
+    (out / "icons.js").write_text("window.MODEL.icons = %s;\n" % json.dumps(server.icons()), encoding="utf-8")
+    shutil.copy(ROOT / "studio" / "i18n.js", out / "i18n.js")
     (out / "index.html").write_text(page(), encoding="utf-8")
     shutil.copy(HERE / "backend.js", out / "backend.js")
     public = []

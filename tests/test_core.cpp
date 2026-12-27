@@ -330,5 +330,9 @@ int main(int argc, char **argv) {
     assert(k("enregistre un message") == CMD_MESSAGE && k("un message vocal") == CMD_MESSAGE && k("où es-tu ?") == CMD_FIND && k("boule magique") == CMD_BALL);
     assert(k("niveau à bulle") == CMD_LEVEL && k("aide-moi à respirer") == CMD_BREATH && k("lance le compteur") == CMD_COUNTER && k("éteins le compteur") != CMD_COUNTER);
   }
+  { // versions du programme
+    assert(versionNewer("0.9.1", "0.9.0") && versionNewer("0.10.0", "0.9.9") && versionNewer("1.0.0", "0.9.1"));
+    assert(!versionNewer("0.9.1", "0.9.1") && !versionNewer("0.9.0 bêta", "0.9.1") && !versionNewer("", "0.9.1"));
+  }
   puts("coeur : OK");
 }

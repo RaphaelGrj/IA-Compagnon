@@ -9,6 +9,8 @@
  "background": "#000000",
  "talk": "normal",
  "view": "corps",
+ "style": "3d",
+ "appearance": "",
  "gauges": {
   "confiance": 40,
   "humeur": 70,
@@ -61,204 +63,425 @@
  "expressions": {
   "neutre": {
    "frames": [
-    "neutre"
+    "neutre",
+    "neutre_2",
+    "neutre_3",
+    "neutre_4",
+    "neutre_5",
+    "neutre_6",
+    "neutre_7",
+    "neutre_8"
    ],
-   "ms": 600,
+   "ms": 160,
    "effect": "respire",
    "brief": "Visage au repos, de face. C'est l'image la plus affichée."
   },
   "clignement": {
    "frames": [
-    "clignement"
+    "clignement",
+    "clignement_2",
+    "clignement_3"
    ],
-   "ms": 600,
+   "ms": 45,
    "effect": "respire",
    "brief": "Même cadrage que « Au repos », yeux fermés un instant."
   },
   "content": {
    "frames": [
-    "content"
+    "content",
+    "content_2",
+    "content_3",
+    "content_4",
+    "content_5",
+    "content_6"
    ],
-   "ms": 600,
+   "ms": 110,
    "effect": "rebond",
    "brief": "Content, détendu, souriant."
   },
   "grands_ouverts": {
    "frames": [
-    "grands_ouverts"
+    "grands_ouverts",
+    "grands_ouverts_2",
+    "grands_ouverts_3",
+    "grands_ouverts_4"
    ],
-   "ms": 600,
+   "ms": 80,
    "effect": "respire",
    "brief": "Surpris ou tout juste réveillé, yeux grands ouverts."
   },
   "fermes": {
    "frames": [
-    "fermes"
+    "fermes",
+    "fermes_2",
+    "fermes_3",
+    "fermes_4"
    ],
-   "ms": 600,
+   "ms": 200,
    "effect": "respire",
    "brief": "Yeux fermés, paisible."
   },
   "fronces": {
    "frames": [
-    "fronces"
+    "fronces",
+    "fronces_2",
+    "fronces_3",
+    "fronces_4"
    ],
-   "ms": 600,
+   "ms": 110,
    "effect": "respire",
    "brief": "Agacé, sourcils froncés."
   },
   "tristes": {
    "frames": [
-    "tristes"
+    "tristes",
+    "tristes_2",
+    "tristes_3",
+    "tristes_4",
+    "tristes_5",
+    "tristes_6"
    ],
-   "ms": 600,
+   "ms": 150,
    "effect": "respire",
    "brief": "Triste, regard vers le bas."
   },
   "spirales": {
    "frames": [
-    "spirales"
+    "spirales",
+    "spirales_2",
+    "spirales_3",
+    "spirales_4",
+    "spirales_5",
+    "spirales_6"
    ],
-   "ms": 600,
+   "ms": 90,
    "effect": "tourne",
    "brief": "Sonné après une secousse."
   },
   "mi_clos": {
    "frames": [
-    "mi_clos"
+    "mi_clos",
+    "mi_clos_2",
+    "mi_clos_3",
+    "mi_clos_4"
    ],
-   "ms": 600,
+   "ms": 220,
    "effect": "respire",
    "brief": "Paupières lourdes."
   },
   "fermes_souriants": {
    "frames": [
-    "fermes_souriants"
+    "fermes_souriants",
+    "fermes_souriants_2",
+    "fermes_souriants_3",
+    "fermes_souriants_4"
    ],
-   "ms": 600,
+   "ms": 150,
    "effect": "respire",
    "brief": "Yeux fermés et grand sourire (quand il se recharge)."
   },
   "alertes": {
    "frames": [
-    "alertes"
+    "alertes",
+    "alertes_2",
+    "alertes_3",
+    "alertes_4"
    ],
-   "ms": 600,
+   "ms": 100,
    "effect": "respire",
    "brief": "Attentif, sur ses gardes."
   },
   "parle": {
    "frames": [
-    "parle"
+    "parle",
+    "parle_2",
+    "parle_3",
+    "parle_4",
+    "parle_5",
+    "parle_6"
    ],
-   "ms": 600,
+   "ms": 100,
    "effect": "none",
    "brief": "Bouche ouverte : alterne avec « Au repos » quand il parle."
   },
   "regard_gauche": {
    "frames": [
-    "regard_gauche"
+    "regard_gauche",
+    "regard_gauche_2",
+    "regard_gauche_3"
    ],
-   "ms": 600,
+   "ms": 70,
    "effect": "respire",
    "brief": "Comme « Au repos », yeux tournés vers la gauche."
   },
   "regard_droite": {
    "frames": [
-    "regard_droite"
+    "regard_droite",
+    "regard_droite_2",
+    "regard_droite_3"
    ],
-   "ms": 600,
+   "ms": 70,
    "effect": "respire",
    "brief": "Comme « Au repos », yeux tournés vers la droite."
   },
   "glissent": {
    "frames": [
-    "glissent"
+    "glissent",
+    "glissent_2",
+    "glissent_3",
+    "glissent_4"
    ],
-   "ms": 600,
+   "ms": 110,
    "effect": "glisse",
    "brief": "Visage qui penche ou glisse sur le côté."
   },
   "concentres": {
    "frames": [
-    "concentres"
+    "concentres",
+    "concentres_2",
+    "concentres_3",
+    "concentres_4"
    ],
-   "ms": 600,
+   "ms": 160,
    "effect": "respire",
    "brief": "Sérieux, au travail."
   },
   "cherchent": {
    "frames": [
-    "cherchent"
+    "cherchent",
+    "cherchent_2",
+    "cherchent_3",
+    "cherchent_4",
+    "cherchent_5",
+    "cherchent_6",
+    "cherchent_7",
+    "cherchent_8"
    ],
-   "ms": 600,
+   "ms": 130,
    "effect": "balance",
    "brief": "Cherche les bords de l'écran pour s'échapper."
   },
   "endormi": {
    "frames": [
-    "endormi"
+    "endormi",
+    "endormi_2",
+    "endormi_3",
+    "endormi_4",
+    "endormi_5",
+    "endormi_6"
    ],
-   "ms": 600,
+   "ms": 260,
    "effect": "respire",
    "brief": "Dort."
+  },
+  "mange": {
+   "frames": [
+    "mange",
+    "mange_2",
+    "mange_3",
+    "mange_4",
+    "mange_5",
+    "mange_6"
+   ],
+   "ms": 120,
+   "effect": "respire",
+   "brief": "Mange quelque chose qu’il tient à la main."
+  },
+  "boit": {
+   "frames": [
+    "boit",
+    "boit_2",
+    "boit_3",
+    "boit_4",
+    "boit_5",
+    "boit_6"
+   ],
+   "ms": 130,
+   "effect": "respire",
+   "brief": "Boit un verre d’eau qu’il tient à la main."
+  },
+  "biere": {
+   "frames": [
+    "biere",
+    "biere_2",
+    "biere_3",
+    "biere_4",
+    "biere_5",
+    "biere_6"
+   ],
+   "ms": 130,
+   "effect": "respire",
+   "brief": "Boit une chope de bière mousseuse."
+  },
+  "ivre": {
+   "frames": [
+    "ivre",
+    "ivre_2",
+    "ivre_3",
+    "ivre_4",
+    "ivre_5",
+    "ivre_6",
+    "ivre_7",
+    "ivre_8"
+   ],
+   "ms": 160,
+   "effect": "respire",
+   "brief": "A trop bu : titube, joues rouges, yeux de travers, sourire béat."
+  },
+  "fume": {
+   "frames": [
+    "fume",
+    "fume_2",
+    "fume_3",
+    "fume_4",
+    "fume_5",
+    "fume_6"
+   ],
+   "ms": 160,
+   "effect": "respire",
+   "brief": "Fume : porte la main à la bouche, puis souffle la fumée."
+  },
+  "plane": {
+   "frames": [
+    "plane",
+    "plane_2",
+    "plane_3",
+    "plane_4",
+    "plane_5",
+    "plane_6"
+   ],
+   "ms": 220,
+   "effect": "respire",
+   "brief": "Il plane : yeux rouges mi-clos, sourire béat, tout mou et somnolent."
+  },
+  "rire": {
+   "frames": [
+    "rire",
+    "rire_2",
+    "rire_3",
+    "rire_4",
+    "rire_5",
+    "rire_6"
+   ],
+   "ms": 100,
+   "effect": "respire",
+   "brief": "Fou rire : yeux rouges plissés, bouche grande ouverte, plié de rire."
   },
   "marche": {
    "frames": [
     "marche",
-    "marche_2"
+    "marche_2",
+    "marche_3",
+    "marche_4",
+    "marche_5",
+    "marche_6",
+    "marche_7",
+    "marche_8"
    ],
-   "ms": 240,
+   "ms": 90,
    "effect": "respire",
    "brief": "Marche, de profil ou de trois quarts VERS LA DROITE (la gauche est obtenue en miroir). 2e image : l'autre jambe en avant."
   },
   "saute": {
    "frames": [
-    "saute"
+    "saute",
+    "saute_2",
+    "saute_3",
+    "saute_4",
+    "saute_5",
+    "saute_6",
+    "saute_7",
+    "saute_8"
    ],
-   "ms": 600,
+   "ms": 62,
    "effect": "respire",
    "brief": "En plein saut, bras levés."
   },
   "assis": {
    "frames": [
-    "assis"
+    "assis",
+    "assis_2",
+    "assis_3",
+    "assis_4",
+    "assis_5"
    ],
-   "ms": 600,
+   "ms": 110,
    "effect": "respire",
    "brief": "Assis par terre."
   },
   "couche": {
    "frames": [
-    "couche"
+    "couche",
+    "couche_2",
+    "couche_3",
+    "couche_4",
+    "couche_5",
+    "couche_6"
    ],
-   "ms": 600,
+   "ms": 140,
    "effect": "respire",
    "brief": "Allongé, qui se repose."
   },
   "salut": {
    "frames": [
-    "salut"
+    "salut",
+    "salut_2",
+    "salut_3",
+    "salut_4",
+    "salut_5",
+    "salut_6"
    ],
-   "ms": 600,
+   "ms": 100,
    "effect": "respire",
    "brief": "Fait coucou de la main."
   },
   "toque": {
    "frames": [
-    "toque"
+    "toque",
+    "toque_2",
+    "toque_3",
+    "toque_4",
+    "toque_5",
+    "toque_6"
    ],
-   "ms": 600,
+   "ms": 100,
    "effect": "respire",
    "brief": "De face, tout près, la main posée ou tapant sur la vitre."
   },
   "tombe": {
    "frames": [
-    "tombe"
+    "tombe",
+    "tombe_2",
+    "tombe_3",
+    "tombe_4",
+    "tombe_5",
+    "tombe_6"
    ],
-   "ms": 600,
+   "ms": 90,
    "effect": "respire",
    "brief": "En train de tomber, bras et jambes en désordre."
+  },
+  "noel": {
+   "frames": [
+    "noel",
+    "noel_2",
+    "noel_3",
+    "noel_4"
+   ],
+   "ms": 180,
+   "effect": "respire",
+   "brief": "Au repos, avec un bonnet de Noël. Affiché en décembre."
+  },
+  "halloween": {
+   "frames": [
+    "halloween",
+    "halloween_2",
+    "halloween_3",
+    "halloween_4"
+   ],
+   "ms": 180,
+   "effect": "respire",
+   "brief": "Au repos, déguisé pour Halloween. Affiché fin octobre."
   }
  },
  "events": {
@@ -543,6 +766,141 @@
      "level": 0
     }
    ]
+  },
+  "bonjour": {
+   "expression": "content",
+   "sound": "none",
+   "move": "salut",
+   "phrases": [
+    {
+     "text": "Bonjour ! Bien dormi ?",
+     "level": 0
+    },
+    {
+     "text": "Salut ! Nouvelle journée dans ma boîte.",
+     "level": 0
+    }
+   ]
+  },
+  "midi": {
+   "expression": "content",
+   "sound": "none",
+   "move": "approche",
+   "phrases": [
+    {
+     "text": "C'est l'heure de manger, non ?",
+     "level": 0
+    },
+    {
+     "text": "Midi ! Mon ventre le sait.",
+     "level": 0
+    }
+   ]
+  },
+  "bonsoir": {
+   "expression": "content",
+   "sound": "none",
+   "move": "salut",
+   "phrases": [
+    {
+     "text": "Bonsoir ! Alors, cette journée ?",
+     "level": 0
+    },
+    {
+     "text": "La soirée commence !",
+     "level": 0
+    }
+   ]
+  },
+  "soleil": {
+   "expression": "fermes_souriants",
+   "sound": "none",
+   "move": "saute",
+   "phrases": [
+    {
+     "text": "Grand soleil dehors ! Tu m'emmènes ?",
+     "level": 0
+    },
+    {
+     "text": "Il fait beau. Moi je suis sous verre.",
+     "level": 0
+    }
+   ]
+  },
+  "pluie": {
+   "expression": "tristes",
+   "sound": "none",
+   "move": "immobile",
+   "phrases": [
+    {
+     "text": "Il pleut... prends un parapluie.",
+     "level": 0
+    },
+    {
+     "text": "Plic, ploc. Je reste au sec.",
+     "level": 0
+    }
+   ]
+  },
+  "orage": {
+   "expression": "grands_ouverts",
+   "sound": "none",
+   "move": "secoue",
+   "phrases": [
+    {
+     "text": "Oh ! Un orage !",
+     "level": 0
+    },
+    {
+     "text": "Ça gronde dehors...",
+     "level": 0
+    }
+   ]
+  },
+  "neige": {
+   "expression": "grands_ouverts",
+   "sound": "none",
+   "move": "saute",
+   "phrases": [
+    {
+     "text": "Il neige ! Il neige !",
+     "level": 0
+    },
+    {
+     "text": "Tout blanc dehors !",
+     "level": 0
+    }
+   ]
+  },
+  "froid": {
+   "expression": "fronces",
+   "sound": "none",
+   "move": "secoue",
+   "phrases": [
+    {
+     "text": "Brrr... couvre-toi bien.",
+     "level": 0
+    },
+    {
+     "text": "Même mes pixels grelottent.",
+     "level": 0
+    }
+   ]
+  },
+  "chaud": {
+   "expression": "mi_clos",
+   "sound": "none",
+   "move": "assis",
+   "phrases": [
+    {
+     "text": "Quelle chaleur... pense à boire !",
+     "level": 0
+    },
+    {
+     "text": "Je fonds. Littéralement.",
+     "level": 0
+    }
+   ]
   }
  },
  "chatter": [
@@ -580,6 +938,532 @@
    "text": "Je suis content que ce soit toi.",
    "level": 80,
    "when": "any"
+  }
+ ],
+ "home": {
+  "enabled": false,
+  "url": "",
+  "reactions": [],
+  "actions": [],
+  "entities": [],
+  "progress": "",
+  "progress_name": "",
+  "progress_state": "",
+  "progress_time": "",
+  "room": "",
+  "room_name": "",
+  "todo": "",
+  "calendar": "",
+  "night": "",
+  "person": "",
+  "watch": []
+ },
+ "care": {
+  "v": 5,
+  "items": [
+   {
+    "id": "hamburger",
+    "cat": "manger",
+    "name": "Hamburger",
+    "expression": "mange",
+    "game": "",
+    "boost": "",
+    "text": "Miam, un bon hamburger !",
+    "faim": -45,
+    "soif": 5,
+    "bonheur": 8,
+    "humeur": 0,
+    "alcool": 0,
+    "herbe": 0
+   },
+   {
+    "id": "tacos",
+    "cat": "manger",
+    "name": "Tacos",
+    "expression": "mange",
+    "game": "",
+    "boost": "",
+    "text": "Ça, c'est du tacos !",
+    "faim": -45,
+    "soif": 10,
+    "bonheur": 8,
+    "humeur": 0,
+    "alcool": 0,
+    "herbe": 0
+   },
+   {
+    "id": "pizza",
+    "cat": "manger",
+    "name": "Pizza",
+    "expression": "mange",
+    "game": "",
+    "boost": "",
+    "text": "Une part... ou huit.",
+    "faim": -40,
+    "soif": 0,
+    "bonheur": 10,
+    "humeur": 0,
+    "alcool": 0,
+    "herbe": 0
+   },
+   {
+    "id": "frites",
+    "cat": "manger",
+    "name": "Frites",
+    "expression": "mange",
+    "game": "",
+    "boost": "",
+    "text": "Croustillantes à souhait.",
+    "faim": -20,
+    "soif": 8,
+    "bonheur": 6,
+    "humeur": 0,
+    "alcool": 0,
+    "herbe": 0
+   },
+   {
+    "id": "glace",
+    "cat": "manger",
+    "name": "Glace",
+    "expression": "mange",
+    "game": "",
+    "boost": "",
+    "text": "Brrr, mais quel délice !",
+    "faim": -10,
+    "soif": 0,
+    "bonheur": 12,
+    "humeur": 5,
+    "alcool": 0,
+    "herbe": 0
+   },
+   {
+    "id": "gateau",
+    "cat": "manger",
+    "name": "Gâteau",
+    "expression": "mange",
+    "game": "",
+    "boost": "",
+    "text": "Du gâteau ! Trop bien !",
+    "faim": -15,
+    "soif": 5,
+    "bonheur": 12,
+    "humeur": 8,
+    "alcool": 0,
+    "herbe": 0
+   },
+   {
+    "id": "pomme",
+    "cat": "manger",
+    "name": "Pomme",
+    "expression": "mange",
+    "game": "",
+    "boost": "",
+    "text": "Sain. Très sain. Trop sain ?",
+    "faim": -15,
+    "soif": -5,
+    "bonheur": 2,
+    "humeur": 0,
+    "alcool": 0,
+    "herbe": 0
+   },
+   {
+    "id": "eau",
+    "cat": "boire",
+    "name": "Eau",
+    "expression": "boit",
+    "game": "",
+    "boost": "",
+    "text": "Ahh, rafraîchissant.",
+    "faim": 0,
+    "soif": -45,
+    "bonheur": 0,
+    "humeur": 0,
+    "alcool": 0,
+    "herbe": 0
+   },
+   {
+    "id": "soda",
+    "cat": "boire",
+    "name": "Soda",
+    "expression": "boit",
+    "game": "",
+    "boost": "",
+    "text": "Ça pétille !",
+    "faim": 0,
+    "soif": -30,
+    "bonheur": 6,
+    "humeur": 4,
+    "alcool": 0,
+    "herbe": 0
+   },
+   {
+    "id": "jus",
+    "cat": "boire",
+    "name": "Jus de fruits",
+    "expression": "boit",
+    "game": "",
+    "boost": "",
+    "text": "Plein de vitamines !",
+    "faim": 0,
+    "soif": -35,
+    "bonheur": 4,
+    "humeur": 0,
+    "alcool": 0,
+    "herbe": 0
+   },
+   {
+    "id": "cafe",
+    "cat": "boire",
+    "name": "Café",
+    "expression": "boit",
+    "game": "",
+    "boost": "energie",
+    "text": "Je sens l'énergie qui monte !",
+    "faim": 0,
+    "soif": -15,
+    "bonheur": 0,
+    "humeur": 6,
+    "alcool": 0,
+    "herbe": 0
+   },
+   {
+    "id": "biere",
+    "cat": "boire",
+    "name": "Bière",
+    "expression": "biere",
+    "game": "",
+    "boost": "",
+    "text": "Santé !",
+    "faim": 0,
+    "soif": -15,
+    "bonheur": 10,
+    "humeur": 8,
+    "alcool": 25,
+    "herbe": 0
+   },
+   {
+    "id": "attrape",
+    "cat": "jeu",
+    "name": "Attrape-moi",
+    "expression": "content",
+    "game": "attrape",
+    "boost": "",
+    "text": "",
+    "faim": 0,
+    "soif": 0,
+    "bonheur": 0,
+    "humeur": 0,
+    "alcool": 0,
+    "herbe": 0
+   },
+   {
+    "id": "devine",
+    "cat": "jeu",
+    "name": "Gauche ou droite",
+    "expression": "content",
+    "game": "devine",
+    "boost": "",
+    "text": "",
+    "faim": 0,
+    "soif": 0,
+    "bonheur": 0,
+    "humeur": 0,
+    "alcool": 0,
+    "herbe": 0
+   },
+   {
+    "id": "danse",
+    "cat": "jeu",
+    "name": "Danse",
+    "expression": "content",
+    "game": "danse",
+    "boost": "",
+    "text": "",
+    "faim": 0,
+    "soif": 0,
+    "bonheur": 0,
+    "humeur": 0,
+    "alcool": 0,
+    "herbe": 0
+   },
+   {
+    "id": "labyrinthe",
+    "cat": "jeu",
+    "name": "Labyrinthe",
+    "expression": "content",
+    "game": "labyrinthe",
+    "boost": "",
+    "text": "",
+    "faim": 0,
+    "soif": 0,
+    "bonheur": 0,
+    "humeur": 0,
+    "alcool": 0,
+    "herbe": 0
+   },
+   {
+    "id": "chifumi",
+    "cat": "jeu",
+    "name": "Chifumi",
+    "expression": "content",
+    "game": "chifumi",
+    "boost": "",
+    "text": "",
+    "faim": 0,
+    "soif": 0,
+    "bonheur": 0,
+    "humeur": 0,
+    "alcool": 0,
+    "herbe": 0
+   },
+   {
+    "id": "simon",
+    "cat": "jeu",
+    "name": "Simon",
+    "expression": "content",
+    "game": "simon",
+    "boost": "",
+    "text": "",
+    "faim": 0,
+    "soif": 0,
+    "bonheur": 0,
+    "humeur": 0,
+    "alcool": 0,
+    "herbe": 0
+   },
+   {
+    "id": "boule",
+    "cat": "jeu",
+    "name": "Boule magique",
+    "expression": "content",
+    "game": "boule",
+    "boost": "",
+    "text": "",
+    "faim": 0,
+    "soif": 0,
+    "bonheur": 0,
+    "humeur": 0,
+    "alcool": 0,
+    "herbe": 0
+   },
+   {
+    "id": "perroquet",
+    "cat": "jeu",
+    "name": "Perroquet",
+    "expression": "content",
+    "game": "perroquet",
+    "boost": "",
+    "text": "",
+    "faim": 0,
+    "soif": 0,
+    "bonheur": 0,
+    "humeur": 0,
+    "alcool": 0,
+    "herbe": 0
+   },
+   {
+    "id": "chaudfroid",
+    "cat": "jeu",
+    "name": "Chaud-froid",
+    "expression": "content",
+    "game": "chaudfroid",
+    "boost": "",
+    "text": "",
+    "faim": 0,
+    "soif": 0,
+    "bonheur": 0,
+    "humeur": 0,
+    "alcool": 0,
+    "herbe": 0
+   }
+  ],
+  "drunk": [
+   "Hips ! Tout va très bien !",
+   "Tu sais que je t'aime bien, toi ?",
+   "L'écran tourne... ou c'est moi ?",
+   "J'ai une idée géniale. Je l'ai oubliée.",
+   "Une dernière ? Non... si ? Non.",
+   "Pourquoi vous êtes deux ?",
+   "Je vais juste fermer les yeux...",
+   "Et là je lui dis... je sais plus."
+  ],
+  "high": [
+   "Hé hé... mes pixels ont des pixels.",
+   "Et si l'écran... c'était toi qui étais dedans ?",
+   "J'ai tellement faim que je mangerais la batterie.",
+   "Pourquoi on dit un écran et pas une écrane ? Ha ha ha !",
+   "Je réfléchis. Ça fait trois jours. Ou trois secondes.",
+   "Chuuut... le Wi-Fi nous écoute.",
+   "Mon bouton reset a une tête rigolote.",
+   "C'est l'histoire d'un octet... non, j'ai perdu l'octet.",
+   "Je suis rond. L'écran est rond. Tout s'explique !",
+   "HA HA ! Tu as vu ta tête ? Elle est géniale."
+  ]
+ },
+ "menu": [
+  {
+   "id": "parler",
+   "name": "Parler"
+  },
+  {
+   "id": "jeu",
+   "name": "Activités"
+  },
+  {
+   "id": "manger",
+   "name": "Manger"
+  },
+  {
+   "id": "boire",
+   "name": "Boire"
+  },
+  {
+   "id": "fumer",
+   "name": "Fumer"
+  },
+  {
+   "id": "jauges",
+   "name": "Jauges"
+  },
+  {
+   "id": "dormir",
+   "name": "Dormir"
+  },
+  {
+   "id": "maison",
+   "name": "Maison"
+  },
+  {
+   "id": "reglages",
+   "name": "Réglages"
+  },
+  {
+   "id": "minuteur",
+   "name": "Outils"
+  }
+ ],
+ "bond": [
+  {
+   "expression": "content",
+   "move": "salut",
+   "phrases": [
+    "Tiens, te revoilà ! Je commence à te reconnaître.",
+    "On prend des habitudes, toi et moi."
+   ]
+  },
+  {
+   "expression": "content",
+   "move": "saute",
+   "phrases": [
+    "Je t'ai gardé ma plus belle acrobatie.",
+    "Toi, tu sais comment t'y prendre avec moi."
+   ]
+  },
+  {
+   "expression": "fermes_souriants",
+   "move": "approche",
+   "phrases": [
+    "Approche... je te dis un secret : je t'aime bien.",
+    "Je reconnaîtrais ta façon de taper entre mille."
+   ]
+  },
+  {
+   "expression": "fermes_souriants",
+   "move": "tourne",
+   "phrases": [
+    "Ma boîte est petite, mais je n'en changerais plus.",
+    "On fait une sacrée équipe, tous les deux."
+   ]
+  }
+ ],
+ "reminders": [
+  {
+   "on": false,
+   "at": "",
+   "every": 90,
+   "day": 0,
+   "expression": "boit",
+   "text": "Bois un verre d'eau !"
+  },
+  {
+   "on": false,
+   "at": "",
+   "every": 60,
+   "day": 0,
+   "expression": "content",
+   "text": "Pause ! Lève-toi et étire-toi."
+  },
+  {
+   "on": false,
+   "at": "19:00",
+   "every": 0,
+   "day": 2,
+   "expression": "alertes",
+   "text": "Les poubelles ! C'est ce soir."
+  }
+ ],
+ "meet": false,
+ "behave": {
+  "rock": 2,
+  "dance": 2,
+  "slide": 2,
+  "sulk": 6,
+  "routine": 1,
+  "dream": 1,
+  "season": 1,
+  "journal": 1,
+  "costume": 1,
+  "weekday": 1
+ },
+ "dates": [],
+ "alarm": {
+  "at": "07:00",
+  "days": 0
+ },
+ "jokes": [
+  "Que fait une fraise sur un cheval ? Tagada, tagada.",
+  "Pourquoi les plongeurs plongent-ils en arrière ? Sinon ils tombent dans le bateau.",
+  "Quel est le comble pour un électricien ? Ne pas être au courant.",
+  "C'est l'histoire d'un pingouin qui respire par les fesses. Un jour il s'assoit, et il meur",
+  "Que dit un zéro à un huit ? Jolie ceinture !",
+  "Pourquoi l'écran est rond ? Pour que je ne me cogne pas dans les coins.",
+  "Quel est le comble pour un jardinier ? Raconter des salades.",
+  "Deux puces sortent du cinéma : on rentre à pied ou on prend un chien ?",
+  "Ma batterie et moi, c'est une relation à charge.",
+  "Que fait un geek quand il a froid ? Il se met près de Windows."
+ ],
+ "riddles": [
+  {
+   "q": "Plus j'ai de gardiens, moins je suis gardé. Qui suis-je ?",
+   "a": "Un secret !"
+  },
+  {
+   "q": "Qu'est-ce qui a des dents mais ne mord pas ?",
+   "a": "Un peigne !"
+  },
+  {
+   "q": "Plus je sèche, plus je suis mouillée. Qui suis-je ?",
+   "a": "Une serviette !"
+  },
+  {
+   "q": "Qu'est-ce qui monte et descend sans bouger ?",
+   "a": "Un escalier !"
+  },
+  {
+   "q": "On me casse en disant mon nom. Qui suis-je ?",
+   "a": "Le silence !"
+  },
+  {
+   "q": "J'ai des villes mais pas de maisons. Qui suis-je ?",
+   "a": "Une carte !"
+  },
+  {
+   "q": "Qu'est-ce qui a un cou mais pas de tête ?",
+   "a": "Une bouteille !"
+  },
+  {
+   "q": "Plus on m'en enlève, plus je grandis. Qui suis-je ?",
+   "a": "Un trou !"
   }
  ],
  "chat": {

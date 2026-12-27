@@ -114,6 +114,7 @@ function compagnon(c, avis) {
     c.photo ? el("img", { className: "portrait", src: c.photo, alt: c.nom, loading: "lazy" }) : el("div"),
     el("div", null,
       el("h3", { textContent: c.nom }),
+      c.langue ? el("p", { className: "attente", textContent: T("Langue : ", "Language: ") + (c.langue === "en" ? "English" : "Français") }) : null,
       el("p", { className: "texte", textContent: champ(c, "texte") }),
       el("div", { className: "boutons" },
         c.zip ? el("a", { className: "btn", href: c.zip, download: c.id + ".zip", textContent: T("Télécharger le zip", "Download the zip") }) : null,

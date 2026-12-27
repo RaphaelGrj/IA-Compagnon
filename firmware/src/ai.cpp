@@ -102,7 +102,7 @@ static std::string listen() {
   const size_t max = 16000 * 8;
   static const char *B = "----compagnon7d1f";
   String head = String("--") + B + "\r\nContent-Disposition: form-data; name=\"model\"\r\n\r\n" + cfg.sttModel +
-                "\r\n--" + B + "\r\nContent-Disposition: form-data; name=\"language\"\r\n\r\nfr" +
+                "\r\n--" + B + "\r\nContent-Disposition: form-data; name=\"language\"\r\n\r\n" + TR("fr", "en") +
                 "\r\n--" + B + "\r\nContent-Disposition: form-data; name=\"file\"; filename=\"voix.wav\"\r\nContent-Type: audio/wav\r\n\r\n";
   uint8_t *mp = (uint8_t *)ps_malloc(max * 2 + head.length() + 200);
   if (!mp) return "";
@@ -153,9 +153,9 @@ static void task(void *) {
     std::string said = j->text;
     if (said.empty()) { report(AI_LISTENING); said = listen(); }
     else report(AI_THINKING);
-    if (said.empty()) report(AI_ERROR, "Je n'ai rien entendu.");
+    if (said.empty()) report(AI_ERROR, TR("Je n'ai rien entendu.", "I heard nothing."));
     else if (local && local(said)) { delete j; busy = false; report(AI_COMMAND, said); continue; }   // ordre compris : pas d'IA
-    else if (j->system.empty() || !aiReady()) report(AI_ERROR, "Je n'ai pas compris.");
+    else if (j->system.empty() || !aiReady()) report(AI_ERROR, TR("Je n'ai pas compris.", "I didn't understand."));
     else {
       bool claude = cfg.type == "anthropic";
       std::string body = aiBody(claude, cfg.model.c_str(), j->system, history, said);
@@ -164,7 +164,7 @@ static void task(void *) {
       String auth = claude ? "x-api-key:" + cfg.key : bearer(cfg.key);
       int code = post(url, "application/json", auth, (const uint8_t *)body.data(), body.size(), out);
       std::string reply = code == 200 ? cleanText(jsonString(out.str(), claude ? "text" : "content"), 100) : "";
-      if (reply.empty()) report(AI_ERROR, code == 401 || code == 403 ? "Ma clé est refusée." : "Je n'arrive pas à réfléchir.");
+      if (reply.empty()) report(AI_ERROR, code == 401 || code == 403 ? TR("Ma clé est refusée.", "My key is refused.") : TR("Je n'arrive pas à réfléchir.", "I can't think right now."));
       else {
         history.push_back({said, reply});
         if (history.size() > 4) history.erase(history.begin());

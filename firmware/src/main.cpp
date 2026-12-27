@@ -10,6 +10,7 @@
 #include "SensorPCF85063.hpp"
 #include "SensorQMI8658.hpp"
 #include "app.h"
+#include "version.h"
 
 Arduino_DataBus *bus = new Arduino_ESP32QSPI(PIN_LCD_CS, PIN_LCD_SCLK, PIN_LCD_D0, PIN_LCD_D1, PIN_LCD_D2, PIN_LCD_D3);
 Arduino_CO5300 *panel = new Arduino_CO5300(bus, PIN_LCD_RST, 0, W, H, LCD_COL_OFFSET, 0, 0, 0);
@@ -70,15 +71,15 @@ static int alarmDays() { return prefs.getInt("alStu", -1) == alarmStudio() ? pre
 static void setAlarm(int at, int days) {
   prefs.putInt("alAt", ((at % 1440) + 1440) % 1440); prefs.putInt("alDays", days); prefs.putInt("alStu", alarmStudio()); prefs.putInt("alDay", 0); alarmRung = 0;
 }
-static std::string stepsLine() { return stepDay == today && steps ? std::to_string(steps) + " pas aujourd'hui." : "Aucun pas pour l'instant aujourd'hui."; }
+static std::string stepsLine() { return stepDay == today && steps ? std::to_string(steps) + TR(" pas aujourd'hui.", " steps today.") : TR("Aucun pas pour l'instant aujourd'hui.", "No steps yet today."); }
 static std::string countLine() {
-  if (!yearNow) return "Je n'ai pas encore l'heure.";
+  if (!yearNow) return TR("Je n'ai pas encore l'heure.", "I don't have the time yet.");
   std::string line = countdownLine(comp.dates, yearNow, monthNow, dateNow);
-  return line.empty() ? "Aucune date enregistrée." : line;
+  return line.empty() ? TR("Aucune date enregistrée.", "No date saved.") : line;
 }
-static std::string joke() { return comp.jokes.empty() ? "Je n'ai plus de blague en stock." : comp.jokes[esp_random() % comp.jokes.size()]; }
+static std::string joke() { return comp.jokes.empty() ? TR("Je n'ai plus de blague en stock.", "I'm out of jokes.") : comp.jokes[esp_random() % comp.jokes.size()]; }
 static std::string riddle(uint32_t now) {
-  if (comp.riddles.empty()) return "Je n'ai pas de devinette.";
+  if (comp.riddles.empty()) return TR("Je n'ai pas de devinette.", "I have no riddle.");
   const auto &r = comp.riddles[esp_random() % comp.riddles.size()];
   riddleAnswer = r.second; riddleAt = now + 7000;
   return r.first;
@@ -101,7 +102,10 @@ static std::string track, trackTold;
 static uint32_t replyUntil = 0, telWeatherAt = 0, lastFix = 0;
 static Weather telWeather;
 static int telZone = 0, stepsSent = 0;                           // décalage horaire en secondes
-static const char *const REPLIES[] = {"J'arrive", "Je te rappelle", "Ok !", "Pas maintenant"};
+static const char *reply4(int i) {
+  static const char *const FR[] = {"J'arrive", "Je te rappelle", "Ok !", "Pas maintenant"}, *const EN_[] = {"On my way", "I'll call you", "OK!", "Not now"};
+  return (gEnglish ? EN_ : FR)[i & 3];
+}
 static Weather weatherNow() {                                    // le Wi-Fi d'abord, sinon le téléphone
   Weather w = netWeather();
   return !w.known && telWeatherAt && millis() - telWeatherAt < 10800000u ? telWeather : w;
@@ -156,7 +160,7 @@ static void closer(int points) {
   if (!bond.add(points, dayNow)) return;
   prefs.putBytes("lien", &bond, sizeof bond);
   uint32_t now = millis();
-  std::string line = "On se connaît mieux ! Complicité " + std::to_string(bond.level()) + "/5";
+  std::string line = TR("On se connaît mieux ! Complicité ", "We're getting closer! Bond ") + std::to_string(bond.level()) + "/5";
   say(line.c_str(), "content", now);
   shownMove = "saute"; soundPlay("melodie", volume); screenUntil = now + 12000;
 }
@@ -191,7 +195,7 @@ static void trigger(int ev, bool user, const char *text = nullptr) {
   if ((int32_t)(napUntil - now) > 0) {                     // il somnole : seule une secousse ou un toucher le réveille
     if (ev != EV_secoue && ev != EV_tape_douce && ev != EV_caresse && ev != EV_tapes_repetees) return;
     napUntil = 0; lastActivity = now;
-    say("Hmpf ! Je dormais si bien...", "fronces", now);
+    say(TR("Hmpf ! Je dormais si bien...", "Hmpf! I was sleeping so well..."), "fronces", now);
     shownMove = "secoue"; soundPlay("grogne", volume);
     return;
   }
@@ -224,7 +228,7 @@ static void fallAsleep() {
   soundPlay("ronron", volume);
   asleep = true; prefs.putBool("dodo", true); riddleAt = 0; lampUntil = 0; mode = M_NONE; seeking = false;
   sleptAt = now; napUntil = 0; sulking = false; focus.stop();
-  say("Bonne nuit... ne me dérange pas.", "endormi", now);
+  say(TR("Bonne nuit... ne me dérange pas.", "Good night... don't disturb me."), "endormi", now);
   shownUntil = now + 5000; screenUntil = now; lastActivity = now;
   setScreen(true);
 }
@@ -286,13 +290,13 @@ static int printing() {                                  // % pendant le travail
 }
 // « Impression : 47 %, encore 1 h 20 » ; spoken : la version dite à voix haute
 static std::string progressLine(int percent, bool spoken) {
-  std::string line = comp.progress.name + " : " + (jobNow() == JOB_PAUSED ? "en pause à " : "") + std::to_string(percent) + (spoken ? " pour cent" : " %");
+  std::string line = comp.progress.name + " : " + (jobNow() == JOB_PAUSED ? TR("en pause à ", "paused at ") : "") + std::to_string(percent) + (spoken ? TR(" pour cent", " percent") : " %");
   int left = jobMinutes(netHomeTime());
-  if (left > 0) line += ", encore " + durationText(left, spoken);
+  if (left > 0) line += TR(", encore ", ", left: ") + durationText(left, spoken);
   return line;
 }
 static std::string focusLine() {
-  return std::string(focus.rest ? "Pause" : "Concentration") + ", tour " + std::to_string(focus.round) + "/4 : encore " + clockText(focus.left(millis()));
+  return std::string(focus.rest ? "Pause" : "Concentration") + TR(", tour ", ", round ") + std::to_string(focus.round) + TR("/4 : encore ", "/4: left ") + clockText(focus.left(millis()));
 }
 static void startFocus() {
   timer.stop(); focus.start(millis()); danceUntil = 0;
@@ -307,28 +311,28 @@ static void announce(const std::string &line, const char *expression, const char
   if (!screenOn) setScreen(true);
 }
 static std::string parkHere() {
-  if (!here.known) return "Je ne capte pas encore les satellites. Réessaie dehors.";
+  if (!here.known) return TR("Je ne capte pas encore les satellites. Réessaie dehors.", "No satellites yet. Try again outside.");
   car = here; prefs.putBytes("auto", &car, sizeof car);
-  return "C'est noté : la voiture est ici.";
+  return TR("C'est noté : la voiture est ici.", "Got it: the car is here.");
 }
 static bool giveNote(uint32_t now) {
   if (!noteCount(notes)) return false;
-  std::string line = "Un mot pour toi : " + noteTake(notes);
+  std::string line = TR("Un mot pour toi : ", "A note for you: ") + noteTake(notes);
   prefs.putString("mots", notes.c_str());
   say(line.c_str(), "content", now); shownMove = "approche"; shownUntil = now + 4000 + line.size() * 80; screenUntil = shownUntil; soundPlay("chirp", volume);
   return true;
 }
 static std::string setHome() {
-  if (!here.known) return "Je ne capte pas encore les satellites. Essaie près d'une fenêtre.";
+  if (!here.known) return TR("Je ne capte pas encore les satellites. Essaie près d'une fenêtre.", "No satellites yet. Try near a window.");
   home = here; away = Away(); prefs.putBytes("maison", &home, sizeof home);
-  return "C'est noté : ici, c'est chez nous.";
+  return TR("C'est noté : ici, c'est chez nous.", "Got it: this is home.");
 }
 // Deux tapes pendant un minuteur ou une impression : il dit où on en est.
 static bool tellNow(uint32_t now) {
   int percent = printing();
   std::string line, voice;
   if (focus.running) line = voice = focusLine();
-  if (timer.running) { line = "Minuteur : encore " + clockText(timer.left(now)); voice = "Minuteur : encore " + durationText((timer.left(now) + 59) / 60, true); }
+  if (timer.running) { line = TR("Minuteur : encore ", "Timer: left ") + clockText(timer.left(now)); voice = TR("Minuteur : encore ", "Timer: left ") + durationText((timer.left(now) + 59) / 60, true); }
   if (percent >= 0) {
     line += (line.empty() ? "" : ". ") + progressLine(percent, false);
     voice += (voice.empty() ? "" : ". ") + progressLine(percent, true);
@@ -345,9 +349,9 @@ static bool tellMorning(uint32_t now) {
   int percent = printing();
   std::string line = morningLine(weatherNow(), comp.home ? comp.room.name : "", netHomeRoom(), percent >= 0 ? progressLine(percent, false) : "");
   Appointment next = netAppointment();
-  if (comp.home && next.known && next.day == today) line += (line.empty() ? "Bonjour ! " : " ") + appointmentLine(next, today) + ".";
+  if (comp.home && next.known && next.day == today) line += (line.empty() ? TR("Bonjour ! ", "Hello! ") : " ") + appointmentLine(next, today) + ".";
   std::string date = yearNow ? dateLine(comp.dates, yearNow, monthNow, dateNow) : "";
-  if (!date.empty()) line += (line.empty() ? "Bonjour ! " : " ") + date;
+  if (!date.empty()) line += (line.empty() ? TR("Bonjour ! ", "Hello! ") : " ") + date;
   if (line.empty()) return false;
   prefs.putInt("matin", dayNow);
   greeted[0] = dayNow; lastEventAt = now;               // ne pas répéter « bonjour » par-dessus
@@ -375,7 +379,7 @@ static void stopAlarm(uint32_t now) {
   if (asleep) { asleep = false; flipped = false; prefs.putBool("dodo", false); prefs.putBool("pile", false); }
   lastActivity = now; screenUntil = now + 15000;
   setScreen(true);
-  if (!tellMorning(now)) { say("Bonjour ! Bien dormi ?", "content", now); shownMove = "salut"; }
+  if (!tellMorning(now)) { say(TR("Bonjour ! Bien dormi ?", "Hello! Slept well?"), "content", now); shownMove = "salut"; }
 }
 
 static void setMode(int m) {
@@ -387,11 +391,11 @@ static void setMode(int m) {
   setScreen(true); soundPlay("chirp", volume);
 }
 static std::string startRecord(int kind) {
-  if (!micReady()) return "Je n'ai pas d'oreilles sur cette carte.";
-  if (aiBusy() || recording || !recordStart(kind == R_MESSAGE ? VOICE_FILE : nullptr)) return "Une seconde, je suis occupé.";
+  if (!micReady()) return TR("Je n'ai pas d'oreilles sur cette carte.", "I have no ears on this board.");
+  if (aiBusy() || recording || !recordStart(kind == R_MESSAGE ? VOICE_FILE : nullptr)) return TR("Une seconde, je suis occupé.", "One second, I'm busy.");
   uint32_t now = millis();
   menu = false; mode = M_NONE; game = Game(); recording = kind; lastActivity = now; lastCare = now;
-  const char *line = kind == R_MESSAGE ? "Parle, je garde ton message..." : "Parle, je répète !";
+  const char *line = kind == R_MESSAGE ? TR("Parle, je garde ton message...", "Speak, I'll keep your message...") : TR("Parle, je répète !", "Speak, I'll repeat!");
   say(line, "alertes", now); shownUntil = now + 12000; screenUntil = now + 12000; setScreen(true);
   return line;
 }
@@ -401,11 +405,11 @@ static void handleRecord() {
   uint32_t now = millis();
   int kind = recording; recording = R_NONE;
   lastActivity = now; screenUntil = now + 10000;
-  if (!n) { say("Je n'ai rien entendu.", "neutre", now); return; }
+  if (!n) { say(TR("Je n'ai rien entendu.", "I heard nothing."), "neutre", now); return; }
   if (kind == R_PARROT) {                                   // lu plus vite : une petite voix
     soundPcm(pcm, n, 24000, max(volume, 2));
-    say("Coco !", "rire", now); shownMove = "saute"; closer(1);
-  } else { voiceWaiting = true; say("C'est gardé. Deux tapes et je le répète.", "content", now); soundPlay("bip", volume); }
+    say(TR("Coco !", "Polly!"), "rire", now); shownMove = "saute"; closer(1);
+  } else { voiceWaiting = true; say(TR("C'est gardé. Deux tapes et je le répète.", "Saved. Tap twice and I'll repeat it."), "content", now); soundPlay("bip", volume); }
 }
 static bool playMessage(uint32_t now) {
   if (!voiceWaiting) return false;
@@ -418,14 +422,14 @@ static bool playMessage(uint32_t now) {
   LittleFS.remove(VOICE_FILE);
   if (!pcm) return false;
   soundPcm(pcm, n, 16000, max(volume, 3));                 // on l'a demandé : on l'entend même en sourdine
-  say("Un message pour toi !", "content", now); shownMove = "approche"; shownUntil = now + 2000 + n / 16; screenUntil = shownUntil + 3000;
+  say(TR("Un message pour toi !", "A message for you!"), "content", now); shownMove = "approche"; shownUntil = now + 2000 + n / 16; screenUntil = shownUntil + 3000;
   return true;
 }
 static std::string toggleSeek() {
-  if (seeking) { seeking = false; return "J'arrête la partie de chaud-froid."; }
-  if (!here.known) return "Je ne capte pas encore les satellites. Essaie dehors.";
+  if (seeking) { seeking = false; return TR("J'arrête la partie de chaud-froid.", "Ending the hot and cold game."); }
+  if (!here.known) return TR("Je ne capte pas encore les satellites. Essaie dehors.", "No satellites yet. Try outside.");
   seek = Seek(); seek.spot = here; seeking = true; seekAt = millis();
-  return "Cachette notée ! Éloigne-toi puis fais-moi chercher.";
+  return TR("Cachette notée ! Éloigne-toi puis fais-moi chercher.", "Spot saved! Walk away, then make me search.");
 }
 static void ringMe() {
   menu = false; mode = M_NONE; game = Game(); lampUntil = 0; napUntil = 0;
@@ -433,7 +437,7 @@ static void ringMe() {
 }
 static void found(uint32_t now) {
   findUntil = 0; lastActivity = now; screenUntil = now + 8000;
-  say("Ah, te voilà !", asleep ? "endormi" : "content", now); shownMove = "saute";
+  say(TR("Ah, te voilà !", "Ah, there you are!"), asleep ? "endormi" : "content", now); shownMove = "saute";
 }
 static void modeTap(int x, int y, bool moved) {
   if (mode == M_CALL) {                                                 // deux pastilles : rien par accident
@@ -481,7 +485,7 @@ static void phoneMessage(const PhoneMsg &m, uint32_t now) {
       navOpen = true; lastActivity = now;
     }
   } else if (m.kind == PH_CALL) {
-    caller = m.title.empty() ? "Numéro masqué" : cleanText(m.title, 30);
+    caller = m.title.empty() ? TR("Numéro masqué", "Hidden number") : cleanText(m.title, 30);
     menu = false; game = Game(); lampUntil = 0; napUntil = 0; recording = R_NONE; shownUntil = 0; navOpen = false;
     mode = M_CALL; modeAt = callAt = lastActivity = now; callQuiet = false; setScreen(true);
   } else if (m.kind == PH_NOTIFY) {
@@ -497,7 +501,7 @@ static void phoneLink(uint32_t now) {         // à la connexion, puis de temps 
   if (linked && !was) { helloAt = now + 3000; }
   if (!linked && was) { playing = false; gpsAsked = false; if (mode == M_NAV || mode == M_CALL) mode = M_NONE; navOpen = navClosed = false; }
   was = linked;
-  if (linkWatch.feed(linked, now) && telOn && telForget && !asleep) announce("Tu oublies ton téléphone ?", "alertes", "salut", "melodie", 12000);
+  if (linkWatch.feed(linked, now) && telOn && telForget && !asleep) announce(TR("Tu oublies ton téléphone ?", "Forgetting your phone?"), "alertes", "salut", "melodie", 12000);
   if (!linked) return;
   if (helloAt && (int32_t)(now - helloAt) > 0) {
     helloAt = 0; sent = 0;
@@ -535,7 +539,7 @@ static void handlePhone(uint32_t now) {
   if (phoneBusy(now)) return;
   if (const PhoneEvent *e = agenda.due(localNow())) {
     long long left = (e->at - localNow() + 59) / 60;
-    announce("Dans " + std::to_string(left) + " min : " + e->title, "alertes", "toque", "melodie", 15000);
+    announce(TR("Dans ", "In ") + std::to_string(left) + " min : " + e->title, "alertes", "toque", "melodie", 15000);
     return;
   }
   if (!inbox.empty()) {                    // elle attend qu'il ait fini : ni le repas ni le jeu ne sont coupés
@@ -547,7 +551,7 @@ static void handlePhone(uint32_t now) {
     if (m.on) { replyTo = m; replyUntil = shownUntil + 4000; }
     return;
   }
-  if (playing && screenOn && !track.empty() && track != trackTold) { trackTold = track; say(("En écoute : " + track).c_str(), "content", now); }
+  if (playing && screenOn && !track.empty() && track != trackTold) { trackTold = track; say((TR("En écoute : ", "Now playing: ") + track).c_str(), "content", now); }
 }
 static void phoneApply() {
   if (!telPin) { telPin = 100000 + esp_random() % 900000; prefs.putUInt("telPin", telPin); }
@@ -563,55 +567,55 @@ static void startTimer(int minutes) {
 static std::string runCommand(const Command &c) {          // fait ce qui est demandé et dit ce qui a été fait
   if (c.kind == CMD_JOKE) return joke();
   if (c.kind == CMD_RIDDLE) return riddle(millis());
-  if (c.kind == CMD_DIE) return "Le dé : " + std::to_string(1 + esp_random() % 6) + " !";
-  if (c.kind == CMD_COIN) return esp_random() & 1 ? "Face !" : "Pile !";
+  if (c.kind == CMD_DIE) return TR("Le dé : ", "Dice: ") + std::to_string(1 + esp_random() % 6) + " !";
+  if (c.kind == CMD_COIN) return esp_random() & 1 ? TR("Face !", "Heads!") : TR("Pile !", "Tails!");
   if (c.kind == CMD_STEPS) return stepsLine();
-  if (c.kind == CMD_LEVEL) { setMode(M_LEVEL); return "Pose-moi à plat."; }
-  if (c.kind == CMD_BREATH) { setMode(M_BREATH); return "Respire avec moi."; }
-  if (c.kind == CMD_COUNTER) { setMode(M_COUNTER); return "Tape pour compter."; }
+  if (c.kind == CMD_LEVEL) { setMode(M_LEVEL); return TR("Pose-moi à plat.", "Lay me flat."); }
+  if (c.kind == CMD_BREATH) { setMode(M_BREATH); return TR("Respire avec moi.", "Breathe with me."); }
+  if (c.kind == CMD_COUNTER) { setMode(M_COUNTER); return TR("Tape pour compter.", "Tap to count."); }
   if (c.kind == CMD_MESSAGE) return startRecord(R_MESSAGE);
-  if (c.kind == CMD_FIND) { ringMe(); return "Je suis là !"; }
-  if (c.kind == CMD_BALL) { menu = false; mode = M_NONE; gameStart(game, GAME_BALL, millis(), esp_random()); return "Pose ta question, puis secoue-moi."; }
+  if (c.kind == CMD_FIND) { ringMe(); return TR("Je suis là !", "I'm here!"); }
+  if (c.kind == CMD_BALL) { menu = false; mode = M_NONE; gameStart(game, GAME_BALL, millis(), esp_random()); return TR("Pose ta question, puis secoue-moi.", "Ask your question, then shake me."); }
   if (c.kind == CMD_COUNTDOWN) return countLine();
   if (c.kind == CMD_ALARM) { if (!c.minutes) return alarmText(alarmAt(), alarmDays()) + "."; setAlarm(c.minutes, alarmDays() == 2 ? 2 : 1); return alarmText(alarmAt(), alarmDays()) + "."; }
-  if (c.kind == CMD_ALARM_STOP) { setAlarm(alarmAt(), 0); return "Réveil coupé."; }
-  if (c.kind == CMD_LAMP) { lamp(!c.minutes); return c.minutes ? "Veilleuse éteinte." : "Veilleuse allumée pour 30 minutes."; }
+  if (c.kind == CMD_ALARM_STOP) { setAlarm(alarmAt(), 0); return TR("Réveil coupé.", "Alarm off."); }
+  if (c.kind == CMD_LAMP) { lamp(!c.minutes); return c.minutes ? TR("Veilleuse éteinte.", "Night light off.") : TR("Veilleuse allumée pour 30 minutes.", "Night light on for 30 minutes."); }
   if (c.kind == CMD_TIMER) {
-    if (!c.minutes) return "Combien de minutes ?";
+    if (!c.minutes) return TR("Combien de minutes ?", "How many minutes?");
     startTimer(c.minutes);
-    return "C'est parti : " + durationText(c.minutes) + " !";
+    return TR("C'est parti : ", "Here we go: ") + durationText(c.minutes) + " !";
   }
-  if (c.kind == CMD_TIMER_STOP) { bool was = timer.running || timer.ringing; timer.stop(); return was ? "Minuteur arrêté." : "Aucun minuteur en cours."; }
-  if (c.kind == CMD_FOCUS) { startFocus(); return "On s'y met : 25 minutes, puis une pause."; }
-  if (c.kind == CMD_FOCUS_STOP) { bool was = focus.running; focus.stop(); return was ? "Concentration terminée." : "On ne travaillait pas."; }
+  if (c.kind == CMD_TIMER_STOP) { bool was = timer.running || timer.ringing; timer.stop(); return was ? TR("Minuteur arrêté.", "Timer stopped.") : TR("Aucun minuteur en cours.", "No timer running."); }
+  if (c.kind == CMD_FOCUS) { startFocus(); return TR("On s'y met : 25 minutes, puis une pause.", "Let's work: 25 minutes, then a break."); }
+  if (c.kind == CMD_FOCUS_STOP) { bool was = focus.running; focus.stop(); return was ? TR("Concentration terminée.", "Focus over.") : TR("On ne travaillait pas.", "We weren't working."); }
   if (c.kind == CMD_PARK) return parkHere();
   if (c.kind == CMD_HOME_HERE) return setHome();
   if (c.kind == CMD_DAY) return journalLine(dayLog);
-  if (c.kind == CMD_NOTE) return noteKeep(c.item) ? "C'est noté, je le garde." : "J'ai déjà trop de mots en attente.";
-  if (c.kind == CMD_NOTES) { if (!noteCount(notes)) return "Aucun message."; std::string first = noteTake(notes); prefs.putString("mots", notes.c_str()); return first; }
+  if (c.kind == CMD_NOTE) return noteKeep(c.item) ? TR("C'est noté, je le garde.", "Got it, I'll keep it.") : TR("J'ai déjà trop de mots en attente.", "I already hold too many notes.");
+  if (c.kind == CMD_NOTES) { if (!noteCount(notes)) return TR("Aucun message.", "No message."); std::string first = noteTake(notes); prefs.putString("mots", notes.c_str()); return first; }
   if (c.kind == CMD_CAR) return carLine(here, car, course);
   if (c.kind == CMD_AGENDA) {
     if (const PhoneEvent *e = agenda.next(localNow())) {
       int minute = (int)(e->at % 86400 / 60);
       char when[24]; snprintf(when, sizeof when, "%d h %02d", minute / 60, minute % 60);
       if (e->at / 86400 == today) return e->title + " à " + when + ".";
-      return e->title + ", un autre jour à " + when + ".";
+      return e->title + TR(", un autre jour à ", ", another day at ") + when + ".";
     }
-    if (!comp.home || comp.calendar.empty()) return "L'agenda n'est pas réglé.";
+    if (!comp.home || comp.calendar.empty()) return TR("L'agenda n'est pas réglé.", "The calendar isn't set up.");
     std::string line = appointmentLine(netAppointment(), today);
-    return line.empty() ? "Rien de prévu à l'agenda." : line + ".";
+    return line.empty() ? TR("Rien de prévu à l'agenda.", "Nothing on the calendar.") : line + ".";
   }
   if (c.kind == CMD_SHOP) {
-    if (!comp.home || comp.todo.empty()) return "La liste de courses n'est pas réglée.";
+    if (!comp.home || comp.todo.empty()) return TR("La liste de courses n'est pas réglée.", "The shopping list isn't set up.");
     if (*netHomeError()) return netHomeError();
     netTodo(c.item);
-    return "J'ajoute à la liste : " + cleanText(c.item, 60) + ".";
+    return TR("J'ajoute à la liste : ", "Adding to the list: ") + cleanText(c.item, 60) + ".";
   }
-  if (c.kind == CMD_PRINT) { int percent = printing(); return percent >= 0 ? progressLine(percent, false) : "Rien en cours d'impression."; }
-  if (!comp.home || c.entity < 0 || c.entity >= (int)comp.entities.size()) return "La maison n'est pas réglée.";
+  if (c.kind == CMD_PRINT) { int percent = printing(); return percent >= 0 ? progressLine(percent, false) : TR("Rien en cours d'impression.", "Nothing is printing."); }
+  if (!comp.home || c.entity < 0 || c.entity >= (int)comp.entities.size()) return TR("La maison n'est pas réglée.", "Home isn't set up.");
   if (*netHomeError()) return netHomeError();
   netHomeSet(c.entity, c.kind == CMD_ON);
-  return (c.kind == CMD_ON ? "J'allume ou j'ouvre : " : "J'éteins ou je ferme : ") + comp.entities[c.entity].name + ".";
+  return (c.kind == CMD_ON ? TR("J'allume ou j'ouvre : ", "Turning on or opening: ") : TR("J'éteins ou je ferme : ", "Turning off or closing: ")) + comp.entities[c.entity].name + ".";
 }
 static std::string lastReply;
 static void voiceCommand(const std::string &said, uint32_t now) {
@@ -627,8 +631,8 @@ static bool talkTo(const std::string &text) {
   if (!text.empty() && !comp.chat) return false;
   std::string context = comp.chat ? aiSystemPrompt(comp, mood, &needs) : std::string();
   std::string souvenir = memoryLine(memo, today, esp_random());
-  if (comp.chat && !souvenir.empty()) context += " Souvenir : " + souvenir;
-  if (comp.chat && printing() >= 0) context += " Travail en cours sur l'imprimante, '" + comp.progress.name + "' : " + std::to_string(printing()) + " %.";
+  if (comp.chat && !souvenir.empty()) context += TR(" Souvenir : ", " Memory: ") + souvenir;
+  if (comp.chat && printing() >= 0) context += TR(" Travail en cours sur l'imprimante, '", " Current print job, '") + comp.progress.name + "' : " + std::to_string(printing()) + " %.";
   if (!aiAsk(context, text, volume)) return false;
   lastReply.clear(); lastActivity = millis(); menu = false;
   if (!screenOn) setScreen(true);
@@ -641,7 +645,7 @@ static void handleAi(uint32_t now) {
   while (aiPoll(state, text)) {
     if (state == AI_COMMAND) { voiceCommand(text, now); continue; }
     lastActivity = now; screenUntil = now + 30000;
-    say(state == AI_LISTENING ? "J'écoute..." : state == AI_THINKING ? "..." : text.c_str(), state == AI_LISTENING ? "alertes" : "neutre", now);
+    say(state == AI_LISTENING ? TR("J'écoute...", "Listening...") : state == AI_THINKING ? "..." : text.c_str(), state == AI_LISTENING ? "alertes" : "neutre", now);
     if (state == AI_LISTENING || state == AI_THINKING) shownUntil = now + 45000;
     if (state == AI_REPLY) { lastReply = text; shownUntil = now + 6000 + text.size() * 80; nextChatter = now + chatterDelayMs(TALKS[talk]); }
   }
@@ -679,8 +683,11 @@ static std::vector<const HomeAction *> menuActions() {
   if (comp.home) for (const HomeAction &a : comp.homeActions) if (a.on == "menu" && v.size() < 7) v.push_back(&a);
   return v;
 }
-static const char *const VOLUMES[] = {"muet", "très bas", "bas", "moyen", "fort", "très fort"};
-static std::string sleepName() { return SLEEPS[sleepIdx] ? std::to_string(SLEEPS[sleepIdx]) + " min" : "jamais"; }
+static const char *volumeName(int i) {
+  static const char *const FR[] = {"muet", "très bas", "bas", "moyen", "fort", "très fort"}, *const EN_[] = {"mute", "very low", "low", "medium", "loud", "very loud"};
+  return (gEnglish ? EN_ : FR)[i];
+}
+static std::string sleepName() { return SLEEPS[sleepIdx] ? std::to_string(SLEEPS[sleepIdx]) + " min" : TR("jamais", "never"); }
 static void open(int p) { page = p; menuSince = millis(); }
 
 static std::vector<Bubble> bubbles() {
@@ -692,7 +699,7 @@ static std::vector<Bubble> bubbles() {
       if (asleep && id != "dormir" && id != "jauges" && id != "reglages" && id != "maison") continue;   // éteindre la lumière reste possible
       if (id == "parler" && !canTalk()) continue;
       if (id == "fumer" && careList("fumer").empty()) continue;
-      if (id == "dormir" && asleep) add("Réveiller", "m_lumiere", "dormir");
+      if (id == "dormir" && asleep) add(TR("Réveiller", "Wake up"), "m_lumiere", "dormir");
       else if (id == "minuteur" && (timer.running || focus.running)) add(clockText(timer.running ? timer.left(millis()) : focus.left(millis())), "m_minuteur", id);
       else add(m.second, id == "jeu" ? "m_activites" : id == "minuteur" ? "m_outils" : "m_" + id, id);
     }
@@ -701,19 +708,19 @@ static std::vector<Bubble> bubbles() {
     size_t per = list.size() > 8 ? 7 : 8;
     if (part * per >= list.size()) part = 0;
     for (size_t i = part * per; i < list.size() && i < (part + 1) * per; i++) r.push_back({list[i]->name, "i_" + list[i]->id, "objet", list[i], nullptr, "", false, -1});
-    if (list.size() > 8) r.push_back({"Suite " + std::to_string(part + 1) + "/" + std::to_string((list.size() + per - 1) / per), "", "suite", nullptr, nullptr, "»", false, -1});
+    if (list.size() > 8) r.push_back({TR("Suite ", "More ") + std::to_string(part + 1) + "/" + std::to_string((list.size() + per - 1) / per), "", "suite", nullptr, nullptr, "»", false, -1});
   } else if (page == P_SETTINGS) {
-    add("Lumière " + std::to_string(bright), "m_lumiere", "lumiere");
-    add(std::string("Son ") + VOLUMES[volume], "m_son", "son");
-    add("Veille " + sleepName(), "m_veille", "veille");
+    add(TR("Lumière ", "Light ") + std::to_string(bright), "m_lumiere", "lumiere");
+    add(std::string(TR("Son ", "Sound ")) + volumeName(volume), "m_son", "son");
+    add(TR("Veille ", "Sleep ") + sleepName(), "m_veille", "veille");
     add(TALKS[talk], "m_bavardage", "bavardage");
     add("Wi-Fi", "m_wifi", "wifi");
-    add("Recevoir", "m_recevoir", "recevoir");
-    static const char *const DRESS[] = {"Au naturel", "De saison", "Noël", "Halloween"};
+    add(TR("Recevoir", "Receive"), "m_recevoir", "recevoir");
+    static const char *const DRESS[] = {TR("Au naturel", "No costume"), TR("De saison", "Seasonal"), TR("Noël", "Xmas"), "Halloween"};
     add(DRESS[constrain(costumeChoice(), 0, 3)], "m_costume", "costume");
-    add("Lieux", "m_lieux", "lieux");
-    add("Capteurs", "m_capteurs", "diag");
-    add("À propos", "m_apropos", "apropos");
+    add(TR("Lieux", "Places"), "m_lieux", "lieux");
+    add(TR("Capteurs", "Sensors"), "m_capteurs", "diag");
+    add(TR("À propos", "About"), "m_apropos", "apropos");
   } else if (page == P_HOME) {
     std::vector<Bubble> all;                               // les entités, puis les boutons (webhooks) du Studio
     for (size_t i = 0; comp.home && i < comp.entities.size(); i++) {
@@ -728,71 +735,71 @@ static std::vector<Bubble> bubbles() {
     size_t per = all.size() > 8 ? 7 : 8;
     if (part * per >= all.size()) part = 0;
     for (size_t i = part * per; i < all.size() && i < (part + 1) * per; i++) r.push_back(all[i]);
-    if (all.size() > 8) r.push_back({"Suite " + std::to_string(part + 1) + "/" + std::to_string((all.size() + per - 1) / per), "", "suite", nullptr, nullptr, "»", false, -1});
+    if (all.size() > 8) r.push_back({TR("Suite ", "More ") + std::to_string(part + 1) + "/" + std::to_string((all.size() + per - 1) / per), "", "suite", nullptr, nullptr, "»", false, -1});
   } else if (page == P_TOOLS) {                            // sept outils par page, puis « Suite »
-    add("Minuteur", "m_minuteur", "compte");
-    add("Réveil", "m_reveil", "reveil");
-    add("Veilleuse", "m_veilleuse", "veilleuse");
-    if (!comp.jokes.empty()) add("Blague", "m_blague", "blague");
-    if (!comp.riddles.empty()) add("Devinette", "m_devinette", "devinette");
-    add("Dé", "m_de", "de");
-    add("Pile ou face", "m_piece", "piece");
-    add("Pas", "m_pas", "pas");
+    add(TR("Minuteur", "Timer"), "m_minuteur", "compte");
+    add(TR("Réveil", "Alarm"), "m_reveil", "reveil");
+    add(TR("Veilleuse", "Night light"), "m_veilleuse", "veilleuse");
+    if (!comp.jokes.empty()) add(TR("Blague", "Joke"), "m_blague", "blague");
+    if (!comp.riddles.empty()) add(TR("Devinette", "Riddle"), "m_devinette", "devinette");
+    add(TR("Dé", "Dice"), "m_de", "de");
+    add(TR("Pile ou face", "Coin flip"), "m_piece", "piece");
+    add(TR("Pas", "Steps"), "m_pas", "pas");
     if (!comp.dates.empty()) add("Dates", "m_dates", "dates");
-    add("Niveau", "m_niveau", "niveau");
-    add("Respirer", "m_respirer", "respirer");
-    add("Compteur", "m_compteur", "compteur");
+    add(TR("Niveau", "Level"), "m_niveau", "niveau");
+    add(TR("Respirer", "Breathe"), "m_respirer", "respirer");
+    add(TR("Compteur", "Counter"), "m_compteur", "compteur");
     if (micReady()) add("Message", "m_message", "message");
-    add("Téléphone", "m_telephone", "telephone");
+    add(TR("Téléphone", "Phone"), "m_telephone", "telephone");
     if (r.size() > 8) {
       std::vector<Bubble> all;
       all.swap(r);
       size_t per = 7;
       if (part * per >= all.size()) part = 0;
       for (size_t i = part * per; i < all.size() && i < (part + 1) * per; i++) r.push_back(all[i]);
-      r.push_back({"Suite " + std::to_string(part + 1) + "/" + std::to_string((all.size() + per - 1) / per), "", "suite", nullptr, nullptr, "»", false, -1});
+      r.push_back({TR("Suite ", "More ") + std::to_string(part + 1) + "/" + std::to_string((all.size() + per - 1) / per), "", "suite", nullptr, nullptr, "»", false, -1});
     }
   } else if (page == P_PHONE) {
-    add(telOn ? "Activé" : "Coupé", "m_telephone", "tel");
-    r.push_back({telText ? "Texte visible" : "Texte caché", "", "teltxt", nullptr, nullptr, "T", telText, -1});
+    add(telOn ? TR("Activé", "On") : TR("Coupé", "Off"), "m_telephone", "tel");
+    r.push_back({telText ? TR("Texte visible", "Text shown") : TR("Texte caché", "Text hidden"), "", "teltxt", nullptr, nullptr, "T", telText, -1});
     if (phoneLinked()) {
-      r.push_back({"Le faire sonner", "", "telsonne", nullptr, nullptr, "!", false, -1});
-      r.push_back({"Musique", "", "telmusique", nullptr, nullptr, "M", playing, -1});
+      r.push_back({TR("Le faire sonner", "Ring it"), "", "telsonne", nullptr, nullptr, "!", false, -1});
+      r.push_back({TR("Musique", "Music"), "", "telmusique", nullptr, nullptr, "M", playing, -1});
       r.push_back({"Actions", "", "telactions", nullptr, nullptr, "A", false, -1});
     }
-    r.push_back({"Alerte oubli", "", "teloubli2", nullptr, nullptr, "?", telForget, -1});
-    r.push_back({"GPS du tél.", "", "telgps", nullptr, nullptr, "G", telGps, -1});
-    r.push_back({"Oublier", "", "teloubli", nullptr, nullptr, "x", false, -1});
+    r.push_back({TR("Alerte oubli", "Left-behind"), "", "teloubli2", nullptr, nullptr, "?", telForget, -1});
+    r.push_back({TR("GPS du tél.", "Phone GPS"), "", "telgps", nullptr, nullptr, "G", telGps, -1});
+    r.push_back({TR("Oublier", "Forget"), "", "teloubli", nullptr, nullptr, "x", false, -1});
   } else if (page == P_MUSIC) {
-    r.push_back({"Précédent", "", "mu:previous", nullptr, nullptr, "«", false, -1});
-    r.push_back({playing ? "Pause" : "Lecture", "", playing ? "mu:pause" : "mu:play", nullptr, nullptr, playing ? "||" : ">", playing, -1});
-    r.push_back({"Suivant", "", "mu:next", nullptr, nullptr, "»", false, -1});
+    r.push_back({TR("Précédent", "Previous"), "", "mu:previous", nullptr, nullptr, "«", false, -1});
+    r.push_back({playing ? "Pause" : TR("Lecture", "Play"), "", playing ? "mu:pause" : "mu:play", nullptr, nullptr, playing ? "||" : ">", playing, -1});
+    r.push_back({TR("Suivant", "Next"), "", "mu:next", nullptr, nullptr, "»", false, -1});
     r.push_back({"Volume -", "", "mu:volumedown", nullptr, nullptr, "-", false, -1});
     r.push_back({"Volume +", "", "mu:volumeup", nullptr, nullptr, "+", false, -1});
   } else if (page == P_PHACT) {
-    r.push_back({"Lampe", "", "in:LAMPE", nullptr, nullptr, "L", false, -1});
-    r.push_back({"Silencieux", "", "in:SILENCE", nullptr, nullptr, "S", false, -1});
+    r.push_back({TR("Lampe", "Torch"), "", "in:LAMPE", nullptr, nullptr, "L", false, -1});
+    r.push_back({TR("Silencieux", "Silent"), "", "in:SILENCE", nullptr, nullptr, "S", false, -1});
     r.push_back({"Photo", "", "in:PHOTO", nullptr, nullptr, "P", false, -1});
   } else if (page == P_REPLY) {
-    for (int i = 0; i < 4; i++) r.push_back({REPLIES[i], "", "rep:" + std::to_string(i), nullptr, nullptr, std::to_string(i + 1), false, -1});
+    for (int i = 0; i < 4; i++) r.push_back({reply4(i), "", "rep:" + std::to_string(i), nullptr, nullptr, std::to_string(i + 1), false, -1});
   } else if (page == P_ALARM) {
     r.push_back({"-1 h", "", "h-", nullptr, nullptr, "-", false, -1});
     r.push_back({"+1 h", "", "h+", nullptr, nullptr, "+", false, -1});
     r.push_back({"-5 min", "", "m-", nullptr, nullptr, "-", false, -1});
     int days = alarmDays();
-    r.push_back({days == 0 ? "Coupé" : days == 1 ? "Chaque jour" : "En semaine", "m_reveil", "jours", nullptr, nullptr, "", days > 0, -1});
+    r.push_back({days == 0 ? TR("Coupé", "Off") : days == 1 ? TR("Chaque jour", "Every day") : TR("En semaine", "Weekdays"), "m_reveil", "jours", nullptr, nullptr, "", days > 0, -1});
     r.push_back({"+5 min", "", "m+", nullptr, nullptr, "+", false, -1});
   } else if (page == P_TIMER) {
-    if (timer.running) add("Arrêter", "m_minuteur", "arreter");
-    else if (focus.running) add("Arrêter", "m_minuteur", "finir");
+    if (timer.running) add(TR("Arrêter", "Stop"), "m_minuteur", "arreter");
+    else if (focus.running) add(TR("Arrêter", "Stop"), "m_minuteur", "finir");
     else {
       r.push_back({"", "", "moins", nullptr, nullptr, "-", false, -1});
-      add("Lancer", "m_minuteur", "lancer");
+      add(TR("Lancer", "Start"), "m_minuteur", "lancer");
       r.push_back({"", "", "plus", nullptr, nullptr, "+", false, -1});
     }
   } else if (page == P_PLACES) {
-    r.push_back({"Garer ici", "", "garer", nullptr, nullptr, "P", false, -1});
-    r.push_back({"Chez moi", "m_maison", "chezmoi", nullptr, nullptr, "M", false, -1});
+    r.push_back({TR("Garer ici", "Park here"), "", "garer", nullptr, nullptr, "P", false, -1});
+    r.push_back({TR("Chez moi", "My home"), "m_maison", "chezmoi", nullptr, nullptr, "M", false, -1});
   } else if (page == P_ADJUST) {
     r.push_back({"", "", "moins", nullptr, nullptr, "-", false, -1});
     r.push_back({"", "", "plus", nullptr, nullptr, "+", false, -1});
@@ -810,7 +817,7 @@ static std::vector<Spot> spotsFor(size_t n) {
 
 static const std::string &oneOf(const std::vector<std::string> &v, const std::string &other) { return v.empty() ? other : v[esp_random() % v.size()]; }
 static std::string stateLine() {                      // ce qu'il raconte quand il a bu ou qu'il plane
-  static const std::string hips = "Hips !", hehe = "Hé hé...";
+  static const std::string hips = TR("Hips !", "Hic!"), hehe = TR("Hé hé...", "Heh heh...");
   return needs.high && needs.herbe >= needs.alcool ? oneOf(comp.high, hehe) : needs.drunk ? oneOf(comp.drunk, hips) : oneOf(comp.high, hehe);
 }
 static void give(const Care &c) {
@@ -831,7 +838,7 @@ static void give(const Care &c) {
   }
   bool was = needs.drunk || needs.high;
   int before = bond.level();
-  if (!needsGive(needs, mood, c)) { say(c.cat == "manger" ? "Non merci, je n'ai plus faim." : "Non merci, je n'ai pas soif.", "neutre", now); return; }
+  if (!needsGive(needs, mood, c)) { say(c.cat == "manger" ? TR("Non merci, je n'ai plus faim.", "No thanks, I'm full.") : TR("Non merci, je n'ai pas soif.", "No thanks, I'm not thirsty."), "neutre", now); return; }
   bool fresh = (needs.drunk || needs.high) && !was;
   std::string line = fresh ? stateLine() : c.text;
   say(line.c_str(), c.expression, now);
@@ -850,7 +857,7 @@ static void drawGauges() {
   if (hourNow >= 0 && w.known) snprintf(top, sizeof top, "%02d:%02d  %d° %s", hourNow, minuteNow, (int)lroundf(w.temp), weatherName(w.sky));
   else if (hourNow >= 0) snprintf(top, sizeof top, "%02d:%02d", hourNow, minuteNow);
   if (*top) drawCentered(top, 46, comp.accent);
-  const char *names[] = {"Bonheur", "Humeur", "Faim", "Soif"};
+  const char *names[] = {TR("Bonheur", "Happiness"), TR("Humeur", "Mood"), TR("Faim", "Hunger"), TR("Soif", "Thirst")};
   const int v[] = {needs.bonheur, mood.g[1], needs.faim, needs.soif};
   const char *icons[] = {"g_bonheur", "g_humeur", "g_faim", "g_soif"};
   for (int i = 0; i < 4; i++) {
@@ -861,17 +868,17 @@ static void drawGauges() {
     canvas->drawRoundRect(93, y + 12, 280, 24, 12, comp.accent);
     if (v[i] > 2) canvas->fillRoundRect(97, y + 16, 272 * v[i] / 100, 16, 8, bad ? RGB565(230, 70, 60) : comp.accent);
   }
-  if (needs.high) drawCentered(needs.drunk ? "Ivre et il plane !" : "Il plane !", 420, RGB565(110, 210, 90));
-  else if (needs.alcool > 0) drawCentered(needs.drunk ? "Il a trop bu !" : "Il a bu un coup", 420, RGB565(240, 170, 20));
-  else drawCentered(("Complicité " + std::to_string(bond.level()) + "/5").c_str(), 420, 0x8410);
+  if (needs.high) drawCentered(needs.drunk ? TR("Ivre et il plane !", "Drunk and high!") : TR("Il plane !", "High!"), 420, RGB565(110, 210, 90));
+  else if (needs.alcool > 0) drawCentered(needs.drunk ? TR("Il a trop bu !", "Too much to drink!") : TR("Il a bu un coup", "Had a drink"), 420, RGB565(240, 170, 20));
+  else drawCentered((TR("Complicité ", "Bond ") + std::to_string(bond.level()) + "/5").c_str(), 420, 0x8410);
 }
 static void drawAdjust() {
-  const char *titles[] = {"Luminosité", "Son", "Mise en veille"};
-  std::string value = adjusting == A_LIGHT ? std::to_string(bright * 10) + " %" : adjusting == A_SOUND ? VOLUMES[volume] : sleepName();
+  const char *titles[] = {TR("Luminosité", "Brightness"), TR("Son", "Sound"), TR("Mise en veille", "Screen sleep")};
+  std::string value = adjusting == A_LIGHT ? std::to_string(bright * 10) + " %" : adjusting == A_SOUND ? volumeName(volume) : sleepName();
   int level = adjusting == A_LIGHT ? bright - 1 : adjusting == A_SOUND ? volume : sleepIdx, levels = adjusting == A_LIGHT ? 10 : adjusting == A_SOUND ? 6 : SLEEP_COUNT;
   drawCentered(titles[adjusting], 100, comp.accent);
   drawCentered(value.c_str(), 258, RGB565_WHITE);
-  if (adjusting == A_SLEEP) drawCentered(SLEEPS[sleepIdx] ? "sans le toucher" : "écran toujours allumé", 290, 0x8410);
+  if (adjusting == A_SLEEP) drawCentered(SLEEPS[sleepIdx] ? TR("sans le toucher", "without touch") : TR("écran toujours allumé", "screen always on"), 290, 0x8410);
   for (int i = 0; i < levels; i++) {
     int x = 233 + (2 * i - (levels - 1)) * 11;
     if (i <= level) canvas->fillCircle(x, 340, 8, comp.accent); else canvas->drawCircle(x, 340, 8, comp.accent);
@@ -887,7 +894,7 @@ static void drawTimer() {
     if (end > 360) canvas->fillArc(233, 233, 232, 222, 0, end - 360, RGB565(170, 120, 255));
     drawCentered(focus.rest ? "Pause" : "Concentration", 96, comp.accent);
     drawCentered(clockText(left).c_str(), 170, RGB565_WHITE);
-    drawCentered(("tour " + std::to_string(focus.round) + "/4").c_str(), 205, 0x8410);
+    drawCentered((TR("tour ", "round ") + std::to_string(focus.round) + "/4").c_str(), 205, 0x8410);
     return;
   }
   int seconds = timer.running ? timer.left(now) : timer.minutes * 60;
@@ -896,24 +903,24 @@ static void drawTimer() {
   float end = 270 + 360 * part;                            // part du haut, sens des aiguilles
   canvas->fillArc(233, 233, 232, 222, 270, end > 360 ? 360 : end, comp.accent);
   if (end > 360) canvas->fillArc(233, 233, 232, 222, 0, end - 360, comp.accent);
-  if (timer.running) drawCentered("Minuteur", 96, comp.accent); else drawPill("Concentration", 96, comp.accent);
+  if (timer.running) drawCentered(TR("Minuteur", "Timer"), 96, comp.accent); else drawPill("Concentration", 96, comp.accent);
   drawCentered(timer.running ? clockText(seconds).c_str() : durationText(timer.minutes).c_str(), 170, RGB565_WHITE);
-  if (!timer.running) drawCentered("glisse sur le bord", 205, 0x8410);
+  if (!timer.running) drawCentered(TR("glisse sur le bord", "slide along the edge"), 205, 0x8410);
 }
 // Écran « Capteurs » : pour vérifier sur la vraie carte que tout répond (et dans quel sens ça penche).
 static void drawDiag() {
   char b[64];
-  drawCentered("Capteurs", 52, comp.accent);
-  if (hasImu) snprintf(b, sizeof b, "Penche x %+.2f  y %+.2f  z %+.2f", accX, accY, accZ); else snprintf(b, sizeof b, "Accéléromètre absent");
+  drawCentered(TR("Capteurs", "Sensors"), 52, comp.accent);
+  if (hasImu) snprintf(b, sizeof b, TR("Penche x %+.2f  y %+.2f  z %+.2f", "Tilt x %+.2f  y %+.2f  z %+.2f"), accX, accY, accZ); else snprintf(b, sizeof b, TR("Accéléromètre absent", "No accelerometer"));
   drawCentered(b, 100, RGB565_WHITE);
   canvas->drawCircle(233, 205, 62, comp.accent);           // la bille doit rouler vers le côté qu'on baisse
   canvas->fillCircle(233 + lroundf(constrain(accX, -1.0f, 1.0f) * 52), 205 + lroundf(constrain(accY, -1.0f, 1.0f) * 52), 10, RGB565_WHITE);
-  snprintf(b, sizeof b, "Micro %.3f", micNow);
+  snprintf(b, sizeof b, TR("Micro %.3f", "Mic %.3f"), micNow);
   drawCentered(b, 286, RGB565_WHITE);
   canvas->fillRect(133, 304, (int)constrain(micNow * 600, 0.0f, 200.0f), 8, comp.accent);
-  if (here.known) snprintf(b, sizeof b, "GPS %.4f  %.4f", (double)here.lat, (double)here.lon); else snprintf(b, sizeof b, "GPS : pas de satellites");
+  if (here.known) snprintf(b, sizeof b, "GPS %.4f  %.4f", (double)here.lat, (double)here.lon); else snprintf(b, sizeof b, TR("GPS : pas de satellites", "GPS: no satellites"));
   drawCentered(b, 326, RGB565_WHITE);
-  if (gPow.pct >= 0) snprintf(b, sizeof b, "Batterie %d %%%s", gPow.pct, gPow.usb ? " (USB)" : ""); else snprintf(b, sizeof b, "Batterie ?");
+  if (gPow.pct >= 0) snprintf(b, sizeof b, TR("Batterie %d %%%s", "Battery %d %%%s"), gPow.pct, gPow.usb ? " (USB)" : ""); else snprintf(b, sizeof b, TR("Batterie ?", "Battery ?"));
   drawCentered(b, 356, RGB565_WHITE);
   drawCentered(netLabel().c_str(), 386, 0x8410);
 }
@@ -936,17 +943,17 @@ static void drawMode(uint32_t now) {
     drawArrow(nav.app, 233, 112, comp.accent);
     drawCentered(distanceText(nav.body).c_str(), 210, RGB565_WHITE);
     drawCentered(nav.title.c_str(), 372, RGB565_WHITE);
-    if (!nav.tel.empty()) drawCentered(("Arrivée " + nav.tel).c_str(), 398, 0x8410);
-    drawPill("Fermer", 436, comp.accent);
+    if (!nav.tel.empty()) drawCentered((TR("Arrivée ", "Arrival ") + nav.tel).c_str(), 398, 0x8410);
+    drawPill(TR("Fermer", "Close"), 436, comp.accent);
     return;
   }
   if (mode == M_CALL) {
     stage.zoom = 0.4f; stage.y = -15;
     drawFace(comp, "grands_ouverts", now, "saute", now - callAt, false);
-    drawCentered("Appel", 56, comp.accent);
+    drawCentered(TR("Appel", "Call"), 56, comp.accent);
     drawCentered(caller.c_str(), 310, RGB565_WHITE);
-    drawPill("Silence", 366, comp.accent);
-    drawPill("Refuser", 426, RGB565(230, 70, 60));
+    drawPill(TR("Silence", "Mute"), 366, comp.accent);
+    drawPill(TR("Refuser", "Decline"), 426, RGB565(230, 70, 60));
     return;
   }
   if (mode == M_LEVEL) {                                   // il est la bulle : il monte du côté le plus haut
@@ -957,27 +964,27 @@ static void drawMode(uint32_t now) {
     drawFace(comp, flat ? "content" : "concentres", now, "immobile", 0, false);
     canvas->drawCircle(233, 233, 138, 0x4208); canvas->drawCircle(233, 233, 62, c); canvas->drawCircle(233, 233, 63, c);
     char t[40]; snprintf(t, sizeof t, "%.1f°   %.1f°", fabsf(ax), fabsf(ay));
-    drawCentered(flat ? "À plat !" : "Niveau", 60, c);
+    drawCentered(flat ? TR("À plat !", "Level!") : TR("Niveau", "Level"), 60, c);
     drawCentered(t, 390, RGB565_WHITE);
   } else if (mode == M_BREATH) {
     uint32_t t = now - modeAt;
-    if (t >= BREATH_MS) { mode = M_NONE; say("Voilà. On se sent mieux, non ?", "fermes_souriants", now); shownUntil = now + 6000; screenUntil = now + 9000; soundPlay("melodie", volume); closer(1); return; }
+    if (t >= BREATH_MS) { mode = M_NONE; say(TR("Voilà. On se sent mieux, non ?", "There. Better, right?"), "fermes_souriants", now); shownUntil = now + 6000; screenUntil = now + 9000; soundPlay("melodie", volume); closer(1); return; }
     bool in; float size; breathAt(t, in, size);
     int radius = 90 + (int)(90 * size);
     stage.zoom = 0.36f;
     drawFace(comp, "fermes_souriants", now, "immobile", 0, false);
     for (int i = 0; i < 5; i++) canvas->drawCircle(233, 233, radius - i, comp.accent);
-    drawCentered(in ? "Inspire..." : "Expire...", 80, RGB565_WHITE);
+    drawCentered(in ? TR("Inspire...", "Breathe in...") : TR("Expire...", "Breathe out..."), 80, RGB565_WHITE);
     drawCentered(clockText((BREATH_MS - t + 999) / 1000).c_str(), 392, 0x8410);
   } else {
     canvas->drawCircle(233, 233, 229, comp.accent);
-    drawPill("Zéro", 56, comp.accent);
+    drawPill(TR("Zéro", "Reset"), 56, comp.accent);
     char t[8]; snprintf(t, sizeof t, "%d", counter);
     drawBig(t, 262, RGB565_WHITE);
-    drawCentered("tape : +1", 320, 0x8410);
-    drawCentered("glisse : -1", 350, 0x8410);
+    drawCentered(TR("tape : +1", "tap: +1"), 320, 0x8410);
+    drawCentered(TR("glisse : -1", "swipe: -1"), 350, 0x8410);
   }
-  drawPill("Fermer", 436, comp.accent);
+  drawPill(TR("Fermer", "Close"), 436, comp.accent);
 }
 static void drawMenu() {
   if (page == P_GAUGES) { drawGauges(); return; }
@@ -990,49 +997,51 @@ static void drawMenu() {
   for (size_t i = 0; i < list.size() && i < spots.size(); i++) drawBubble(spots[i], list[i].icon, list[i].mark.c_str(), list[i].label, room, comp.accent, grow, list[i].lit);
   if (page == P_HOME && *netHomeError() && !comp.entities.empty()) drawCentered(netHomeError(), 52, RGB565(240, 170, 20));
   if (page == P_HOME && list.empty()) {                    // la bulle est toujours là : on dit quoi faire quand il n'y a rien
-    drawCentered(comp.home ? "Aucune entité" : "Maison désactivée", 190, RGB565_WHITE);
-    drawCentered("Dans le Studio,", 240, 0x8410);
-    drawCentered(comp.home ? "onglet Maison, + Entité" : "onglet Maison, Activé", 272, 0x8410);
+    drawCentered(comp.home ? TR("Aucune entité", "No entity") : TR("Maison désactivée", "Home disabled"), 190, RGB565_WHITE);
+    drawCentered(TR("Dans le Studio,", "In the Studio,"), 240, 0x8410);
+    drawCentered(comp.home ? TR("onglet Maison, + Entité", "Home tab, + Entity") : TR("onglet Maison, Activé", "Home tab, Enabled"), 272, 0x8410);
   }
   if (page == P_ADJUST) drawAdjust();
   if (page == P_ALARM) {
     char t[8]; snprintf(t, sizeof t, "%02d:%02d", alarmAt() / 60, alarmAt() % 60);
-    drawCentered("Réveil", 80, comp.accent);
+    drawCentered(TR("Réveil", "Alarm"), 80, comp.accent);
     drawCentered(t, 198, alarmDays() ? RGB565_WHITE : 0x8410);
-    if (hourNow < 0) drawCentered("heure inconnue", 232, RGB565(240, 170, 20));
+    if (hourNow < 0) drawCentered(TR("heure inconnue", "unknown time"), 232, RGB565(240, 170, 20));
   }
   if (page == P_PLACES) {                                  // les distances se mettent à jour en marchant
-    std::string line = car.known ? carLine(here, car, course) : "Aucune place enregistrée";
+    std::string line = car.known ? carLine(here, car, course) : TR("Aucune place enregistrée", "No parking saved");
     size_t cut = line.find(", ");
-    drawCentered("Voiture", 90, comp.accent);
+    drawCentered(TR("Voiture", "Car"), 90, comp.accent);
     drawCentered(line.substr(0, cut).c_str(), 130, RGB565_WHITE);
     if (cut != std::string::npos) drawCentered(line.substr(cut + 2).c_str(), 162, RGB565_WHITE);
     char far[40];
-    if (!home.known) snprintf(far, sizeof far, "Maison non enregistrée");
-    else if (!here.known) snprintf(far, sizeof far, "Maison enregistrée");
-    else snprintf(far, sizeof far, "Maison à %d m", (int)lroundf(distanceM(home, here)));
+    if (!home.known) snprintf(far, sizeof far, TR("Maison non enregistrée", "Home not saved"));
+    else if (!here.known) snprintf(far, sizeof far, TR("Maison enregistrée", "Home saved"));
+    else snprintf(far, sizeof far, TR("Maison à %d m", "Home %d m away"), (int)lroundf(distanceM(home, here)));
     drawCentered(far, 210, 0x8410);
   }
   if (page == P_DIAG) drawDiag();
   if (page == P_ABOUT) {
-    drawCentered("Studio Compagnon", 160, comp.accent);
+    drawCentered("Porthole Pal", 120, comp.accent);
+    drawCentered("Version " FW_VERSION, 160, 0x8410);
+    drawPill(TR("Mettre à jour", "Update"), 366, comp.accent);
     drawCentered("© 2026", 215, RGB565_WHITE);
     drawCentered("RaphaelGrj - R-Bot", 250, RGB565_WHITE);
-    drawCentered("Tous droits réservés", 305, 0x8410);
+    drawCentered(TR("Tous droits réservés", "All rights reserved"), 305, 0x8410);
   }
   if (page == P_PHONE) {
-    std::string top = !telOn ? "Bluetooth coupé" : phoneLinked() ? "Téléphone relié" : "Code : " + std::to_string(telPin);
+    std::string top = !telOn ? TR("Bluetooth coupé", "Bluetooth off") : phoneLinked() ? TR("Téléphone relié", "Phone linked") : std::string(TR("Code : ", "Code: ")) + std::to_string(telPin);
     drawCentered(top.c_str(), 46, telOn && !phoneLinked() ? RGB565_WHITE : 0x8410);
   }
-  if (page == P_MUSIC) drawCentered(track.empty() ? "Musique" : track.c_str(), 60, RGB565_WHITE);
-  if (page == P_PHACT) drawCentered("Sur le téléphone", 60, comp.accent);
-  if (page == P_REPLY) drawCentered("Répondre", 60, comp.accent);
+  if (page == P_MUSIC) drawCentered(track.empty() ? TR("Musique", "Music") : track.c_str(), 60, RGB565_WHITE);
+  if (page == P_PHACT) drawCentered(TR("Sur le téléphone", "On your phone"), 60, comp.accent);
+  if (page == P_REPLY) drawCentered(TR("Répondre", "Reply"), 60, comp.accent);
   if (page == P_SETTINGS) {
     std::string top = netLabel();                          // une seule ligne : dessous, ce sont les bulles
     if (gPow.pct >= 0) { char p[16]; snprintf(p, sizeof p, " · %d %%", gPow.pct); top += p; }
     drawCentered(top.c_str(), 46, 0x8410);
   }
-  drawPill(page == P_ROOT ? "Fermer" : "Retour", 436, comp.accent);
+  drawPill(page == P_ROOT ? TR("Fermer", "Close") : TR("Retour", "Back"), 436, comp.accent);
 }
 static void adjust(int way) {
   if (adjusting == A_LIGHT) { bright = constrain(bright + way, 1, 10); prefs.putUChar("bright2", bright); setScreen(true); }
@@ -1046,7 +1055,15 @@ static void menuTap(int x, int y) {
     return;
   }
   if (page == P_TIMER && !timer.running && !focus.running && abs(y - 96) < 26 && abs(x - 233) < 100) {
-    startFocus(); menu = false; say("On s'y met : 25 minutes, puis une pause.", "concentres", millis()); soundPlay("chirp", volume); screenUntil = millis() + 8000; return;
+    startFocus(); menu = false; say(TR("On s'y met : 25 minutes, puis une pause.", "Let's work: 25 minutes, then a break."), "concentres", millis()); soundPlay("chirp", volume); screenUntil = millis() + 8000; return;
+  }
+  if (page == P_ABOUT && abs(y - 366) < 28 && abs(x - 233) < 110 && !aiBusy()) {   // mise à jour du programme
+    if (moodDirty) saveMood();
+    const char *why = otaRun(showStatus);
+    if (!why) { showStatus(TR("Mis à jour !", "Updated!")); delay(1500); ESP.restart(); }
+    showStatus(why); delay(2500);
+    lastActivity = menuSince = millis(); screenUntil = lastActivity + 8000;
+    return;
   }
   auto list = bubbles();
   int k = bubbleHit(spotsFor(list.size()), x, y);
@@ -1060,7 +1077,7 @@ static void menuTap(int x, int y) {
   else if (act == "dormir") { if (asleep) wakeUp(); else fallAsleep(); }
   else if (act == "parler") {
     menu = false;
-    if (!talkTo("")) say(WiFi.status() == WL_CONNECTED ? "Mes oreilles ne sont pas réglées." : "Je n'ai pas de Wi-Fi.", "neutre", millis());
+    if (!talkTo("")) say(WiFi.status() == WL_CONNECTED ? TR("Mes oreilles ne sont pas réglées.", "My ears aren't set up.") : TR("Je n'ai pas de Wi-Fi.", "I have no Wi-Fi."), "neutre", millis());
   }
   else if (act == "lumiere") { adjusting = A_LIGHT; open(P_ADJUST); }
   else if (act == "son") { adjusting = A_SOUND; open(P_ADJUST); }
@@ -1084,9 +1101,9 @@ static void menuTap(int x, int y) {
   else if (act.rfind("mu:", 0) == 0) { phoneJson("\"t\":\"music\",\"n\":\"" + act.substr(3) + "\""); soundPlay("bip", volume); }
   else if (act.rfind("in:", 0) == 0) { phoneJson("\"t\":\"intent\",\"target\":\"broadcastreceiver\",\"action\":\"fr.rbot.compagnon." + act.substr(3) + "\""); soundPlay("bip", volume); }
   else if (act.rfind("rep:", 0) == 0) {
-    std::string msg = REPLIES[atoi(act.c_str() + 4) % 4];
+    std::string msg = reply4(atoi(act.c_str() + 4));
     phoneJson("\"t\":\"notify\",\"n\":\"REPLY\",\"id\":" + std::to_string(replyTo.id) + (replyTo.tel.empty() ? "" : ",\"tel\":\"" + cleanText(replyTo.tel, 30) + "\"") + ",\"msg\":\"" + msg + "\"");
-    menu = false; say(("Envoyé : " + msg).c_str(), "content", millis()); soundPlay("chirp", volume);
+    menu = false; say((TR("Envoyé : ", "Sent: ") + msg).c_str(), "content", millis()); soundPlay("chirp", volume);
   }
   else if (act == "teloubli") { phoneForget(); linkWatch = LinkWatch(); menuSince = millis(); soundPlay("bip", volume); }
   else if (act == "reveil") open(P_ALARM);
@@ -1098,7 +1115,7 @@ static void menuTap(int x, int y) {
   else if (act == "de" || act == "piece") { menu = false; sulking = false; lastCare = millis(); gameStart(game, act == "de" ? GAME_DIE : GAME_COIN, millis(), esp_random()); soundPlay("chirp", volume); }
   else if (act == "pas") telling(stepsLine(), "content", millis());
   else if (act == "dates") telling(countLine(), "content", millis());
-  else if (act == "lancer") { startTimer(timer.minutes); menu = false; say(("C'est parti : " + durationText(timer.minutes) + " !").c_str(), "concentres", millis()); soundPlay("chirp", volume); screenUntil = millis() + 8000; }
+  else if (act == "lancer") { startTimer(timer.minutes); menu = false; say((TR("C'est parti : ", "Here we go: ") + durationText(timer.minutes) + " !").c_str(), "concentres", millis()); soundPlay("chirp", volume); screenUntil = millis() + 8000; }
   else if (act == "arreter") { timer.stop(); menuSince = millis(); soundPlay("bip", volume); }
   else if (act == "bavardage") { talk = (talk + 1) % 3; prefs.putUChar("talk", talk); }
   else if (act == "maison") { part = 0; open(P_HOME); }
@@ -1149,7 +1166,7 @@ static void handleTouch(uint32_t now) {
     else if (alarmSince) { swallow = true; stopAlarm(now); }
     else if (lampUntil) { swallow = true; lamp(false); }
     else if (swallow) {
-      if (asleep) { setScreen(true); say("Chut... je dors. Appui long pour me réveiller.", "endormi", now); }
+      if (asleep) { setScreen(true); say(TR("Chut... je dors. Appui long pour me réveiller.", "Shh... I'm asleep. Long press to wake me."), "endormi", now); }
       else if (!reunion(now) && !tellMorning(now)) trigger(EV_reveil, true);
     }
   }
@@ -1181,8 +1198,8 @@ static void handleTouch(uint32_t now) {
     }
     else if (moved) {                                    // la caresse
       tapper.reset();
-      if (asleep) say("Chut... je dors. Appui long pour me réveiller.", "endormi", now);
-      else if (sulking) { sulking = false; say("Bon... ça va. Mais ne recommence pas.", "fermes_souriants", now); shownMove = "approche"; soundPlay("ronron", volume); closer(1); }
+      if (asleep) say(TR("Chut... je dors. Appui long pour me réveiller.", "Shh... I'm asleep. Long press to wake me."), "endormi", now);
+      else if (sulking) { sulking = false; say(TR("Bon... ça va. Mais ne recommence pas.", "OK... we're fine. Don't do it again."), "fermes_souriants", now); shownMove = "approche"; soundPlay("ronron", volume); closer(1); }
       else if (!reunion(now)) { trigger(EV_caresse, true); closer(1); dayLog.strokes++; saveLog(); }
     }
     else if (tap) {
@@ -1191,7 +1208,7 @@ static void handleTouch(uint32_t now) {
       else if (n != 2) {}                                // une tape seule (ou en trop) : il continue
       else if ((int32_t)(replyUntil - now) > 0 && !asleep && phoneLinked()) { replyUntil = 0; shownUntil = 0; menu = true; open(P_REPLY); }
       else if (sulking && !asleep) { say("Hmpf.", "fronces", now); soundPlay("grogne", volume); }
-      else if (nag.index >= 0) { nag.index = -1; say("C'est noté, bravo !", "content", now); shownMove = "saute"; soundPlay("chirp", volume); closer(1); }
+      else if (nag.index >= 0) { nag.index = -1; say(TR("C'est noté, bravo !", "Noted, well done!"), "content", now); shownMove = "saute"; soundPlay("chirp", volume); closer(1); }
       else if (!asleep && playMessage(now)) {}
       else if (!asleep && giveNote(now)) {}
       else if (tellNow(now)) {}
@@ -1201,7 +1218,7 @@ static void handleTouch(uint32_t now) {
         say(line.c_str(), "fermes_souriants", now); shownMove = "assis"; shownUntil = now + 9000;
       }
       else if (tellMorning(now)) closer(1);
-      else if (asleep) say("Chut... je dors. Appui long pour me réveiller.", "endormi", now);
+      else if (asleep) say(TR("Chut... je dors. Appui long pour me réveiller.", "Shh... I'm asleep. Long press to wake me."), "endormi", now);
       else if (!reunion(now)) { trigger(EV_tape_douce, true); closer(1); }
     }
   }
@@ -1248,7 +1265,7 @@ static void handleMotion(uint32_t now) {
   bool rocked = sideways.feed(x, y, z, now);
   rocked = forward.feed(y, x, z, now) || rocked;
   if (rocked && comp.behave.rock && !asleep && !menu && !game.kind && !mode && !recording && !sulking && !alarmSince && !lampUntil && !pedometer.walking(now)) {
-    if ((int32_t)(napUntil - now) <= 0) { dayLog.naps++; saveLog(); say("Mmh... continue à me bercer...", "mi_clos", now); shownMove = "couche"; soundPlay("ronron", volume); if (!screenOn) setScreen(true); }
+    if ((int32_t)(napUntil - now) <= 0) { dayLog.naps++; saveLog(); say(TR("Mmh... continue à me bercer...", "Mmm... keep rocking me..."), "mi_clos", now); shownMove = "couche"; soundPlay("ronron", volume); if (!screenOn) setScreen(true); }
     napUntil = now + 45000; screenUntil = now + 45000; lastCare = lastActivity = now;
   }
   int ev = motion.feed(x, y, z, now);
@@ -1284,7 +1301,7 @@ static void handleSound(uint32_t now) {
   if (level >= 0) micNow = level;
   beat.level = comp.behave.dance;
   if (beat.feed(level, now) && comp.behave.dance && screenOn && !asleep && !sulking && (int32_t)(napUntil - now) <= 0 && !(focus.running && !focus.rest)) {
-    if ((int32_t)(danceUntil - now) <= 0 && (int32_t)(now - shownUntil) > 0) say("Oh, de la musique !", "content", now);
+    if ((int32_t)(danceUntil - now) <= 0 && (int32_t)(now - shownUntil) > 0) say(TR("Oh, de la musique !", "Oh, music!"), "content", now);
     danceUntil = now + 4000; screenUntil = now + 8000;
   }
   int ev = ears.feed(level, now);
@@ -1356,7 +1373,7 @@ void setup() {
     imu.configAccelerometer(SensorQMI8658::ACC_RANGE_4G, SensorQMI8658::ACC_ODR_125Hz);
     imu.enableAccelerometer();
   }
-  if (!LittleFS.begin(true)) fatal("Mémoire illisible");
+  if (!LittleFS.begin(true)) fatal(TR("Mémoire illisible", "Memory unreadable"));
   std::string text;
   File f = LittleFS.open("/c.txt", "r");
   if (f) { text.resize(f.size()); f.read((uint8_t *)&text[0], text.size()); f.close(); }
@@ -1435,7 +1452,7 @@ void loop() {
     int ev = job.feed(haPercent(netHomeProgress()), jobNow());
     if (ev != JOB_EV_NONE && !asleep) {
       bool done = ev == JOB_EV_DONE;
-      std::string line = comp.progress.name + (done ? " : terminé !" : " : arrêtée à " + std::to_string(job.last < 0 ? 0 : job.last) + " %");
+      std::string line = comp.progress.name + (done ? TR(" : terminé !", ": done!") : TR(" : arrêtée à ", ": stopped at ") + std::to_string(job.last < 0 ? 0 : job.last) + " %");
       say(line.c_str(), done ? "content" : "tristes", now);
       shownMove = done ? "saute" : "immobile"; soundPlay(done ? "melodie" : "bip", volume); screenUntil = now + 20000; shownUntil = now + 8000;
       if (!screenOn) setScreen(true);
@@ -1449,7 +1466,7 @@ void loop() {
     if (now - timer.rang > 60000) timer.stop();
     else {
       if (now - ring > 4000 || now - timer.rang < 50) {
-        ring = now; say("C'est l'heure ! Touche-moi.", "grands_ouverts", now); shownMove = "saute"; soundPlay("alarme", volume);
+        ring = now; say(TR("C'est l'heure ! Touche-moi.", "Time's up! Touch me."), "grands_ouverts", now); shownMove = "saute"; soundPlay("alarme", volume);
       }
       screenUntil = now + 3000; if (!screenOn) setScreen(true);
     }
@@ -1462,7 +1479,7 @@ void loop() {
     if (t > 5 * 60000u) alarmSince = 0;                     // personne : il abandonne
     else {
       if (now - ring > 4000 || t < 50) {
-        ring = now; say("Debout ! Secoue-moi ou touche-moi.", "grands_ouverts", now); shownMove = "saute";
+        ring = now; say(TR("Debout ! Secoue-moi ou touche-moi.", "Get up! Shake or touch me."), "grands_ouverts", now); shownMove = "saute";
         int loud = 1 + t / 12000;
         soundPlay("alarme", min(loud, max(volume, 4)));      // il sonne même si le son est coupé
       }
@@ -1474,17 +1491,17 @@ void loop() {
     now = millis();
     if ((int32_t)(now - findUntil) >= 0) findUntil = 0;
     else {
-      if (now - ring > 1500) { ring = now; say("Je suis là !", "grands_ouverts", now); shownMove = "saute"; soundPlay("alarme", 5); }
+      if (now - ring > 1500) { ring = now; say(TR("Je suis là !", "I'm here!"), "grands_ouverts", now); shownMove = "saute"; soundPlay("alarme", 5); }
       screenUntil = now + 3000; if (!screenOn) setScreen(true);
     }
   }
-  if (riddleAt && (int32_t)(millis() - riddleAt) >= 0 && !menu && !game.kind && !mode && !recording) { riddleAt = 0; now = millis(); telling("Réponse : " + riddleAnswer, "content", now); shownMove = "saute"; }
+  if (riddleAt && (int32_t)(millis() - riddleAt) >= 0 && !menu && !game.kind && !mode && !recording) { riddleAt = 0; now = millis(); telling(TR("Réponse : ", "Answer: ") + riddleAnswer, "content", now); shownMove = "saute"; }
   // ---- concentration, rappels, maison, agenda, voisins, bouderie ----
   int step = focus.tick(millis());
   if (step == FOCUS_BREAK || step == FOCUS_DONE) { dayLog.focus++; saveLog(); }
-  if (step == FOCUS_BREAK) announce("Pause ! 5 minutes, étire-toi.", "content", "saute", "melodie", 8000);
-  else if (step == FOCUS_WORK) announce("On reprend ! Tour " + std::to_string(focus.round) + "/4.", "concentres", "salut", "chirp", 6000);
-  else if (step == FOCUS_DONE) { announce("Quatre tours ! Beau travail.", "fermes_souriants", "tourne", "melodie", 10000); closer(2); }
+  if (step == FOCUS_BREAK) announce(TR("Pause ! 5 minutes, étire-toi.", "Break! 5 minutes, stretch."), "content", "saute", "melodie", 8000);
+  else if (step == FOCUS_WORK) announce(TR("On reprend ! Tour ", "Back to it! Round ") + std::to_string(focus.round) + "/4.", "concentres", "salut", "chirp", 6000);
+  else if (step == FOCUS_DONE) { announce(TR("Quatre tours ! Beau travail.", "Four rounds! Great work."), "fermes_souriants", "tourne", "melodie", 10000); closer(2); }
   now = millis();
   static uint32_t lastCheck = 0;
   if (now - lastCheck > 2000) {
@@ -1523,14 +1540,14 @@ void loop() {
     int move = away.wifi(netConnected(), now);
     if (move == HOME_NONE && comp.home && !comp.person.empty()) move = away.presence(netHomePerson(), now);
     if (move == HOME_NONE) move = away.gps(here, home, now);
-    if (move == HOME_BACK && !asleep) announce(noteCount(notes) || voiceWaiting ? "Te voilà rentré ! J'ai un mot pour toi, tape deux fois." : "Te voilà ! Bienvenue à la maison.", "content", "saute", "melodie", 12000);
-    else if (move == HOME_LEFT && !asleep && screenOn) announce("Bonne route !", "content", "salut", "bip", 4000);
+    if (move == HOME_BACK && !asleep) announce(noteCount(notes) || voiceWaiting ? TR("Te voilà rentré ! J'ai un mot pour toi, tape deux fois.", "You're home! I have a note, tap twice.") : TR("Te voilà ! Bienvenue à la maison.", "There you are! Welcome home."), "content", "saute", "melodie", 12000);
+    else if (move == HOME_LEFT && !asleep && screenOn) announce(TR("Bonne route !", "Safe trip!"), "content", "salut", "bip", 4000);
     if (comp.home && !comp.night.empty()) {              // la lumière du soir s'éteint : il bâille
       static int lamp = -1;
       HaState s = netHomeNight();
       if (s.known && s.state != "unavailable" && s.state != "unknown") {
         int lit = s.state == "on";
-        if (lamp == 1 && !lit && !asleep && hourNow >= 0 && (hourNow >= 20 || hourNow < 3)) announce("Tu éteins ? Alors bonne nuit...", "mi_clos", "couche", "ronron", 8000);
+        if (lamp == 1 && !lit && !asleep && hourNow >= 0 && (hourNow >= 20 || hourNow < 3)) announce(TR("Tu éteins ? Alors bonne nuit...", "Lights out? Good night then..."), "mi_clos", "couche", "ronron", 8000);
         lamp = lit;
       }
     }
@@ -1541,13 +1558,13 @@ void loop() {
         if (watchFeed(watching[i], comp.watches[i], netHomeWatched(i), now)) announce(comp.watches[i].text, "alertes", "salut", "melodie", 15000);
       static int told = 0;
       Appointment a = netAppointment();
-      if (hourNow >= 0 && appointmentSoon(a, today, hourNow * 60 + minuteNow) && told != a.day * 1440 + a.minute) { told = a.day * 1440 + a.minute; announce("Bientôt ! " + appointmentLine(a, today), "alertes", "toque", "melodie", 15000); }
-      if (netTodoFailed()) announce("Je n'ai pas pu l'ajouter à la liste.", "tristes", "immobile", "bip", 8000);
+      if (hourNow >= 0 && appointmentSoon(a, today, hourNow * 60 + minuteNow) && told != a.day * 1440 + a.minute) { told = a.day * 1440 + a.minute; announce(TR("Bientôt ! ", "Soon! ") + appointmentLine(a, today), "alertes", "toque", "melodie", 15000); }
+      if (netTodoFailed()) announce(TR("Je n'ai pas pu l'ajouter à la liste.", "I couldn't add it to the list."), "tristes", "immobile", "bip", 8000);
     }
     static std::string friendName; static uint32_t friendAt = 0;
     std::string peer = comp.meet ? netPeer() : "";
-    if (!peer.empty() && !asleep && (peer != friendName || now - friendAt > 600000u)) { friendName = peer; friendAt = now; announce("Oh ! Salut " + peer + " !", "content", "salut", "chirp", 8000); }
-    if (comp.behave.sulk && !asleep && !sulking && !focus.running && hourNow >= 9 && hourNow < 21 && now - lastCare > comp.behave.sulk * 3600000u) { sulking = true; say("Tu m'as oublié...", "fronces", now); }
+    if (!peer.empty() && !asleep && (peer != friendName || now - friendAt > 600000u)) { friendName = peer; friendAt = now; announce(TR("Oh ! Salut ", "Oh! Hi ") + peer + " !", "content", "salut", "chirp", 8000); }
+    if (comp.behave.sulk && !asleep && !sulking && !focus.running && hourNow >= 9 && hourNow < 21 && now - lastCare > comp.behave.sulk * 3600000u) { sulking = true; say(TR("Tu m'as oublié...", "You forgot me..."), "fronces", now); }
   }
   if (nag.index >= 0 && nag.index < (int)comp.reminders.size() && !asleep && !(focus.running && !focus.rest) && (!nag.count || millis() - nag.at > 300000u)) {
     if (nag.count >= 3) nag.index = -1;                  // trois fois sans réponse : il laisse tomber
@@ -1614,7 +1631,7 @@ void loop() {
       tipsy = stateLine(); say(tipsy.c_str(), restExpr(needs, now), now);
     } else {
       nextChatter = now + chatterDelayMs(TALKS[talk]);
-      const char *need = needs.faim >= 80 ? "J'ai une de ces faims..." : needs.soif >= 80 ? "J'ai soif !" : nullptr;
+      const char *need = needs.faim >= 80 ? TR("J'ai une de ces faims...", "I'm so hungry...") : needs.soif >= 80 ? TR("J'ai soif !", "I'm thirsty!") : nullptr;
       int tier = bond.level() - 1;                      // 0 à 4 : niveaux débloqués
       if (!need && season && esp_random() % 4 == 0) say(seasonLine(season, esp_random()), "content", now);
       else if (!need && !comp.jokes.empty() && esp_random() % 10 == 0) { say(joke().c_str(), "content", now); shownUntil = now + 8000; }
@@ -1732,7 +1749,7 @@ void loop() {
     drawCentered(game.text.c_str(), 340, RGB565_WHITE);
   } else if (game.kind == GAME_RPS && !game.over) {
     drawCentered(game.text.c_str(), 56, RGB565_WHITE);
-    for (int i = 0; i < 3 && !game.look; i++) drawBubble({137 + i * 96, 356}, "", std::string(RPS_NAMES[i]).substr(0, 1).c_str(), RPS_NAMES[i], 96, comp.accent, 1, false);
+    for (int i = 0; i < 3 && !game.look; i++) drawBubble({137 + i * 96, 356}, "", std::string(rpsName(i)).substr(0, 1).c_str(), rpsName(i), 96, comp.accent, 1, false);
   } else if (game.kind && (game.kind != GAME_MAZE || game.over)) drawText(game.text.c_str(), RGB565_WHITE, comp.view != "visage");
   else if (reacting && !shownText.empty()) drawText(shownText.c_str(), RGB565_WHITE, comp.view != "visage");
   canvas->flush();

@@ -2,6 +2,9 @@
 // Cœur du compagnon, sans Arduino : lecture du fichier, jauges, choix des répliques, capteurs.
 // Testé sur ordinateur (tests/test_core.cpp) et compilé tel quel pour la carte.
 #pragma once
+// Langue de la carte : celle du compagnon (ligne « LG » de c.txt). TR choisit entre le texte français et l'anglais.
+extern bool gEnglish;
+inline const char *TR(const char *fr, const char *en) { return gEnglish ? en : fr; }
 #include <stdint.h>
 #include <string>
 #include <vector>
@@ -107,7 +110,7 @@ void gameStart(Game &g, int kind, uint32_t now, uint32_t rnd);
 void gameTap(Game &g, int px, int py, uint32_t now, uint32_t rnd);   // px, py : point touché sur l'écran (466 x 466)
 void gameUpdate(Game &g, uint32_t now, uint32_t rnd);
 void gameShake(Game &g, uint32_t now, uint32_t rnd);                 // secoué : il montre sa main, lance le dé ou la pièce
-extern const char *const RPS_NAMES[3];                               // boutons en (137, 233 ou 329 ; 356)
+const char *rpsName(int i);                                          //                               // boutons en (137, 233 ou 329 ; 356)
 void gameReward(const Game &g, Needs &n, Mood &m);
 
 // Labyrinthe : on le fait rouler en penchant la carte (ou du doigt) jusqu'à l'étoile. 3 tableaux, 60 secondes.
@@ -337,6 +340,7 @@ bool jsonNumber(const std::string &json, const char *key, float &out, size_t fro
 bool nmeaPosition(const std::string &line, float &lat, float &lon);   // trame « RMC » avec position
 
 // ---------- conversation ----------
+bool versionNewer(const std::string &a, const std::string &b);   // "0.10.0" après "0.9.1" (le texte après les chiffres est ignoré)
 std::string jsonEscape(const std::string &s);                    // latin-1 déjà en UTF-8
 std::string jsonString(const std::string &json, const char *key); // première valeur texte de cette clé, ou ""
 std::string aiSystemPrompt(const Companion &c, const Mood &m, const Needs *needs = nullptr);

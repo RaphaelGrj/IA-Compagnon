@@ -14,7 +14,8 @@
 <section class="page etroit">
   <h2>Install on the board</h2>
   <p>No software to install: the board is programmed from this page, with Lumo as its first companion.</p>
-  <p class="alerte">Version 0.9.0 beta: not everything has been checked on the board yet. The on-screen texts are currently in French.</p>
+  <p class="alerte">Version 0.9.1 beta: not everything has been checked on the board yet.</p>
+  <p>Already had 0.9.0? Reinstall once here, then send your companion again (installing puts Lumo back). From then on the board updates itself: Settings → About → Update.</p>
   <ol>
     <li>Use Chrome or Edge on a computer.</li>
     <li>Plug the Waveshare ESP32-S3-Touch-AMOLED-1.75 board in with a USB-C data cable.</li>
@@ -22,7 +23,7 @@
     <li>Wait until it finishes, without unplugging (a few minutes).</li>
   </ol>
   <p>Installing replaces the companion on the board with Lumo. To get yours back, send it again from the Studio.</p>
-  <esp-web-install-button manifest="site/installer/manifest.json">
+  <esp-web-install-button manifest="site/installer/manifest-en.json">
     <button class="btn rouge" slot="activate">Install Porthole Pal</button>
     <span slot="unsupported" class="alerte">This browser cannot talk to the board. Open this page in Chrome or Edge on a computer.</span>
     <span slot="not-allowed" class="alerte">Installation only works over a secure connection (https).</span>

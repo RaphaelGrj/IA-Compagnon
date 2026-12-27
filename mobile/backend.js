@@ -5,7 +5,7 @@
 const Backend = (() => {
 const M = window.MODEL, ID_RE = /^[a-z][a-z0-9_]{1,19}$/, NAME_RE = /^[a-z][a-z0-9_]{0,30}$/, COLOR_RE = /^#[0-9a-fA-F]{6}$/;
 const EXPR = M.expressions.map(e => e[0]), EV = M.events.map(e => e[0]), GAUGES = ["confiance", "humeur", "evasion"], MOVE_IDS = M.moves.map(m => m[0]);
-const BLOCK = 0xCF0000 - 512 * 1024;           // partition des images, moins 512 Ko gardés libres
+const BLOCK = 0x9F0000 - 512 * 1024;           // partition des images, moins 512 Ko gardés libres
 const blocks = n => Math.ceil(n / 4096) * 4096;  // la carte range les fichiers par blocs de 4 Ko
 const fail = m => { throw new Error(m); };
 
@@ -23,6 +23,21 @@ const lines = (l, chatter) => (l || []).slice(0, 60).flatMap(p => {
   if (chatter) o.when = M.when.includes(p.when) ? p.when : "any";
   return [o];
 });
+const EN_FR = Object.fromEntries(Object.entries(M.fr_en).filter(([a, b]) => a !== b).map(([a, b]) => [b, a]));
+function localize(c, lang) {           // mêmes règles que studio/model.py (localize)
+  const table = lang === "en" ? M.fr_en : EN_FR, t = s => Object.prototype.hasOwnProperty.call(table, s) ? table[s] : s;
+  const at = (o, ...keys) => keys.forEach(k => { if (o[k]) o[k] = t(o[k]); });
+  at(c, "description", "system_prompt"); at(c.chat, "persona");
+  c.levels.forEach(x => at(x, "note"));
+  [...Object.values(c.events).flatMap(r => r.phrases), ...c.chatter, ...c.reminders].forEach(x => at(x, "text"));
+  c.menu.forEach(x => at(x, "name"));
+  c.care.items.forEach(x => at(x, "name", "text"));
+  for (const k of ["drunk", "high"]) c.care[k] = c.care[k].map(t);
+  c.jokes = c.jokes.map(t);
+  c.riddles.forEach(x => at(x, "q", "a"));
+  c.bond.forEach(x => { x.phrases = x.phrases.map(t); });
+  return c;
+}
 function normalize(d) {
   if (!d || typeof d !== "object" || Array.isArray(d) || d.format !== 1) fail("ce n'est pas un compagnon de ce Studio (format inconnu)");
   const id = String(d.id ?? ""); if (!ID_RE.test(id)) fail("identifiant invalide : 2 à 20 caractères, minuscules, chiffres, _");
@@ -64,7 +79,8 @@ function normalize(d) {
   out.riddles = (Array.isArray(d.riddles) ? d.riddles : M.default_riddles).slice(0, 30).filter(x => x && typeof x === "object" && text(x.q, 90) && text(x.a, 60)).map(x => ({ q: text(x.q, 90), a: text(x.a, 60) })).slice(0, 20);
   const chat = d.chat && typeof d.chat === "object" ? d.chat : {};
   out.chat = { enabled: !!chat.enabled, persona: Array.from(String(chat.persona || "").replace(/[\t\r\n]+/g, " ").trim()).slice(0, 600).join("") };
-  return out;
+  out.lang = d.lang === "en" ? "en" : "fr";
+  return localize(out, out.lang);
 }
 function normalizeMenu(m) {                  // mêmes règles que studio/model.py (normalize_menu)
   const names = new Map(M.menu), out = [], seen = new Set();
@@ -106,6 +122,7 @@ const rgb565 = h => { const [r, g, b] = [1, 3, 5].map(i => parseInt(h.substr(i, 
 function deviceFile(c, have, zoom = 1) {
   const rows = [["V", 1], ["I", c.id, screenText(c.name)], ["C", rgb565(c.accent), rgb565(c.background)], ["T", c.talk], ["W", c.view, zoom < 1 ? +(M.sizes[c.style][c.view][1] / zoom).toFixed(4) : M.sizes[c.style][c.view][1], +(c.style !== "pixel")],
     ["G", ...GAUGES.map(g => c.gauges[g])], ["D", c.evolution.max_par_jour]];
+  if (c.lang === "en") rows.splice(1, 0, ["LG", "en"]);
   for (const [n, x] of Object.entries(c.expressions)) rows.push(["X", n, x.ms, x.effect, x.frames.map(f => M.prefix[c.view] + f).filter(f => have.has(f)).join(","), M.anims[n] ? +M.anims[n].loop : 1]);
   for (const [e, r] of Object.entries(c.events)) { const d = c.evolution[e] || {};
     rows.push(["E", e, ...GAUGES.map(g => d[g] || 0)], ["R", e, r.expression, r.sound, r.move], ...r.phrases.map(p => ["P", e, p.level, screenText(p.text)])); }
@@ -391,8 +408,8 @@ function homeFile(c) {
     ...h.actions.filter(a => a.webhook).map(a => ["HA", a.on, a.webhook, screenText(a.label) || a.webhook])];
   for (const e of h.entities) if (e.id) rows.push(["HE", e.id, screenText(e.name) || e.id.split(".")[1].slice(0, 12)]);
   if (h.progress) { const more = [h.progress_state, h.progress_time]; while (more.length && !more[more.length - 1]) more.pop();
-    rows.push(["HP", h.progress, screenText(h.progress_name) || "Impression", ...more]); }
-  if (h.room) rows.push(["HT", h.room, screenText(h.room_name) || "Pièce"]);
+    rows.push(["HP", h.progress, screenText(h.progress_name) || (c.lang === "en" ? "Print" : "Impression"), ...more]); }
+  if (h.room) rows.push(["HT", h.room, screenText(h.room_name) || (c.lang === "en" ? "Room" : "Pièce")]);
   if (h.todo) rows.push(["HL", h.todo]);
   if (h.calendar) rows.push(["HC", h.calendar]);
   if (h.night) rows.push(["HN", h.night]);
@@ -451,7 +468,7 @@ async function state() {
   let budget = null;
   if (doc) { const side = M.sizes[doc.style][doc.view][0]; let used = 32768;
     for (const x of Object.values(doc.expressions)) for (const f of x.frames) { const r = imgs[M.prefix[doc.view] + f]; if (r) { const k = Math.min(1, side / Math.max(r.w, r.h)); used += blocks(Math.trunc(r.box[0] * k * r.box[1] * k * 1.5) + 526); } }
-    for (const n of imageNames(doc)) { if (imgs[n]) { const r = imgs[n], k = Math.min(1, 128 / Math.max(r.w, r.h)); used += blocks(Math.trunc(r.box[0] * k * r.box[1] * k * 1.5) + 526); } else if (M.icons[n]) used += blocks(96 * 96 + 526); }
+    for (const n of imageNames(doc)) { if (imgs[n]) { const r = imgs[n], k = Math.min(1, 128 / Math.max(r.w, r.h)); used += blocks(Math.trunc(r.box[0] * k * r.box[1] * k * 1.5) + 526); } else if (M.icons[n]) used += blocks(128 * 128 * 1.5 + 526); }
     budget = { total: Math.trunc(BLOCK), used }; }
   const backups = (await tx("readonly", s => s.getAllKeys(range("bk/")))).map(k => k.slice(3)).sort().reverse();
   return { profiles, active: id, doc, sprites: Object.keys(imgs).sort().map(n => ({ name: n, w: imgs[n].w, h: imgs[n].h })), budget, model: M, tools: {}, backups };
@@ -464,6 +481,7 @@ const POST = {
     await backup("avant-nouveau-" + id);
     const doc = src || normalize({ format: 1, id, name });
     Object.assign(doc, { id, name: cut(name, 30), private: !!(b.private ?? (src ? doc.private : false)) });
+    if (b.lang === "fr" || b.lang === "en") doc.lang = b.lang;
     await store(normalize(doc), imgs, true); await setActive(id); return { id };
   },
   "/api/select": async b => { await load(b.id); await setActive(b.id); },

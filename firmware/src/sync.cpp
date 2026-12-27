@@ -107,8 +107,8 @@ void attachSync(WebServer &web, void (*status)(const char *)) {
     []() {
       if (!netAllowed(*w)) return;
       bool ok = uploadDone();
-      w->send(ok ? 200 : 400, "text/plain; charset=utf-8", ok ? "Mise à jour reçue. La carte redémarre." : "Envoi refusé ou incomplet. Recommence.");
-      show(ok ? "Reçu !" : "Envoi raté");
+      w->send(ok ? 200 : 400, "text/plain; charset=utf-8", ok ? TR("Mise à jour reçue. La carte redémarre.", "Update received. The board is restarting.") : TR("Envoi refusé ou incomplet. Recommence.", "Upload refused or incomplete. Try again."));
+      show(ok ? TR("Reçu !", "Received!") : TR("Envoi raté", "Upload failed"));
       if (ok) { delay(1500); ESP.restart(); }
     },
     []() { if (w->arg("cle") == netKey()) uploadChunk(w->upload()); });

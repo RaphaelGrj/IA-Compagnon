@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <rss version="2.0"><channel><title>Porthole Pal, nouveautés</title><link>https://raphaelgrj.github.io/IA-Compagnon/</link><description>Annonces et notes de version</description><language>fr</language>
+<item><title>Version 0.9.1 (bêta)</title><link>https://raphaelgrj.github.io/IA-Compagnon/#nouveautes</link><guid isPermaLink="false">2026-12-26-Version 0.9.1 (bêta)</guid><pubDate>Sat, 26 Dec 2026 12:00:00 GMT</pubDate><description>Porthole Pal parle anglais : la carte suit la langue du compagnon, et le Studio a un bouton FR / English.
+La carte peut se mettre à jour par Wi-Fi. Si tu avais la 0.9.0, réinstalle-la une dernière fois par câble.</description></item>
 <item><title>Version 0.9.0 (bêta)</title><link>https://raphaelgrj.github.io/IA-Compagnon/#nouveautes</link><guid isPermaLink="false">2026-12-26-Version 0.9.0 (bêta)</guid><pubDate>Sat, 26 Dec 2026 12:00:00 GMT</pubDate><description>Première version publiée : le Studio, l&#39;appli Android, le programme de la carte, l&#39;installation depuis le navigateur et le compagnon Lumo.
 Bêta : tout n&#39;a pas encore été vérifié sur la carte. La 1.0 viendra après les essais.</description></item>
 <item><title>Porthole Pal ouvre son site</title><link>https://raphaelgrj.github.io/IA-Compagnon/#nouveautes</link><guid isPermaLink="false">2026-12-26-Porthole Pal ouvre son site</guid><pubDate>Sat, 26 Dec 2026 12:00:00 GMT</pubDate><description>Montage, liste du matériel, compagnons à télécharger : tout est ici. Tu as créé un personnage ? Propose-le.</description></item>

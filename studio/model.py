@@ -1,7 +1,9 @@
 # Studio Compagnon — © 2026 RaphaelGrj - R-Bot. Tous droits réservés (voir LICENSE.md).
 """Modèle d'un compagnon : valeurs connues, contrôle et mise au format, fichier pour la carte.
 Partagé par le Studio, l'outil de préparation de la carte et les tests."""
+import json
 import re
+from pathlib import Path
 
 from anims import ANIMS, frame_names
 
@@ -243,6 +245,40 @@ def normalize_dates(v):
     return out
 
 
+LANGS = ["fr", "en"]
+FR_EN = json.loads((Path(__file__).with_name("lang_en.json")).read_text(encoding="utf-8"))
+EN_FR = {v: k for k, v in FR_EN.items() if v != k}
+
+
+def localize(c, lang):
+    """Passe les textes de départ (menu, repas, blagues, phrases de Lumo...) dans la langue du compagnon.
+    Seules les phrases restées telles que livrées changent : ce qui a été écrit à la main reste tel quel."""
+    table = FR_EN if lang == "en" else EN_FR
+    t = lambda s: table.get(s, s)
+    def at(o, *keys):
+        for k in keys:
+            if o.get(k):
+                o[k] = t(o[k])
+    at(c, "description", "system_prompt")
+    at(c["chat"], "persona")
+    for x in c["levels"]:
+        at(x, "note")
+    for x in [p for r in c["events"].values() for p in r["phrases"]] + c["chatter"] + c["reminders"]:
+        at(x, "text")
+    for x in c["menu"]:
+        at(x, "name")
+    for x in c["care"]["items"]:
+        at(x, "name", "text")
+    for k in ("drunk", "high"):
+        c["care"][k] = [t(s) for s in c["care"][k]]
+    c["jokes"] = [t(s) for s in c["jokes"]]
+    for x in c["riddles"]:
+        at(x, "q", "a")
+    for x in c["bond"]:
+        x["phrases"] = [t(s) for s in x["phrases"]]
+    return c
+
+
 def normalize(d):
     """Renvoie un compagnon complet et sûr à partir d'un dictionnaire quelconque ; ValueError si ce n'en est pas un."""
     if not isinstance(d, dict) or d.get("format") != 1:
@@ -303,7 +339,8 @@ def normalize(d):
     out["riddles"] = normalize_riddles(d.get("riddles"))
     chat = d.get("chat") if isinstance(d.get("chat"), dict) else {}
     out["chat"] = {"enabled": bool(chat.get("enabled")), "persona": _text(chat.get("persona"), 600)}
-    return out
+    out["lang"] = d.get("lang") if d.get("lang") in LANGS else "fr"
+    return localize(out, out["lang"])
 
 
 CARE_CATS = [("manger", "Manger"), ("boire", "Boire"), ("fumer", "Fumer"), ("jeu", "Activités")]
@@ -475,9 +512,9 @@ def home_file(c):
         more = [h["progress_state"], h["progress_time"]]
         while more and not more[-1]:
             more.pop()
-        rows.append(["HP", h["progress"], screen_text(h["progress_name"]) or "Impression"] + more)
+        rows.append(["HP", h["progress"], screen_text(h["progress_name"]) or ("Print" if c.get("lang") == "en" else "Impression")] + more)
     if h["room"]:
-        rows.append(["HT", h["room"], screen_text(h["room_name"]) or "Pièce"])
+        rows.append(["HT", h["room"], screen_text(h["room_name"]) or ("Room" if c.get("lang") == "en" else "Pièce")])
     rows += [[k, h[n]] for k, n in (("HL", "todo"), ("HC", "calendar"), ("HN", "night"), ("HO", "person")) if h[n]]
     rows += [["HW", w["id"], w["op"], w["value"], w["minutes"], screen_text(w["text"])] for w in h["watch"] if w["id"] and w["value"] and w["text"]]
     return "".join("\t".join(str(v) for v in r) + "\n" for r in rows)
@@ -499,6 +536,8 @@ def device_file(c, have, zoom=1.0):
     """Texte lu par la carte (une ligne par élément, champs séparés par des tabulations). `have` : sprites existants."""
     rows = [["V", 1], ["I", c["id"], screen_text(c["name"])], ["C", rgb565(c["accent"]), rgb565(c["background"])], ["T", c["talk"]], ["W", c["view"], SIZES[c["style"]][c["view"]][1] if zoom >= 1 else round(SIZES[c["style"]][c["view"]][1] / zoom, 4), int(c["style"] != "pixel")],
             ["G"] + [c["gauges"][g] for g in GAUGES], ["D", c["evolution"]["max_par_jour"]]]
+    if c.get("lang") == "en":
+        rows.insert(1, ["LG", "en"])
     for n, x in c["expressions"].items():
         rows.append(["X", n, x["ms"], x["effect"], ",".join(PREFIX[c["view"]] + f for f in x["frames"] if PREFIX[c["view"]] + f in have), int(ANIMS[n]["loop"]) if n in ANIMS else 1])
     for e, r in c["events"].items():

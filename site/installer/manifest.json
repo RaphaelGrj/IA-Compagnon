@@ -1,6 +1,6 @@
 {
   "name": "Porthole Pal",
-  "version": "0.9.0 bêta",
+  "version": "0.9.1 bêta",
   "new_install_prompt_erase": true,
   "new_install_improv_wait_time": 0,
   "builds": [{
@@ -10,7 +10,7 @@
       { "path": "partitions.bin", "offset": 32768 },
       { "path": "boot_app0.bin", "offset": 57344 },
       { "path": "firmware.bin", "offset": 65536 },
-      { "path": "littlefs.bin", "offset": 3211264 }
+      { "path": "littlefs.bin", "offset": 6356992 }
     ]
   }]
 }

@@ -12,7 +12,7 @@ sys.path.insert(0, str(ROOT / "studio"))
 import model  # noqa: E402
 
 # Partition des images moins 512 Ko gardés libres (message vocal, mise à jour, table des fichiers).
-FS_MAX = 0xCF0000 - 512 * 1024
+FS_MAX = 0x9F0000 - 512 * 1024
 MIN_ZOOM = 0.7                                                  # en dessous, la qualité se verrait trop
 
 
@@ -36,11 +36,12 @@ def pack(im):
     return struct.pack("<6H", cw, ch, x, y, *part.size) + rgb.astype("<u2").tobytes() + np.array(q, dtype=np.uint8).tobytes() + nib.tobytes()
 
 
-def build(pid, root=ROOT, out=None):
+def build(pid, root=ROOT, out=None, lang=None):
     if not model.ID_RE.match(pid):
         raise SystemExit("identifiant invalide")
     src = root / "companions" / pid
-    c = model.normalize(json.loads((src / "companion.json").read_text(encoding="utf-8")))
+    d = json.loads((src / "companion.json").read_text(encoding="utf-8"))
+    c = model.normalize(dict(d, lang=lang) if lang else d)
     out = out or root / "firmware" / "data"
     shutil.rmtree(out, ignore_errors=True)
     (out / "s").mkdir(parents=True)

@@ -81,6 +81,9 @@ String netKey();
 std::string netLabel();
 void netAction(const std::string &url, const std::string &body);   // appel d'un webhook, sans bloquer
 
+// mise à jour du programme (ota.cpp) : nullptr = réussie, sinon la raison à afficher
+const char *otaRun(void (*status)(const char *));
+
 // réception Wi-Fi (wifi.cpp)
 void receiveMode(bool hasCompanion, bool (*held)(), void (*setTime)(time_t));
 

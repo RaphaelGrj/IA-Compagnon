@@ -36,7 +36,7 @@ async function lireCompagnon(fichier) {
   const image = c.expressions?.neutre?.frames?.[0] || "neutre";
   const png = await lire(`sprites/${prefixe}${image}.png`) || await lire("sprites/neutre.png");
   if (!png) throw new Error("Ce compagnon n'a pas d'image au repos (neutre).");
-  return { nom: String(c.name || "Compagnon").slice(0, 60), prive: !!c.private, fond: /^#[0-9a-f]{6}$/i.test(c.background) ? c.background : "#0b1420", apercu: await apercu(png, c.background) };
+  return { nom: String(c.name || "Compagnon").slice(0, 60), prive: !!c.private, langue: c.lang === "en" ? "en" : "fr", fond: /^#[0-9a-f]{6}$/i.test(c.background) ? c.background : "#0b1420", apercu: await apercu(png, c.background) };
 }
 
 /* Le personnage sur son écran rond, recadré sur ce qui est dessiné. */

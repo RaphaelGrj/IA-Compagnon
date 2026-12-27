@@ -144,7 +144,7 @@ void drawAmbiance(const Companion &c, const std::string &e, uint32_t now) {
   if ((e == "rire" || e == "plane") && (!x || x->frames.empty())) {   // sans dessin : on l'entend rire
     int p = (now / 20) % 60;
     font(); canvas->setTextColor(RGB565(255, 90, 80));
-    canvas->setCursor(96, 130 - p / 3); canvas->print(e == "rire" ? "HA HA !" : "hé hé...");
+    canvas->setCursor(96, 130 - p / 3); canvas->print(e == "rire" ? "HA HA !" : TR("hé hé...", "heh heh..."));
     if (e == "rire") { canvas->setCursor(300, 170 - p / 3); canvas->print("hi hi"); }
   }
 }
