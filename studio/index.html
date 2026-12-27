@@ -377,7 +377,9 @@ function vIA() {
 const SIZE = () => ({ max_side: S.model.sizes[D.style][D.view][0], nearest: D.style === "pixel" });
 const TRIM = () => false;          // le cadre est gardé : toutes les images d'une animation restent alignées
 const mySprites = () => S.sprites.map(s => s.name).filter(n => PFX() ? n.startsWith(PFX()) : !/^[pc]_/.test(n)).map(n => n.slice(PFX().length));
-async function sendImages(files, o, msg, then) { const r = await act(() => api("/api/sprites", { id: D.id, ...o, ...SIZE(), files: files.map(f => ({ ...f, name: PFX() + f.name })) }), msg); if (r) { aid++; if (then) await then(); render(); } }
+async function sendImages(files, o, msg, then) { const all = files.map(f => ({ ...f, name: PFX() + f.name })), o2 = { id: D.id, ...o, ...SIZE() };
+  const r = await act(async () => { let last; for (let i = 0; i < all.length; i += 100) last = await api("/api/sprites", { ...o2, files: all.slice(i, i + 100) }); return last; }, msg);   // le serveur prend 120 images au plus par envoi
+  if (r) { aid++; if (then) await then(); render(); } }
 async function importDialog(src, name, label, then) {
   let color = null, tol = 42, t = 0; const o = { rmbg: true, trim: TRIM() };
   const img = await new Promise((ok, ko) => { const i = new Image(); i.onload = () => ok(i); i.onerror = ko; i.src = src; });

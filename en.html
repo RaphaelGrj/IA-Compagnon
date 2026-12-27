@@ -104,6 +104,36 @@
   <h3 class="titre2">On your phone</h3>
   <p>Open the app in Chrome, then choose "Install app". It then works offline.</p>
   <img class="large" src="docs/images/application-android.png" alt="The Android app: try, images, menu" loading="lazy" width="1210" height="844">
+  <div class="bloc comfy">
+  <h3>Make the images with ComfyUI, on your computer</h3>
+  <p>Another way to make the sprites: from a single picture of your character, this kit generates the 34 animations (184 images) with <a href="https://www.comfy.org/" target="_blank" rel="noopener">ComfyUI</a>, free, on your PC. You need a powerful graphics card and about 31 GB of models.</p>
+  <div class="boutons"><a class="btn" href="site/sprites/porthole-pal-sprites-comfyui.zip" download>Download the ComfyUI kit</a></div>
+  <h4>1. Install</h4>
+  <p>Install a recent version of ComfyUI and download these five files into the folders shown. No custom nodes are needed.</p>
+  <ul>
+    <li><code>models/diffusion_models</code> : <a href="https://huggingface.co/Comfy-Org/Qwen-Image-Edit_ComfyUI/resolve/main/split_files/diffusion_models/qwen_image_edit_2509_fp8_e4m3fn.safetensors" rel="noopener">qwen_image_edit_2509_fp8_e4m3fn.safetensors</a> (20.4 GB)</li>
+    <li><code>models/text_encoders</code> : <a href="https://huggingface.co/Comfy-Org/Qwen-Image_ComfyUI/resolve/main/split_files/text_encoders/qwen_2.5_vl_7b_fp8_scaled.safetensors" rel="noopener">qwen_2.5_vl_7b_fp8_scaled.safetensors</a> (9.4 GB)</li>
+    <li><code>models/vae</code> : <a href="https://huggingface.co/Comfy-Org/Qwen-Image_ComfyUI/resolve/main/split_files/vae/qwen_image_vae.safetensors" rel="noopener">qwen_image_vae.safetensors</a> (254 MB)</li>
+    <li><code>models/loras</code> : <a href="https://huggingface.co/lightx2v/Qwen-Image-Lightning/resolve/main/Qwen-Image-Edit-2509/Qwen-Image-Edit-2509-Lightning-4steps-V1.0-bf16.safetensors" rel="noopener">Qwen-Image-Edit-2509-Lightning-4steps-V1.0-bf16.safetensors</a> (850 MB)</li>
+    <li><code>models/background_removal</code> : <a href="https://huggingface.co/Comfy-Org/BiRefNet/resolve/main/background_removal/birefnet.safetensors" rel="noopener">birefnet.safetensors</a> (445 MB)</li>
+  </ul>
+  <p>Unzip the kit into your ComfyUI folder (it adds folders in <code>input</code> and <code>user</code>, plus two small scripts), then restart ComfyUI.</p>
+  <h4>2. Generate</h4>
+  <ol>
+    <li>Open the “Porthole Pal - Sprites” workflow (node titles are in French).</li>
+    <li>In node ①, load the picture of your character: front view, full body, plain background.</li>
+    <li>Click “Run” once: the first animation is generated. Check that your character looks right.</li>
+    <li>In the ComfyUI folder, run <code>py lancer_tout.py</code> (<code>python3</code> on Linux and macOS) to queue the others.</li>
+  </ol>
+  <p class="attente">The script talks to ComfyUI on port 8188. If yours uses another one, edit the <code>SERVEUR</code> line at the top of the file.</p>
+  <h4>3. Import into the Studio</h4>
+  <ol>
+    <li>Run <code>py preparer_studio.py</code>: the images are copied under the right names into <code>output/compagnon/pour_le_studio</code>.</li>
+    <li>In the Studio (version of 27 December 2026 or later), create your companion and choose the full-body mode.</li>
+    <li>Images tab, “Import several files”: select the whole folder, then “Import”.</li>
+  </ol>
+  <p class="attente">Use a character of your own or a royalty-free one, especially if you share it.</p>
+  </div>
   <h3 class="titre2">Sending to the board</h3>
   <p>Unzip the Studio and start it: <code>Lancer-Studio.bat</code> (Windows), <code>lancer-studio.command</code> (macOS) or <code>./lancer-studio.sh</code> (Linux). If Python is missing on Windows, the launcher offers to install it. On macOS, install Python first. Plug the board in over USB-C, open the "Carte Waveshare" tab and click "Envoyer programme + compagnon".</p>
 </section>
