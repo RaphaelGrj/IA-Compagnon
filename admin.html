@@ -44,6 +44,25 @@
   </form>
 </section>
 <section class="bloc">
+  <h3>Idées et votes</h3>
+  <label for="vote-url">Adresse du service de vote (finit par /exec, voir <a href="https://github.com/RaphaelGrj/IA-Compagnon/blob/main/docs/VOTES.md" target="_blank" rel="noopener">le guide</a>)</label><input id="vote-url" placeholder="https://script.google.com/macros/s/…/exec">
+  <div id="liste-id"></div>
+  <form id="f-idee">
+    <label for="d-titre">Titre de l'idée</label><input id="d-titre" maxlength="100" required>
+    <label for="d-texte">Explication</label><textarea id="d-texte" maxlength="1500" required></textarea>
+    <label for="d-titre-en">Titre en anglais (facultatif)</label><input id="d-titre-en" maxlength="100">
+    <label for="d-texte-en">Explication en anglais (facultatif)</label><textarea id="d-texte-en" maxlength="1500"></textarea>
+    <div class="boutons"><button class="btn">Mettre au vote</button></div>
+  </form>
+  <form id="f-com">
+    <h3 class="titre2">Publier un commentaire reçu</h3>
+    <label for="m-idee">Idée</label><select id="m-idee" required></select>
+    <label for="m-pseudo">Pseudo</label><input id="m-pseudo" maxlength="40" required>
+    <label for="m-texte">Commentaire</label><textarea id="m-texte" maxlength="800" required></textarea>
+    <div class="boutons"><button class="btn">Publier ce commentaire</button></div>
+  </form>
+</section>
+<section class="bloc">
   <h3 id="t-comp">Ajouter un compagnon</h3>
   <p><b>Proposition reçue par mail ?</b> Choisis seulement le zip ci-dessous : le nom et l'image se remplissent tout seuls. Colle ensuite le texte du mail, relis, ajoute.</p>
   <div id="liste-comp"></div>

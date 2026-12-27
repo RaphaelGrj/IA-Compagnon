@@ -73,6 +73,15 @@ function dessiner() {
     suppr("cet avis", () => data.avis.splice(i, 1)))));
   $("#liste-nouv").replaceChildren(...(data.nouveautes ||= []).map((n, i) => el("div", { className: "entree" }, el("span", { textContent: `${n.date} : ${n.titre}` }),
     suppr(n.titre, () => data.nouveautes.splice(i, 1)))));
+  $("#vote-url").value = data.vote_url || "";
+  $("#liste-id").replaceChildren(...(data.idees ||= []).map((d, i) => {
+    const etat = el("select", { onchange: () => { d.statut = etat.value; change(); } },
+      ...[["vote", "Au vote"], ["prevu", "Prévu"], ["fait", "Fait"], ["non", "Pas retenu"]].map(([v, t]) => el("option", { value: v, textContent: t })));
+    etat.value = d.statut; etat.setAttribute("aria-label", "État de " + d.titre); etat.style.width = "auto";
+    return el("div", null, el("div", { className: "entree" }, el("b", { textContent: d.titre }), etat, suppr(d.titre, () => data.idees.splice(i, 1))),
+      ...(d.commentaires || []).map((c, j) => el("div", { className: "entree" }, el("span", { textContent: `↳ ${c.pseudo} : ${c.texte}` }), suppr("ce commentaire", () => d.commentaires.splice(j, 1)))));
+  }));
+  $("#m-idee").replaceChildren(...data.idees.map(d => el("option", { value: d.id, textContent: d.titre })));
   $("#v-comp").replaceChildren(...data.compagnons.map(c => el("option", { value: c.id, textContent: c.nom })));
   lignes("#liste-bom", data.bom, [["nom", "Élément"], ["qte", "Quantité"], ["note", "Remarque"], ["lien", "https://…"]], "");
   lignes("#liste-3d", data.fichiers3d, [["nom", "Nom du bouton"], ["lien", "https://…"]], "deux");
@@ -136,6 +145,25 @@ $("#f-avis").onsubmit = e => {
   e.preventDefault();
   data.avis.push({ compagnon: $("#v-comp").value, pseudo: $("#v-pseudo").value.trim(), note: +$("#v-note").value, texte: $("#v-texte").value.trim(), date: new Date().toISOString().slice(0, 10) });
   change(); e.target.reset(); dessiner();
+};
+$("#vote-url").oninput = e => {
+  const v = e.target.value.trim();
+  if (v && !/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(v)) { e.target.setCustomValidity("Adresse attendue : https://script.google.com/macros/s/…/exec"); e.target.reportValidity(); return; }
+  e.target.setCustomValidity(""); data.vote_url = v; change();
+};
+$("#f-idee").onsubmit = e => {
+  e.preventDefault();
+  const d = { id: "i-" + Date.now().toString(36), titre: $("#d-titre").value.trim(), texte: $("#d-texte").value.trim(), statut: "vote", date: new Date().toISOString().slice(0, 10) };
+  if ($("#d-titre-en").value.trim()) d.titre_en = $("#d-titre-en").value.trim();
+  if ($("#d-texte-en").value.trim()) d.texte_en = $("#d-texte-en").value.trim();
+  (data.idees ||= []).unshift(d); change(); e.target.reset(); dessiner();
+};
+$("#f-com").onsubmit = e => {
+  e.preventDefault();
+  const d = data.idees.find(x => x.id === $("#m-idee").value);
+  if (!d) return;
+  (d.commentaires ||= []).push({ pseudo: $("#m-pseudo").value.trim(), texte: $("#m-texte").value.trim(), date: new Date().toISOString().slice(0, 10) });
+  change(); $("#m-pseudo").value = ""; $("#m-texte").value = ""; dessiner();
 };
 $("#plus-bom").onclick = () => { data.bom.push({ nom: "", qte: "1", note: "", lien: "" }); change(); dessiner(); };
 $("#plus-3d").onclick = () => { data.fichiers3d.push({ nom: "", lien: "" }); change(); dessiner(); };

@@ -14,7 +14,7 @@ const EN = document.documentElement.lang === "en";
 const T = (fr, en) => EN ? en : fr;
 const champ = (o, k) => (EN && o[k + "_en"]) || o[k] || "";
 
-const PAGES = ["accueil", "bom", "montage", "studio", "compagnons", "nouveautes", "aide", "legal"];
+const PAGES = ["accueil", "bom", "montage", "studio", "compagnons", "idees", "nouveautes", "aide", "legal"];
 function montrer() {
   const h = location.hash === "#contact" ? "aide" : location.hash.slice(1);
   const p = PAGES.includes(h) ? h : "accueil";
@@ -126,6 +126,83 @@ function compagnon(c, avis) {
         : [el("p", { className: "attente", textContent: T("Pas encore d'avis. Essaie-le et donne le premier.", "No review yet. Try it and write the first one.") })])));
 }
 
+/* Boîte à idées. Le vote passe par un petit service (tools/service-votes.gs) ; sans lui, les propositions partent par mail. */
+let service = "", votes = {}, ideeVisee = null;
+const stock = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch {} return null; };
+function votant() {
+  let v = stock("pp-votant");
+  if (!v) { v = crypto.randomUUID(); stock("pp-votant", v); }
+  return v;
+}
+/* Envoi en texte simple : Apps Script ne répond pas aux requêtes préliminaires du navigateur. */
+const envoyer = corps => fetch(service, { method: "POST", body: JSON.stringify(corps) }).then(r => r.json());
+const ETATS = { vote: T("Au vote", "Open for voting"), prevu: T("Prévu", "Planned"), fait: T("Fait", "Done"), non: T("Pas retenu", "Not planned") };
+
+function carteIdee(i) {
+  const n = votes[i.id] || { pour: 0, contre: 0 }, total = n.pour + n.contre, mien = stock("pp-vote-" + i.id), ouvert = i.statut === "vote";
+  const bouton = (choix, texte) => el("button", { className: "btn petit" + (mien === choix ? "" : " gris"), type: "button", disabled: !service,
+    textContent: texte + (service ? " (" + n[choix] + ")" : ""), ariaPressed: String(mien === choix),
+    onclick: e => {
+      e.target.disabled = true;
+      envoyer({ action: "vote", idee: i.id, choix, votant: votant() }).then(r => {
+        if (!r.ok) throw new Error();
+        votes = r.votes; stock("pp-vote-" + i.id, choix); dessinerIdees();
+      }).catch(() => { e.target.disabled = false; $("#vote-etat").textContent = T("Le vote n'est pas passé. Réessaie dans un moment.", "Your vote did not go through. Try again in a moment."); });
+    } });
+  return el("article", { className: "idee" },
+    el("p", { className: "attente", textContent: ETATS[i.statut] || ETATS.vote }),
+    el("h3", { textContent: champ(i, "titre") }),
+    el("p", { className: "texte", textContent: champ(i, "texte") }),
+    service && total ? el("progress", { max: total, value: n.pour, ariaLabel: T("Part des votes pour", "Share of votes in favour") }) : null,
+    el("div", { className: "boutons" }, ouvert ? bouton("pour", T("Pour", "For")) : null, ouvert ? bouton("contre", T("Contre", "Against")) : null,
+      el("button", { className: "btn gris petit", type: "button", textContent: T("Commenter", "Comment"), onclick: () => ouvrirIdee(i) })),
+    ...(i.commentaires || []).map(c => el("div", { className: "avis" }, el("p", null, el("b", { textContent: c.pseudo })), el("p", { className: "texte", textContent: c.texte }))));
+}
+
+let listeIdees = [];
+function dessinerIdees() {
+  const rang = { vote: 0, prevu: 1, fait: 2, non: 3 };
+  $("#liste-idees").replaceChildren(...(listeIdees.length
+    ? [...listeIdees].sort((a, b) => (rang[a.statut] || 0) - (rang[b.statut] || 0)).map(carteIdee)
+    : [el("p", { className: "attente", textContent: T("Aucune idée au vote pour le moment. Propose la première.", "No idea to vote on yet. Suggest the first one.") })]));
+}
+
+function ouvrirIdee(i) {
+  ideeVisee = i;
+  $("#idee-titre-dlg").textContent = i ? T("Ton avis sur : ", "Your view on: ") + champ(i, "titre") : T("Proposer une idée", "Suggest an idea");
+  $("#i-bloc-titre").hidden = !!i; $("#i-titre").required = !i;
+  $("#i-info").textContent = service ? T("Ton message m'est envoyé ; il n'apparaît ici qu'après relecture.", "Your message is sent to me; it only shows here after review.")
+    : T("Le bouton ouvre ta messagerie avec le message tout prêt.", "The button opens your mail app with the message ready.");
+  $("#i-envoyer").disabled = false;
+  $("#dlg-idee").showModal();
+}
+$("#proposer-idee").onclick = () => ouvrirIdee(null);
+$("#i-fermer").onclick = () => $("#dlg-idee").close();
+$("#form-idee").addEventListener("submit", e => {
+  e.preventDefault();
+  const sorte = ideeVisee ? "commentaire" : "idee", titre = ideeVisee ? ideeVisee.titre : $("#i-titre").value.trim();
+  const pseudo = $("#i-pseudo").value.trim(), texte = $("#i-texte").value.trim();
+  if (!service) {
+    location.href = `mailto:${MAIL}?subject=${encodeURIComponent((ideeVisee ? "Commentaire : " : "Idée : ") + titre)}&body=${encodeURIComponent("Pseudo : " + pseudo + "\n\n" + texte)}`;
+    return;
+  }
+  $("#i-envoyer").disabled = true;
+  envoyer({ action: "proposition", sorte, titre, texte, pseudo, piege: $("#i-piege").value }).then(r => {
+    if (!r.ok) throw new Error();
+    $("#i-info").textContent = T("Merci, c'est bien envoyé.", "Thank you, it has been sent.");
+    $("#i-titre").value = ""; $("#i-texte").value = "";
+  }).catch(() => { $("#i-envoyer").disabled = false; $("#i-info").textContent = T("L'envoi a échoué. Réessaie, ou écris-moi par mail.", "Sending failed. Try again, or email me."); });
+});
+
+function idees(d) {
+  listeIdees = d.idees || [];
+  service = /^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(d.vote_url || "") ? d.vote_url : "";
+  dessinerIdees();
+  if (service) fetch(service).then(r => r.json()).then(r => { votes = r.votes || {}; dessinerIdees(); })
+    .catch(() => { $("#vote-etat").textContent = T("Les votes ne répondent pas pour le moment.", "Voting is not responding right now."); });
+  else if (listeIdees.length) $("#vote-etat").textContent = T("Le vote ouvrira bientôt.", "Voting opens soon.");
+}
+
 fetch("site/contenu.json", { cache: "no-cache" }).then(r => r.json()).then(d => {
   $("#bom-lignes").append(...d.bom.map(l => el("tr", null,
     el("td", { textContent: champ(l, "nom") }), el("td", { className: "q", textContent: l.qte }), el("td", { textContent: champ(l, "note") }),
@@ -141,6 +218,7 @@ fetch("site/contenu.json", { cache: "no-cache" }).then(r => r.json()).then(d => 
       el("figcaption", { textContent: champ(p, "legende") }))));
   }
   $("#liste-compagnons").append(...d.compagnons.map(c => compagnon(c, d.avis)));
+  idees(d);
   const jour = x => new Date(x + "T12:00:00").toLocaleDateString(T("fr-FR", "en-GB"), { day: "numeric", month: "long", year: "numeric" });
   $("#liste-nouveautes").append(...(d.nouveautes || []).map(n => el("article", { className: "nouveaute" },
     el("p", { className: "attente", textContent: jour(n.date) + " · " + (n.type === "version" ? T("Version", "Release") : T("Annonce", "News")) }),
