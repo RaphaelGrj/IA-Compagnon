@@ -2,6 +2,8 @@
 
 A character of your own, living in a small round screen on your desk. It breathes, blinks, reacts to touch and talks with the personality you give it.
 
+![Boot animation: the porthole slides and the name Porthole Pal comes out](docs/images/demarrage.gif)
+
 ![The case opening](docs/images/boitier.gif)
 
 **[Website](https://raphaelgrj.github.io/IA-Compagnon/en.html)** · **[Install from your browser](https://raphaelgrj.github.io/IA-Compagnon/installer-en.html)** (0.9.2 beta) · [Send your companion](https://raphaelgrj.github.io/IA-Compagnon/proposer.html?en) · [Version française](README.md)
@@ -19,7 +21,7 @@ The board and the Studio are available in English and French (the detailed guide
 1. Print the case and gather the parts ([list](https://raphaelgrj.github.io/IA-Compagnon/en.html#bom)).
 2. Install the firmware from your browser (Chrome or Edge on a computer).
 3. Assemble ([steps](https://raphaelgrj.github.io/IA-Compagnon/en.html#montage)). Read the LiPo warning first.
-4. Make your own companion with the Studio.
+4. Make your own companion with the Studio. To generate the images on your computer, use the [ComfyUI kit](site/sprites/porthole-pal-sprites-comfyui.zip) (steps on the [website](https://raphaelgrj.github.io/IA-Compagnon/en.html)).
 
 ## Licence
 

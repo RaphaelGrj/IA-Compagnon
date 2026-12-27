@@ -2,7 +2,9 @@
 
 *Compagnon de bureau IA pour écran rond ESP32-S3, créé avec le Studio Compagnon.*
 
-**[Site du projet](https://raphaelgrj.github.io/IA-Compagnon/)** · [Appli Android](https://huggingface.co/spaces/RaphaelGrj/studio-compagnon) · [M'offrir un café](https://buymeacoffee.com/raphaelgrj)
+**[Site du projet](https://raphaelgrj.github.io/IA-Compagnon/)** · [Appli Android](https://raphaelgrj-studio-compagnon.static.hf.space/) · [M'offrir un café](https://buymeacoffee.com/raphaelgrj)
+
+![Animation de démarrage : le hublot glisse et le nom Porthole Pal en sort](docs/images/demarrage.gif)
 
 ![Le boîtier : vue d'ensemble, éclaté, puis refermé](docs/images/boitier.gif)
 
@@ -80,6 +82,10 @@ L'onglet **IA (prompts)** rédige les demandes à copier dans ton générateur d
 
 > Un personnage qui appartient à quelqu'un d'autre (film, série, jeu) reste à usage personnel : garde-le « privé », ne le publie pas et ne le vends pas.
 
+### Avec ComfyUI, sur ton ordinateur
+
+À partir d'une seule image de ton personnage, le [kit ComfyUI](site/sprites/porthole-pal-sprites-comfyui.zip) génère les 34 animations (184 images). La marche à suivre et les modèles à télécharger sont sur le [site du projet](https://raphaelgrj.github.io/IA-Compagnon/).
+
 ## Démarrage rapide
 
 **[Télécharger le Studio (zip)](https://github.com/RaphaelGrj/IA-Compagnon/archive/refs/heads/main.zip)**, extrais tout, puis :
@@ -104,6 +110,8 @@ Cliquer sur **Enregistrer** (ou Ctrl+S) après des changements. **Historique** p
 ![Onglet Essayer](docs/images/studio-essai.png)
 
 ## Toutes les fonctionnalités
+
+Au démarrage, le hublot apparaît, glisse à gauche et le nom « Porthole Pal » en sort. Dans le Studio : onglet Essayer, bouton « ▶ Démarrage ».
 
 Il n'est jamais immobile : il respire, cligne, regarde sur les côtés et sautille, même avec une seule image. Il affiche ses expressions et ses répliques, joue des sons, et réagit au toucher, au mouvement, à la batterie, à l'heure et, avec le GPS et le Wi-Fi, à la marche et à la météo.
 
@@ -167,7 +175,7 @@ Il peut aussi discuter avec l'IA de ton choix, à la voix : [docs/IA.md](docs/IA
 
 ![L'appli : essayer, images, menu](docs/images/application-android.png)
 
-Le Studio existe aussi en application pour téléphone : [studio-compagnon sur Hugging Face](https://huggingface.co/spaces/RaphaelGrj/studio-compagnon). Dans Chrome, « Installer l'application » ; elle marche ensuite hors ligne.
+Le Studio existe aussi en application pour téléphone : [ouvrir l'appli](https://raphaelgrj-studio-compagnon.static.hf.space/). Dans Chrome, « Installer l'application » ; elle marche ensuite hors ligne.
 
 - Elle ne contient que le compagnon public. Les compagnons privés s'importent en .zip.
 - Envoi vers la carte : sur la carte, menu > Recevoir (Wi-Fi) ; l'appli crée un fichier `.cpk` à envoyer depuis http://192.168.4.1.
