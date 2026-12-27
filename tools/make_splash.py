@@ -2,7 +2,7 @@
 # Studio Compagnon — © 2026 RaphaelGrj - R-Bot. Tous droits réservés (voir LICENSE.md).
 """Prépare les textes de l'animation de démarrage (carte et Studio), en police Fredoka et Nunito.
 Demande : pip install pillow fonttools brotli"""
-import base64, io, re
+import io
 from pathlib import Path
 from fontTools.ttLib import TTFont
 from PIL import Image, ImageDraw, ImageFont
@@ -36,18 +36,8 @@ for k, im in masks.items():
 (ROOT / "firmware" / "src" / "splash_data.h").write_text("\n".join(out) + "\n", encoding="utf-8")
 
 
-def url(im):
+for k, im in masks.items():                              # pour le Studio : de vraies images, comme les icônes
     rgba = Image.new("RGBA", im.size, (255, 255, 255, 0))
     rgba.putalpha(im)
-    buf = io.BytesIO()
-    rgba.save(buf, "PNG", optimize=True)
-    return "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode()
-
-
-page = ROOT / "studio" / "index.html"
-s = page.read_text(encoding="utf-8")
-line = "const SPLASH_IMG = {" + ", ".join(f'{k}: {{ w: {im.width}, h: {im.height}, src: "{url(im)}" }}' for k, im in masks.items()) + "};"
-s, n = re.subn(r"^const SPLASH_IMG = .*;$", lambda m: line, s, flags=re.M)
-assert n == 1, "ligne SPLASH_IMG introuvable dans studio/index.html"
-page.write_text(s, encoding="utf-8")
+    rgba.save(ROOT / "studio" / "icons" / ("splash_%s.png" % k.lower()), optimize=True)
 print({k: im.size for k, im in masks.items()})
