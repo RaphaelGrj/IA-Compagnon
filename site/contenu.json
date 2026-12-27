@@ -88,7 +88,17 @@
   }
  ],
  "montagePhotos": [],
- "compagnons": [],
+ "compagnons": [
+  {
+   "id": "lumo",
+   "nom": "Lumo",
+   "texte": "Lumo est le compagnon de base",
+   "langue": "fr",
+   "photo": "site/uploads/lumo-my68r8h10jr.jpg",
+   "zip": "site/uploads/lumo-my68r8ef2c8.zip",
+   "date": "2026-12-27"
+  }
+ ],
  "avis": [],
  "nouveautes": [
   {
