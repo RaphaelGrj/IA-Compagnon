@@ -86,6 +86,10 @@ L'onglet **IA (prompts)** rédige les demandes à copier dans ton générateur d
 
 À partir d'une seule image de ton personnage, le [kit ComfyUI](site/sprites/porthole-pal-sprites-comfyui.zip) génère les 34 animations (184 images). La marche à suivre et les modèles à télécharger sont sur le [site du projet](https://raphaelgrj.github.io/IA-Compagnon/).
 
+### Trois façons de l'animer
+
+Dans l'onglet Images du Studio : **image par image**, **animation 2D (rig)** ou **animation 3D** (un personnage avec squelette rendu dans Blender avec `tools/rendu_3d.py`). Pour le rig, l'onglet IA donne les prompts des planches (6 vues, expressions, clignements de profil) ; le Studio les découpe, tu entoures les parties dans l'atelier marionnette et il crée les animations. Les deux derniers modes demandent une microSD et ne sont pas encore essayés sur la carte.
+
 ## Démarrage rapide
 
 **[Télécharger le Studio (zip)](https://github.com/RaphaelGrj/IA-Compagnon/archive/refs/heads/main.zip)**, extrais tout, puis :

@@ -7,6 +7,7 @@ REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "studio"))
 sys.path.insert(0, str(REPO / "tools"))
 import server                                                   # noqa: E402
+import model                                                    # noqa: E402
 import build_device                                             # noqa: E402
 import send_usb                                                 # noqa: E402
 
@@ -24,6 +25,7 @@ def unzip(r):
 
 
 def main():
+    from PIL import Image
     tmp = Path(tempfile.mkdtemp())
     try:
         shutil.copytree(REPO, tmp / "s", ignore=shutil.ignore_patterns(".pio", ".git", ".studio*", "__pycache__", "data"))
@@ -82,8 +84,36 @@ def main():
         card = Card()
         assert send_usb.send(card, data) == "FINI ok" and card.got == data
         (server.pdir(pid) / "companion.json").write_text(json.dumps(doc), encoding="utf-8")
+        # séquences 3D : importées à part, utilisées seulement en mode « 3d », jamais dans les sauvegardes
+        png = io.BytesIO()
+        Image.new("RGBA", (320, 320), (200, 80, 20, 255)).save(png, "PNG")
+        zs = io.BytesIO()
+        with zipfile.ZipFile(zs, "w") as z:
+            for k in range(1, 13):
+                z.writestr("neutre/%04d.png" % k, png.getvalue())
+            z.writestr("inconnu/0001.png", png.getvalue())
+        zurl = "data:application/zip;base64," + base64.b64encode(zs.getvalue()).decode()
+        (server.pdir(pid) / "companion.json").write_text(json.dumps(dict(server.load(pid), render="3d", appearance="robot rond")), encoding="utf-8")
+        assert server.load(pid)["appearance"] == "robot rond"      # le champ de l'onglet IA est conservé
+        got = server.api_seq_import({"id": pid, "zip": zurl})
+        assert got == {"animations": 1, "images": 12, "ignored": 1}
+        before = model.device_file(server.load(pid), {"neutre"})
+        (server.pdir(pid) / "companion.json").write_text(json.dumps(dict(server.load(pid), render="3d", sd=False)), encoding="utf-8")
+        d3 = server.load(pid)
+        assert d3["sd"] is True and len(server.seq_of(d3)["neutre"]) == 12
+        out3 = build_device.build(pid, tmp / "s", tmp / "out3d")
+        line = next(l for l in (out3 / "c.txt").read_text(encoding="utf-8").splitlines() if l.startswith("X\tneutre\t"))
+        assert line.split("\t")[2] == "50" and line.split("\t")[4].count("r_") == 12 and len(list((out3 / "s").glob("r_*.spr"))) == 12
+        assert "r_" not in before
+        name = server.backup("essai-3d")
+        assert not any("seq3d" in n for n in zipfile.ZipFile(server.BACKUPS / name).namelist())
+        server.api_restore({"name": name})
+        assert len(server.seq_of(server.load(pid))["neutre"]) == 12, "les séquences 3D doivent survivre à une restauration"
+        server.api_seq_delete({"id": pid})
+        assert server.seq_of(server.load(pid)) == {}
+        (server.pdir(pid) / "companion.json").write_text(json.dumps(dict(server.load(pid), render="images", sd=False)), encoding="utf-8")
         import struct, images
-        from PIL import Image, ImageDraw
+        from PIL import ImageDraw
         cw, ch, x, y, w, h = struct.unpack("<6H", (tmp / "out/s/neutre.spr").read_bytes()[:12]) if (tmp / "out/s/neutre.spr").is_file() else struct.unpack("<6H", sorted((tmp / "out/s").glob("*.spr"))[0].read_bytes()[:12])
         assert x + w <= cw and y + h <= ch
         sheet = Image.new("RGB", (800, 400), (255, 0, 255))        # planche 4 x 2, personnage qui « tremble »

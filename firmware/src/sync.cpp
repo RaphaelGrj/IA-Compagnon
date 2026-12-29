@@ -15,14 +15,12 @@ static bool failed = false, started = false;
 
 // Efface un compagnon (texte et images) d'un des deux stockages.
 static void removeImages(bool sd) {
-  for (;;) {
-    File dir = storeFs(sd).open(storePath(sd, "/s"));
-    if (!dir) break;
-    File e = dir.openNextFile();
-    if (!e) break;
-    String path = e.path(); e.close(); dir.close();
-    if (!storeFs(sd).remove(path)) break;
-  }
+  std::vector<String> gone;                       // la liste d'abord : plus rapide avec des centaines d'images
+  File dir = storeFs(sd).open(storePath(sd, "/s"));
+  if (!dir) return;
+  for (File e = dir.openNextFile(); e; e = dir.openNextFile()) gone.push_back(e.path());
+  dir.close();
+  for (const String &p : gone) storeFs(sd).remove(p);
 }
 static bool copyFile(bool fromSd, const char *path) {       // de la microSD vers la mémoire de la carte
   File in = storeFs(fromSd).open(storePath(fromSd, path), "r");
@@ -156,7 +154,7 @@ void attachSync(WebServer &web, void (*status)(const char *)) {
 bool usbCommand(const std::string &l, void (*status)(const char *)) {
   if (l.rfind("X ", 0) != 0) return false;
   long left = strtol(l.c_str() + 2, nullptr, 10);
-  if (left <= 0 || left > 64L * 1024 * 1024) return true;
+  if (left <= 0 || left > 256L * 1024 * 1024) return true;
   reader = CpkReader(); sink.reset(); failed = false; started = true;
   status(TR("Réception (câble)...", "Receiving (cable)..."));
   static uint8_t block[4096];

@@ -33,7 +33,8 @@ static const Sprite *sprite(const std::string &name) {
 void preloadSprites(const Companion &c) {
   auto load = [&](const Expr *e) { if (e) for (const std::string &f : e->frames) if (cached < CACHE_MAX - 300000) sprite(f); };
   for (const char *n : {"neutre", "clignement", "marche", "parle"}) load(c.expr(n));
-  for (const Expr &e : c.exprs) load(&e);
+  const Expr *rest = c.expr("neutre");                        // séquences 3D : trop d'images pour tout lire au démarrage
+  if (!rest || rest->ms >= 80) for (const Expr &e : c.exprs) load(&e);
 }
 
 static uint16_t blend(uint16_t bg, uint16_t fg, uint8_t alpha) {
@@ -179,6 +180,9 @@ void drawFace(const Companion &c, const std::string &expression, uint32_t now, c
   if (!m.pose.empty() && usable(c.expr(m.pose))) name = m.pose;
   else if (!reacting && !w.act.empty() && usable(c.expr(w.act))) name = w.act;
   if (walking && usable(c.expr("marche"))) name = "marche";
+  bool own = walking && left && usable(c.expr("marche_gauche"));      // vraie vue de gauche : pas de miroir
+  if (own) name = "marche_gauche";
+  if (name == "tourne" && usable(c.expr("tourne"))) m.x = m.y = 0;   // il se retourne sur place
   const Expr *x = c.expr(name);
   if (!x) x = c.expr("neutre");
   static std::string playing; static uint32_t from = 0;
@@ -193,7 +197,7 @@ void drawFace(const Companion &c, const std::string &expression, uint32_t now, c
   else if (fx == "tourne") { dx = (int)(cosf(t * 7) * 10); dy = (int)(sinf(t * 7) * 10); }
   else if (fx == "glisse") { dx = (int)(sinf(t * 1.3f) * 30); }
   dx += life.dx + (int)lroundf(m.x + curX); dy += life.dy + (int)lroundf(m.y);
-  if (walking && !(name == "marche" && x && x->frames.size() >= 3)) dy -= (int)fabsf(sinf(t * 9) * 7);
+  if (walking && !(name.compare(0, 6, "marche") == 0 && x && x->frames.size() >= 3)) dy -= (int)fabsf(sinf(t * 9) * 7);
   if (stage.woozy == 1) { dx += (int)(sinf(t * 2.1f) * 30); dy += (int)(sinf(t * 3.3f) * 8); }
   if (stage.woozy == 2) { dx += (int)(sinf(t * 0.8f) * 24); dy += (int)(sinf(t * 1.1f) * 6) + 6; }     // tout mou
   if (stage.woozy == 3) dy -= (int)fabsf(sinf(t * 14) * 12);                                          // secoué de rire
@@ -224,7 +228,7 @@ void drawFace(const Companion &c, const std::string &expression, uint32_t now, c
     int h0 = (int)lroundf(s->ch * k), dw = (int)lroundf(s->cw * k * sx * m.zoom), dh = (int)lroundf(h0 * sy * m.zoom);
     int foot = face ? 196 + h0 / 2 : body ? 415 : H + 8;       // le bas du cadre reste posé
     int cy = stage.on ? H / 2 : face ? 196 - (dh - h0) / 2 : foot - dh / 2;
-    int lx = W / 2 + dx - dw / 2, ly = cy + dy - dh / 2; bool mirror = walking && left;
+    int lx = W / 2 + dx - dw / 2, ly = cy + dy - dh / 2; bool mirror = walking && left && !own;
     Sprite cur = *s;                        // copie : charger le suivant peut déplacer le cache
     const Sprite *nx = c.fade && mix > 0 ? sprite(next) : nullptr;
     if (nx && nx->cw == cur.cw && nx->ch == cur.ch) blitMix(cur, *nx, (uint8_t)(mix * 255), lx, ly, dw, dh, mirror);

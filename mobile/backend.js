@@ -45,7 +45,7 @@ function normalize(d) {
   const color = (k, def) => typeof d[k] === "string" && COLOR_RE.test(d[k]) ? d[k].toLowerCase() : def, one = (l, v, def) => l.includes(v) ? v : def;
   const out = { format: 1, id, name, private: !!d.private, description: text(d.description, 300), system_prompt: cut(str(d.system_prompt), 4000),
     accent: color("accent", "#40e0ff"), background: color("background", "#000000"), talk: one(M.talk, d.talk, "normal"), view: one(Object.keys(M.prefix), d.view, "visage"),
-    style: one(Object.keys(M.sizes), d.style, "3d"), sd: !!d.sd, appearance: cut(str(d.appearance), 1500),
+    style: one(Object.keys(M.sizes), d.style, "3d"), sd: !!d.sd || ["rig", "3d"].includes(d.render), render: ["rig", "3d"].includes(d.render) ? d.render : "images", appearance: cut(str(d.appearance), 1500),
     gauges: Object.fromEntries(GAUGES.map(g => [g, int((d.gauges || {})[g], 0, 100, 50)])) };
   const ev = d.evolution || {};
   out.evolution = { max_par_jour: int(ev.max_par_jour, 0, 100, 10) };

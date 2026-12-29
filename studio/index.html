@@ -113,12 +113,17 @@ const imgs = {};
 const imgUrl = n => `/img/${D.id}/${PFX()}${n}.png?${aid}`;
 const rawUrl = n => `/img/${D.id}/${n}.png?${aid}`;
 const VIEWS = [["visage", "Visage (yeux)"], ["portrait", "Portrait (tête et épaules)"], ["corps", "Corps entier"]];
-const getImg = n => { const k = D.id + "/" + PFX() + n + "/" + aid; return imgs[k] || (imgs[k] = Object.assign(new Image(), { src: imgUrl(n) })); };
+const getImg = n => { const seq = n.startsWith("r_"), k = D.id + "/" + (seq ? D.render + "/" + n : PFX() + n) + "/" + aid; return imgs[k] || (imgs[k] = Object.assign(new Image(), { src: seq ? `/seq/${D.id}/${n}.png?${aid}` : imgUrl(n) })); };
+// Images d'une animation : la séquence 3D en mode « Modèle 3D » (20 images/s), sinon les images fournies.
+const animated = () => D.render === "rig" || D.render === "3d";
+const seqOf = n => animated() && S.seq?.[n];
+const framesOf = n => seqOf(n) || (D.expressions[n]?.frames.filter(has) || []);
 const PFX = () => S.model.prefix[D.view];
 const has = n => S.sprites.some(s => s.name === PFX() + n);
 const evName = id => (S.model.events.find(e => e[0] === id) || [id, id])[1];
 
-const L = n => (S.model.expressions.find(e => e[0] === n) || [0, 0, 0, n])[3];
+const OWN_NAMES = { marche_gauche: "Marche (gauche)", tourne: "Demi-tour", boude: "Boude" };
+const L = n => (S.model.expressions.find(e => e[0] === n) || [0, 0, 0, OWN_NAMES[n] || n])[3];
 const slug = t => t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9_]+/g, "_").replace(/^[^a-z]+|_+$/g, "");
 const modal = on => $("#modal").style.display = on ? "flex" : "none";
 const TABS = [["compagnons", "Compagnons"], ["perso", "Personnalité"], ["images", "Images"], ["ia", "IA (prompts)"], ["expr", "Expressions"], ["react", "Réactions"], ["soins", "Menu et soins"], ["maison", "Maison"], ["essai", "Essayer"], ["carte", "Carte Waveshare"], ["partage", "Partager"], ["histo", "Historique"], ["aide", "Aide"]];
@@ -233,7 +238,11 @@ function vImages() {
   $("#main").innerHTML = `<div class="split"><div>
     <div class="card"><h2>Mode d'affichage</h2><div class="row">${VIEWS.map(([v, l]) => `<button class="b ${v === D.view ? "" : "sec"}" data-view="${v}">${l}</button>`).join("")}</div>
       <p class="hint">${{ visage: "Seul le visage (ou les yeux) occupe l'écran.", portrait: "Buste posé au bas de l'écran : il se balance, s'approche, salue, toque à la vitre.", corps: "Personnage entier : il marche d'un côté à l'autre, s'assoit, saute, tombe." }[D.view]} Chaque mode garde ses propres images ; c'est le mode choisi qui est envoyé sur la carte.</p></div>
-    <div class="card"><h2>Où ranger les images</h2><div class="row"><button class="b ${D.sd ? "sec" : ""}" data-store="0">Mémoire de la carte</button><button class="b ${D.sd ? "" : "sec"}" data-store="1">Carte microSD</button></div>
+    ${S.model.phone ? "" : `<div class="card"><h2>Animation</h2><div class="row">${[["images", "Image par image"], ["rig", "Animation 2D (rig)"], ["3d", "Animation 3D"]].map(([v, l]) => `<button class="b ${v === (D.render || "images") ? "" : "sec"}" data-render="${v}">${l}</button>`).join("")}</div>
+      <p class="hint">${{ images: "Les images que tu fournis ou fais générer, quelques-unes par animation.", rig: "Quelques vues du personnage, découpées en parties : le Studio l'anime tout seul, à 20 images par seconde. Les autres animations gardent leurs images. Il faut la microSD.", "3d": "Un personnage 3D avec squelette, rendu dans Blender avec le script « tools/rendu_3d.py » : importe ensuite animations3d.zip. Les autres animations gardent leurs images. Il faut la microSD." }[D.render || "images"]}</p>
+      ${!animated() ? "" : `<p class="hint">${Object.keys(S.seq || {}).length} animation(s) fluides · ${Object.values(S.seq || {}).reduce((t, f) => t + f.length, 0)} images</p><div>${Object.entries(S.seq || {}).map(([n, f]) => `<span class="tag">${esc(L(n))} ${f.length}</span> `).join("")}</div>
+      <div class="row">${D.render === "rig" ? `<button class="b" id="puppet">🎭 Atelier marionnette</button><button class="b sec" id="sheets">Importer les planches</button>` : `<button class="b" id="seqimp">Importer les séquences 3D (.zip)</button>`}<button class="b sec" id="seqdel" ${Object.keys(S.seq || {}).length ? "" : "disabled"}>Effacer les séquences</button></div>`}</div>`}
+    <div class="card"><h2>Où ranger les images</h2><div class="row"><button class="b ${D.sd ? "sec" : ""}" data-store="0" ${animated() ? "disabled" : ""}>Mémoire de la carte</button><button class="b ${D.sd ? "" : "sec"}" data-store="1">Carte microSD</button></div>
       <p class="hint">${D.sd ? S.model.phone ? "Les images partent sur la microSD, sans être réduites. La carte doit d'abord avoir reçu le nouveau programme depuis le Studio PC, avec une microSD (format FAT32) en place. Ensuite, envoie en Wi-Fi depuis l'onglet Carte." : "Les images partent sur la microSD, sans être réduites. Glisse une microSD (format FAT32) dans la carte, puis onglet Carte : « Envoyer programme + compagnon » la première fois. La microSD reste dans la carte pendant l'envoi." : "Les images sont dans la mémoire de la carte : rien à ajouter, mais la place est limitée."}</p></div>
     <div class="card"><h2>Images à fournir</h2><div class="bar"><i style="width:${Math.round(100 * done / ess.length)}%"></i></div>
       <p class="hint">${done}/${ess.length} animations indispensables · ${all.reduce((t, n) => t + D.expressions[n].frames.filter(has).length, 0)}/${all.reduce((t, n) => t + D.expressions[n].frames.length, 0)} images au total · ${S.budget.sd ? "microSD" : "carte"} : ${(S.budget.used / 1048576).toFixed(1)} Mo${S.budget.sd ? "" : ` sur ${(S.budget.total / 1048576).toFixed(1)} Mo`}${!S.budget.sd && S.budget.used > S.budget.total ? " (ça dépasse : les images du personnage seront un peu réduites à l'envoi, tes fichiers ne changent pas)" : ""}.<br>
@@ -248,6 +257,10 @@ function vImages() {
     z.ondrop = e => { e.preventDefault(); z.classList.remove("over"); if (e.dataTransfer.files[0]) slotImport(n, i, e.dataTransfer.files[0]); };
   });
   $("#main").onclick = async e => {
+    const render_ = e.target.dataset.render; if (render_) { if (render_ !== (D.render || "images")) { D.render = render_; if (render_ !== "images") D.sd = true; shown = "vie"; aid++; setDirty(); await save(); } return; }
+    if (e.target.id === "puppet" || e.target.id === "sheets") { if (await save()) await openPuppet(e.target.id === "sheets"); return; }
+    if (e.target.id === "seqimp") return pickFile(async f => { if (await save()) await act(async () => { const r = await api("/api/seq/import", { id: D.id, zip: await readFile(f) }); aid++; toast(`${r.animations} animation(s), ${r.images} images importées`); }); }, false, ".zip");
+    if (e.target.id === "seqdel") { if (confirm("Effacer les séquences ? Tes images ne sont pas touchées.")) await act(() => api("/api/seq/delete", { id: D.id }), "Séquences effacées"); return; }
     const store = e.target.dataset.store; if (store) { if (!!+store !== !!D.sd) { D.sd = !!+store; setDirty(); await save(); } return; }
     const view = e.target.dataset.view; if (view) { if (view !== D.view) { D.view = view; shown = "vie"; setDirty(); await save(); } return; }
     const v = e.target.dataset.v; if (v) { shown = v; $$("[data-s]").forEach(x => x.classList.remove("on")); return; }
@@ -270,7 +283,7 @@ function vImages() {
     else if (shown !== "vie" && D.expressions[shown]) { ex = shown; cap = L(ex); }
     const moving = mv && ms - mvAt < 3500; screenFrame(c, ex, txt, ms, moving ? mv : "immobile", ms - mvAt, moving || ex !== "neutre"); $("#cap").textContent = cap; });
 }
-function pickFile(then, multiple) { const i = document.createElement("input"); i.type = "file"; i.accept = "image/*"; i.multiple = !!multiple; i.hidden = true; i.id = "pick"; $("#pick")?.remove(); document.body.append(i); i.onchange = () => { if (i.files.length) then(multiple ? [...i.files] : i.files[0]); }; i.click(); }
+function pickFile(then, multiple, accept = "image/*") { const i = document.createElement("input"); i.type = "file"; i.accept = accept; i.multiple = !!multiple; i.hidden = true; i.id = "pick"; $("#pick")?.remove(); document.body.append(i); i.onchange = () => { if (i.files.length) then(multiple ? [...i.files] : i.files[0]); }; i.click(); }
 async function slotImport(n, i, file) {
   importDialog(await readFile(file), D.expressions[n].frames[i], `${L(n)} ${i + 1}`, async () => { shown = n; });
 }
@@ -350,6 +363,31 @@ function allPrompt(list) {
     + `\n\n## ${list.length + 1}. ${en ? "Icons (after all the animations)" : "Icônes (après toutes les animations)"}\n` + iconPrompt(iconList());
 }
 const NEG = "different character, inconsistent design, extra limbs, extra fingers, cropped head, cut off feet, text, watermark, grid lines, borders, drop shadow, floor, gradient background, motion blur";
+// Marionnette : les planches attendues (l'ordre des cases sert au découpage).
+const RIG_FACES = [["clignement", "yeux fermés (clignement)", "eyes closed (blink)"], ["parle", "bouche ouverte (il parle)", "mouth open (talking)"], ["content", "grand sourire joyeux", "big happy smile"], ["grands_ouverts", "surpris, yeux grands ouverts", "surprised, wide open eyes"],
+  ["fronces", "en colère, sourcils froncés", "angry, frowning"], ["tristes", "triste", "sad"], ["fermes_souriants", "aux anges, yeux fermés et sourire", "blissful, closed smiling eyes"], ["fermes", "calme, yeux fermés", "calm, eyes closed"], ["mi_clos", "fatigué, paupières à moitié", "tired, half-closed eyelids"],
+  ["endormi", "endormi", "asleep"], ["spirales", "étourdi, yeux en spirale", "dizzy, spiral eyes"], ["alertes", "en alerte, aux aguets", "on alert"], ["concentres", "concentré", "focused"], ["regard_gauche", "regarde vers le bord gauche de l'image", "eyes looking to the left edge of the image"], ["regard_droite", "regarde vers le bord droit de l'image", "eyes looking to the right edge of the image"]];
+const RIG_SHEETS = {
+  views: { title: "Planche A : les 6 vues", cols: 3, rows: 2, cells: ["face", "droite", "gauche", "diag_d", "diag_g", "dos"] },
+  faces: { title: "Planche B : les expressions de face", cols: 4, rows: 4, cells: ["neutre", ...RIG_FACES.map(f => f[0])] },
+  sides: { title: "Planche C : les clignements de profil", cols: 2, rows: 2, cells: ["droite", "droite__clignement", "gauche", "gauche__clignement"] },
+};
+function rigPrompt(kind) {
+  const en = iaLang === "en", g = RIG_SHEETS[kind];
+  const views = en ? ["front view", "side view, facing the RIGHT edge of the image", "side view, facing the LEFT edge of the image", "three-quarter front view, turned towards the right", "three-quarter front view, turned towards the left", "back view (no face visible)"]
+    : ["vue de face", "vue de profil, tourné vers le bord DROIT de l'image", "vue de profil, tourné vers le bord GAUCHE de l'image", "trois quarts avant, tourné vers la droite", "trois quarts avant, tourné vers la gauche", "vue de dos (aucun visage visible)"];
+  const cells = kind === "views" ? views : kind === "faces" ? [en ? "neutral face" : "visage neutre", ...RIG_FACES.map(f => f[en ? 2 : 1])]
+    : en ? ["side view facing RIGHT, neutral face", "exactly the same as 1, eyes closed", "side view facing LEFT, neutral face", "exactly the same as 3, eyes closed"] : ["profil tourné à DROITE, visage neutre", "exactement la case 1, yeux fermés", "profil tourné à GAUCHE, visage neutre", "exactement la case 3, yeux fermés"];
+  const what = en ? { views: "Character turnaround sheet: the same character seen from 6 angles, in the same neutral standing pose, arms held slightly away from the body, legs slightly apart.", faces: "Facial expression sheet, FRONT view: the exact same image in every cell (same pose, same size, same place), ONLY the face changes.", sides: "Side view sheet: the same images as the side views of the turnaround, only the eyes change." }
+    : { views: "Fiche de rotation : le même personnage vu sous 6 angles, dans la même pose neutre debout, les bras légèrement écartés du corps, les jambes un peu écartées.", faces: "Planche d'expressions, vue de FACE : exactement la même image dans chaque case (même pose, même taille, même place), SEUL le visage change.", sides: "Planche de profil : les mêmes images que les profils de la fiche de rotation, seuls les yeux changent." };
+  return what[kind] + "\n" + (en ? `Layout: ${g.cols} columns x ${g.rows} rows of equal square cells, read left to right then top to bottom. Full body, whole character inside its cell with a margin, same scale everywhere, feet on the same line.`
+    : `Disposition : ${g.cols} colonnes x ${g.rows} lignes de cases carrées égales, lues de gauche à droite puis de haut en bas. Corps entier, le personnage entier dans sa case avec une marge, même échelle partout, les pieds sur la même ligne.`)
+    + "\n" + base() + "\n" + (en ? "Cells:" : "Cases :") + "\n" + cells.map((c, i) => `${i + 1}. ${c}`).join("\n");
+}
+async function openPuppet(sheets) {
+  if (!window.marionnetteLoaded) await new Promise((ok, ko) => { const s = document.createElement("script"); s.src = "/marionnette.js"; s.onload = () => ok(window.marionnetteLoaded = true); s.onerror = ko; document.body.append(s); });
+  await Marionnette.open(sheets).catch(err => toast(err.message, true));
+}
 function vIA() {
   const imp = S.model.views[D.view], list = Object.keys(D.expressions).filter(n => imp[n]).sort((a, b) => imp[a] - imp[b]);
   if (!list.includes(iaAnim)) iaAnim = list[0];
@@ -360,6 +398,7 @@ function vIA() {
       <label>Langue des prompts <select id="il">${opts([["en", "Anglais (conseillé)"], ["fr", "Français"]], iaLang)}</select></label><label>Fond <select id="ib">${opts([["#FF00FF", "Magenta"], ["#00FF00", "Vert"], ["#FFFFFF", "Blanc"]], iaBg)}</select></label></div>
       <textarea id="ap" rows="3" placeholder="Apparence du personnage (facultatif si tu joins une image de référence) : forme, couleurs, tenue…">${esc(D.appearance)}</textarea>
       <p class="hint"><b>${total} images</b> au total pour ce mode (${ess} pour les animations indispensables). Ordre conseillé : 1. la fiche de référence, à garder et joindre à chaque demande ; 2. une planche par animation ; 3. ici, « Importer » sur la planche obtenue.</p></div>
+    ${D.render === "rig" && !S.model.phone ? `<div class="card"><h2>Animation 2D (rig) : les planches</h2><p class="hint">Génère ces trois planches avec ton image de référence, puis « Importer les planches » : le Studio les découpe et les range dans l'atelier marionnette. Il reste à entourer les parties.</p><div class="row"><button class="b" id="rigimp">Importer les planches</button></div></div>${Object.keys(RIG_SHEETS).map(k => box(RIG_SHEETS[k].title, rigPrompt(k), 10)).join("")}<h2>Image par image</h2>` : S.model.phone ? "" : `<p class="hint">Pour les planches de l'animation 2D (rig), choisis ce mode dans l'onglet Images.</p>`}
     ${box("1. Fiche de référence", refPrompt(), 6)}
     <div class="card"><h2>2. Une animation</h2><div class="row"><select id="ia">${opts(list.map(n => [n, `${L(n)} (${D.expressions[n].frames.length} images)`]), iaAnim)}</select><button class="b sec" id="imp">Importer la planche obtenue</button></div></div>
     ${box("Planche entière", sheetPrompt(iaAnim), 14)}
@@ -375,6 +414,7 @@ function vIA() {
   $("#ap").onchange = async e => { D.appearance = e.target.value; setDirty(); await save(); };
   $("#ia").onchange = e => { iaAnim = e.target.value; vIA(); };
   $("#imp").onclick = () => pickFile(async f => gridDialog(await readFile(f), iaAnim));
+  if ($("#rigimp")) $("#rigimp").onclick = async () => { if (await save()) await openPuppet(true); };
 }
 // En corps entier / portrait, on ne rogne pas : toutes les poses gardent la même échelle.
 const SIZE = () => ({ max_side: S.model.sizes[D.style][D.view][0], nearest: D.style === "pixel" });
@@ -475,7 +515,7 @@ function moveAt(move, ms) {
   else if (move === "salut") { m.x = Math.sin(u * 8) * 5; m.pose = "salut"; }
   else if (move === "marche") { m.x = Math.sin(u * 1.5) * 100; m.left = Math.cos(u * 1.5) < 0; m.walking = true; }
   else if (move === "assis" || move === "couche") m.pose = move;
-  else if (move === "tourne") { m.x = Math.cos(u * 5) * 45; m.y = Math.sin(u * 5) * 22; }
+  else if (move === "tourne") { m.x = Math.cos(u * 5) * 45; m.y = Math.sin(u * 5) * 22; m.pose = "tourne"; }
   return m;
 }
 const pos = new WeakMap();
@@ -484,7 +524,7 @@ function animate(cv, fn) { const f = () => { if (!cv.isConnected) return; fn(); 
 // Fondu entre deux dessins qui se suivent : même calcul que fadeAt() dans firmware/src/core.cpp.
 const fadeAt = (since, ms) => { if (ms < 80) return 0; const win = Math.min(ms * .4, 90), p = since % ms; return p > ms - win ? (p - (ms - win)) / win : 0; };
 const mixer = document.createElement("canvas"); mixer.width = mixer.height = 466;
-setInterval(() => { for (const x of Object.values(D?.expressions || {})) x.frames.filter(has).forEach(getImg); }, 1500);   // préchargement
+setInterval(() => { for (const n of Object.keys(D?.expressions || {})) framesOf(n).forEach(getImg); }, 1500);   // préchargement
 let stage = null;   // { on, x, y, zoom, woozy (1 ivre, 2 planant, 3 fou rire) } pendant un essai : jeux et ivresse, comme dans firmware/src/draw.cpp
 // Image d'un objet, du menu ou d'une jauge : celle du compagnon, sinon celle de départ.
 const own = n => S.sprites.some(x => x.name === n);
@@ -510,14 +550,16 @@ function drawFace(c, expr, ms, move, since, reacting) {
   const target = reacting ? st.x : w.x, step = Math.min(ms - st.last, 100) * .09, gap = target - st.x; st.last = ms;
   st.x += Math.max(-step, Math.min(step, gap));
   const walking = m.walking || (body && !reacting && (w.walking || Math.abs(gap) > 3)), left = m.walking ? m.left : (Math.abs(gap) > 3 ? gap < 0 : w.left);
-  const usable = n => { const e = D.expressions[n]; return e && e.frames.some(has); };
+  const usable = n => !!D.expressions[n] && framesOf(n).length > 0;
   let name = expr;
   if (m.pose && usable(m.pose)) name = m.pose; else if (!reacting && w.act && usable(w.act)) name = w.act;
   if (walking && usable("marche")) name = "marche";
+  const own = walking && left && usable("marche_gauche"); if (own) name = "marche_gauche";   // vraie vue de gauche : pas de miroir
   const x = D.expressions[name] || D.expressions.neutre, t = ms / 1000; let dx = 0, dy = 0, sx = lf.sx, sy = lf.sy;
   switch (face ? x.effect : "none") { case "respire": dy = Math.sin(t * 2) * 4; break; case "rebond": dy = -Math.abs(Math.sin(t * 5) * 14); break; case "balance": dx = Math.sin(t * 2.5) * 14; break;
     case "tremble": dx = Math.sin(t * 38) * 6; break; case "tourne": dx = Math.cos(t * 7) * 10; dy = Math.sin(t * 7) * 10; break; case "glisse": dx = Math.sin(t * 1.3) * 30; break; }
-  dx += lf.dx + m.x + st.x; dy += lf.dy + m.y; if (walking && !(name === "marche" && x.frames.filter(has).length >= 3)) dy -= Math.abs(Math.sin(t * 9) * 7);
+  if (name === "tourne" && seqOf("tourne")) m.x = m.y = 0;   // il se retourne sur place
+  dx += lf.dx + m.x + st.x; dy += lf.dy + m.y; if (walking && !(name.startsWith("marche") && framesOf(name).length >= 3)) dy -= Math.abs(Math.sin(t * 9) * 7);
   if (stage && stage.woozy === 1) { dx += Math.sin(t * 2.1) * 30; dy += Math.sin(t * 3.3) * 8; }
   if (stage && stage.woozy === 2) { dx += Math.sin(t * .8) * 24; dy += Math.sin(t * 1.1) * 6 + 6; }
   if (stage && stage.woozy === 3) dy -= Math.abs(Math.sin(t * 14) * 12);
@@ -526,8 +568,8 @@ function drawFace(c, expr, ms, move, since, reacting) {
   const zoom = m.zoom * (stage && stage.on ? stage.zoom : 1);
   const look = name === "regard_gauche" ? -1 : name === "regard_droite" ? 1 : 0, pose = m.pose || w.act;
   if (st.name !== name) { st.name = name; st.from = ms; }
-  const rest = D.expressions.neutre; if (rest.frames.filter(has).length >= 3) sx = sy = 1;
-  const pickF = (e, t0 = st.from, key = name) => { const f = e ? e.frames.filter(has) : []; if (!f.length) return null; const i = Math.floor((ms - t0) / e.ms), loop = S.model.anims[key] ? S.model.anims[key].loop : true; const at = k => f[loop ? k % f.length : Math.min(k, f.length - 1)]; return [at(i), at(i + 1), fadeAt(ms - t0, e.ms)]; };
+  const rest = D.expressions.neutre; if (framesOf("neutre").length >= 3) sx = sy = 1;
+  const pickF = (e, t0 = st.from, key = name) => { const real = D.expressions[key] === e ? key : "neutre", f = e ? framesOf(real) : []; if (!f.length) return null; const step = seqOf(real) ? 50 : e.ms, i = Math.floor((ms - t0) / step), loop = S.model.anims[key] ? S.model.anims[key].loop : true; const at = k => f[loop ? k % f.length : Math.min(k, f.length - 1)]; return [at(i), at(i + 1), fadeAt(ms - t0, step)]; };
   let [n, nx, mix] = pickF(x) || [];
   if (!n) { [n, nx, mix] = pickF(rest, 0, "neutre") || []; if (n) { if (name === "clignement") sy *= .93; if (name === "parle") sy *= 1.04; dx += look * 18; } }
   if (n && body && name !== pose) { if (pose === "assis") sy *= .82; if (pose === "couche") { sy *= .6; sx *= 1.15; } }
@@ -536,7 +578,7 @@ function drawFace(c, expr, ms, move, since, reacting) {
     const [side, k] = S.model.sizes[D.style][D.view], fit = Math.min(1, side / Math.max(im.naturalWidth, im.naturalHeight)) * k;
     const h0 = Math.round(im.naturalHeight * fit), dw = Math.round(im.naturalWidth * fit * sx * zoom), dh = Math.round(h0 * sy * zoom);
     const cy = stage && stage.on ? 233 : face ? 196 - (dh - h0) / 2 : (body ? 415 : 474) - dh / 2;
-    c.save(); c.imageSmoothingEnabled = D.style !== "pixel"; c.translate(233 + dx, cy + dy); if (walking && left) c.scale(-1, 1); const im2 = mix > 0 && nx !== n && D.style !== "pixel" ? getImg(nx) : null;
+    c.save(); c.imageSmoothingEnabled = D.style !== "pixel"; c.translate(233 + dx, cy + dy); if (walking && left && !own) c.scale(-1, 1); const im2 = mix > 0 && nx !== n && D.style !== "pixel" ? getImg(nx) : null;
     if (im2 && im2.complete && im2.naturalWidth === im.naturalWidth && im2.naturalHeight === im.naturalHeight) {
       const g = mixer.getContext("2d"); g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = "source-over"; g.clearRect(0, 0, 466, 466);
       g.setTransform(c.getTransform()); g.globalAlpha = 1 - mix; g.drawImage(im, -dw / 2, -dh / 2, dw, dh);
@@ -551,7 +593,8 @@ function drawFace(c, expr, ms, move, since, reacting) {
 // Ce que montre l'écran : expression demandée, réplique éventuelle, et la vie au repos par-dessus.
 function screenFrame(c, expr, text, ms, move = "immobile", since = 0, reacting = expr !== "neutre") {
   let ex = expr;
-  if (ex === "neutre") { const l = life(ms); if (text && (D.expressions.parle.frames.filter(has).length >= 3 || Math.floor(ms / 220) % 2)) ex = "parle"; else if (l.blink) ex = "clignement"; else if (l.glance) ex = l.glance < 0 ? "regard_gauche" : "regard_droite"; }
+  if (ex === "neutre") { const l = life(ms); if (text && (framesOf("parle").length >= 3 || Math.floor(ms / 220) % 2)) ex = "parle"; else if (l.blink) ex = "clignement"; else if (l.glance) ex = l.glance < 0 ? "regard_gauche" : "regard_droite";
+    if (ex !== "parle" && seqOf("neutre") && !seqOf(ex)) ex = "neutre"; }   // le repos animé cligne déjà : pas de saut vers une image fixe
   c.fillStyle = D.background; c.fillRect(0, 0, 466, 466); drawFace(c, ex, ms, move, since, reacting);
   if (!text) return;
   c.font = "bold 22px Helvetica,Arial"; c.textAlign = "center"; const out = []; let line = "";
@@ -1671,7 +1714,7 @@ function vEssai() {
     sim.slidePx += ((ms < sim.slide.until ? sim.slide.x : 0) - sim.slidePx) * .12;
     if (!sim.asleep && !g) {
       if (napping) e = "endormi";
-      else if (!talking && sim.sulking) e = Math.floor(ms / 4000) % 2 ? "fronces" : "regard_droite";
+      else if (!talking && sim.sulking) e = seqOf("boude") ? "boude" : Math.floor(ms / 4000) % 2 ? "fronces" : "regard_droite";
       else if (!talking && dancing) e = "content";
       else if (!talking && working) e = "concentres";
       if (sim.sulking) stage = { on: true, x: 100, y: 40, zoom: .7, woozy: 0 };

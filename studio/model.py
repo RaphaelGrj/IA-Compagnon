@@ -294,7 +294,9 @@ def normalize(d):
            "system_prompt": str(d.get("system_prompt") or "")[:4000], "accent": color("accent", "#40e0ff"), "background": color("background", "#000000"),
            "talk": d.get("talk") if d.get("talk") in TALK else "normal",
            "view": d.get("view") if d.get("view") in VIEWS else "visage",
-           "style": d.get("style") if d.get("style") in STYLES else "3d", "sd": bool(d.get("sd")), "appearance": str(d.get("appearance") or "")[:1500],
+           "style": d.get("style") if d.get("style") in STYLES else "3d", "sd": bool(d.get("sd")) or d.get("render") in SEQ_DIRS,
+           "render": d.get("render") if d.get("render") in SEQ_DIRS else "images",    # rig : marionnette 2D ; 3d : rendu d'un modèle
+           "appearance": str(d.get("appearance") or "")[:1500],
            "gauges": {g: _int((d.get("gauges") or {}).get(g), 0, 100, 50) for g in GAUGES}}
     ev = d.get("evolution") or {}
     out["evolution"] = {"max_par_jour": _int(ev.get("max_par_jour"), 0, 100, 10)}
@@ -527,6 +529,26 @@ def screen_text(t):
     return re.sub(r" {2,}", " ", "".join(c for c in t if 32 <= ord(c) <= 255)).strip()
 
 
+SEQ_MS, SEQ_MAX = 50, 60
+SEQ_DIRS = {"rig": "seq2d", "3d": "seq3d"}    # chaque mode d'animation garde ses propres fichiers
+              # séquences 3D : 20 images par seconde, 60 images au plus par animation
+
+
+def seq_name(view, expression, k):
+    return "r_%s%s_%03d" % (PREFIX[view], expression, k)
+
+
+def frames_for(c, n, have):
+    """Images envoyées pour l'animation n : (durée d'une image, noms). La séquence 3D si elle existe, sinon les images."""
+    x = c["expressions"][n]
+    if c.get("render") in SEQ_DIRS:
+        stem = "r_%s%s_" % (PREFIX[c["view"]], n)
+        seq = sorted(s for s in have if s.startswith(stem) and len(s) == len(stem) + 3 and s[-3:].isdigit())
+        if seq:
+            return SEQ_MS, seq
+    return x["ms"], [PREFIX[c["view"]] + f for f in x["frames"] if PREFIX[c["view"]] + f in have]
+
+
 def rgb565(h):
     r, g, b = (int(h[i:i + 2], 16) for i in (1, 3, 5))
     return (r >> 3) << 11 | (g >> 2) << 5 | b >> 3
@@ -539,7 +561,8 @@ def device_file(c, have, zoom=1.0):
     if c.get("lang") == "en":
         rows.insert(1, ["LG", "en"])
     for n, x in c["expressions"].items():
-        rows.append(["X", n, x["ms"], x["effect"], ",".join(PREFIX[c["view"]] + f for f in x["frames"] if PREFIX[c["view"]] + f in have), int(ANIMS[n]["loop"]) if n in ANIMS else 1])
+        ms, names = frames_for(c, n, have)
+        rows.append(["X", n, ms, x["effect"], ",".join(names), int(ANIMS[n]["loop"]) if n in ANIMS else 1])
     for e, r in c["events"].items():
         d = c["evolution"].get(e, {})
         rows.append(["E", e] + [d.get(g, 0) for g in GAUGES])

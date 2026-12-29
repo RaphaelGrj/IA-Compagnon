@@ -574,7 +574,7 @@ Move moveAt(const std::string &move, uint32_t ms) {
   else if (move == "salut") { m.x = sinf(u * 8) * 5; m.pose = "salut"; }
   else if (move == "marche") { m.x = sinf(u * 1.5f) * 100; m.left = cosf(u * 1.5f) < 0; m.walking = true; }
   else if (move == "assis" || move == "couche") m.pose = move;
-  else if (move == "tourne") { m.x = cosf(u * 5) * 45; m.y = sinf(u * 5) * 22; }
+  else if (move == "tourne") { m.x = cosf(u * 5) * 45; m.y = sinf(u * 5) * 22; m.pose = "tourne"; }
   return m;
 }
 

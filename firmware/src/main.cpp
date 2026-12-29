@@ -1683,7 +1683,7 @@ void loop() {
   }
   if (!asleep && !game.kind) {
     if (napping) e = "endormi";
-    else if (!reacting && sulking) e = now / 4000 % 2 ? "fronces" : "regard_droite";
+    else if (!reacting && sulking) e = comp.expr("boude") ? "boude" : now / 4000 % 2 ? "fronces" : "regard_droite";
     else if (!reacting && dancing) e = "content";
     else if (!reacting && working) e = "concentres";
     if (sulking) { stage.on = true; stage.x = 100; stage.y = 40; stage.zoom = 0.7f; }   // il se met à l'écart
@@ -1711,6 +1711,9 @@ void loop() {
     if (reacting && !shownText.empty() && (mouths || (now / 220) % 2)) e = "parle";
     else if (life.blink) e = "clignement";
     else if (life.glance) e = life.glance < 0 ? "regard_gauche" : "regard_droite";
+    // repos en séquence (20 images/s) : il cligne déjà, on ne saute pas vers une image fixe
+    const Expr *idle = comp.expr("neutre"), *other = comp.expr(e);
+    if (e != "parle" && idle && idle->ms < 80 && (!other || other->ms >= 80)) e = "neutre";
   }
   canvas->fillScreen(comp.bg);
   if (!asleep && !game.kind) { Weather w = weatherNow(); if (w.known) drawSky(w.sky, now); }

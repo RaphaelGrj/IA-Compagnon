@@ -1,5 +1,14 @@
 # Notes de version
 
+## En préparation (après la 0.9.2)
+
+Dans le Studio et le code source ; pas encore essayé sur la carte, ni dans l'installation depuis le navigateur.
+
+- **microSD** : les images peuvent aller sur une carte microSD au lieu de la mémoire de la carte.
+- **Trois modes d'animation** : image par image, animation 2D (rig) ou animation 3D. Chaque mode garde ses propres fichiers.
+- **Atelier marionnette** (Studio sur ordinateur) : quelques vues du personnage, découpées en parties, et le Studio crée des animations à 20 images par seconde.
+- **Planches** : l'onglet IA donne les prompts (6 vues, expressions, clignements de profil) et le Studio les découpe.
+
 ## 0.9.2 (bêta) — 27 décembre 2026
 
 - **Animation de démarrage** « Porthole Pal » : le hublot apparaît au centre, glisse à gauche et le nom en sort, avec le copyright en bas. Sur la carte et dans le Studio (onglet Essayer, bouton « ▶ Démarrage »).

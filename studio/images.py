@@ -89,6 +89,24 @@ def slice_sheet(b):
     return {"pieces": out}
 
 
+def defringe(im, bg):
+    """Retire le liseré de la couleur du fond sur le bord du personnage (les 2 derniers pixels)."""
+    from scipy import ndimage as ndi
+    a = np.array(im.convert("RGBA"))
+    mask = a[..., 3] > 8
+    inner = ndi.binary_erosion(mask, iterations=2)
+    if not inner.any():
+        return im
+    y, x = ndi.distance_transform_edt(~inner, return_distances=False, return_indices=True)
+    rgb = a[..., :3].astype(float)
+    near = rgb[y, x]                                          # couleur franche la plus proche
+    way = np.asarray(bg, float) - near
+    share = ((rgb - near) * way).sum(axis=2) / np.maximum((way * way).sum(axis=2), 1)    # part de fond mélangée
+    spill = mask & ~inner & (share > 0.15)
+    a[..., :3][spill] = near[spill]
+    return Image.fromarray(a)
+
+
 def grid_sheet(b):
     """Découpe une planche régulière (colonnes x lignes). Stabilise : mêmes pieds (bas) et même axe d'une image à l'autre."""
     raw = base64.b64decode(b["image"].split(",", 1)[1])
@@ -105,7 +123,10 @@ def grid_sheet(b):
     for i in range(count):
         c = im.crop((i % cols * cw, i // cols * ch, (i % cols + 1) * cw, (i // cols + 1) * ch))
         if opaque:
+            bg = b.get("color") or np.array(c.convert("RGB"))[0, 0]
             c = remove_background(c, int(b.get("tol", 42)), b.get("color"))
+            if b.get("defringe"):
+                c = defringe(c, bg[:3])
         cells.append(c)
     if b.get("stabilize", True):
         out = []

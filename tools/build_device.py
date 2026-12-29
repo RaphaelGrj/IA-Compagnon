@@ -45,8 +45,10 @@ def build(pid, root=ROOT, out=None, lang=None):
     out = out or root / "firmware" / ("data_sd" if c["sd"] else "data")
     shutil.rmtree(out, ignore_errors=True)
     (out / "s").mkdir(parents=True)
-    have = {p.stem for p in (src / "sprites").glob("*.png")}
-    used = sorted({model.PREFIX[c["view"]] + f for x in c["expressions"].values() for f in x["frames"]} & have)
+    files = {p.stem: p for p in (src / "sprites").glob("*.png")}
+    if c["render"] in model.SEQ_DIRS:
+        files.update({p.stem: p for p in (src / model.SEQ_DIRS[c["render"]]).glob("r_*.png")})
+    used = sorted({f for n in c["expressions"] for f in model.frames_for(c, n, files)[1]})
     extra = 0
     for n in model.image_names(c):                      # objets, menu, jauges : l'image du compagnon, sinon celle de départ
         p = src / "sprites" / (n + ".png")
@@ -65,7 +67,7 @@ def build(pid, root=ROOT, out=None, lang=None):
     while True:
         packed, size = {}, 0
         for n in used:
-            im = Image.open(src / "sprites" / (n + ".png")).convert("RGBA")
+            im = Image.open(files[n]).convert("RGBA")
             target = max(1, round(min(side, max(im.size)) * zoom))
             if max(im.size) > target:
                 im.thumbnail((target, target), Image.NEAREST if c["style"] == "pixel" else Image.LANCZOS)

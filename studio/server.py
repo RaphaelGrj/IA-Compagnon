@@ -5,7 +5,7 @@
 Lancement : python3 studio/server.py   (page sur http://127.0.0.1:8766, rien n'est envoyé sur Internet)
 Chaque compagnon est un dossier companions/<id>/ : companion.json + sprites/*.png.
 Une sauvegarde est faite avant chaque changement (.studio_backups/, onglet Historique)."""
-import argparse, base64, io, json, os, platform, re, secrets, shutil, subprocess, sys, threading, time, webbrowser, zipfile
+import argparse, base64, io, json, os, platform, re, secrets, shutil, subprocess, sys, tempfile, threading, time, webbrowser, zipfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
@@ -90,17 +90,150 @@ def _area(path):
     return _boxes[key]
 
 
+def seq_dir(pid):
+    """Dossier des séquences du mode choisi (marionnette ou modèle 3D), ou None en image par image."""
+    name = model.SEQ_DIRS.get(load(pid).get("render"))
+    return pdir(pid) / name if name else None
+
+
+def seq_files(pid):
+    d = seq_dir(pid)
+    return {p.stem: p for p in d.glob("r_*.png")} if d else {}
+
+
+def seq_of(doc):
+    """Séquences 3D présentes pour le mode d'affichage choisi : {animation: [noms d'image]}."""
+    have = seq_files(doc["id"])
+    out = {}
+    for n in doc["expressions"]:
+        names = model.frames_for(doc, n, have)[1]
+        if names:
+            out[n] = names
+    return out
+
+
+def api_seq_import(b):
+    """Archive de tools/rendu_3d.py : un dossier par animation, images numérotées."""
+    doc, d = load(b["id"]), pdir(b["id"])
+    try:
+        z = zipfile.ZipFile(io.BytesIO(from_url(b["zip"], 150_000_000)))
+    except zipfile.BadZipFile:
+        raise ValueError("ce fichier n'est pas une archive .zip valide")
+    entries = [i for i in z.infolist() if not i.is_dir()]
+    if len(entries) > 2500 or sum(i.file_size for i in entries) > 300_000_000:
+        raise ValueError("archive trop volumineuse")
+    found, ignored = {}, set()
+    for i in entries:
+        m = re.search(r"(?:^|/)([a-z][a-z0-9_]{0,30})/(\d{1,5})\.png$", i.filename)
+        if m and m.group(1) in doc["expressions"] and len(model.seq_name(doc["view"], m.group(1), 0)) <= 35:
+            found.setdefault(m.group(1), []).append((int(m.group(2)), i))
+        else:
+            ignored.add(i.filename[:40])
+    if not found:
+        raise ValueError("aucune animation reconnue dans cette archive (dossiers attendus : neutre/, marche/, parle/...)")
+    anims = {}
+    for n, items in found.items():                         # tout est vérifié avant de remplacer quoi que ce soit
+        if len(items) > model.SEQ_MAX:
+            raise ValueError("« %s » : %d images, %d au maximum" % (n, len(items), model.SEQ_MAX))
+        anims[n] = [(i.filename[:60], z.read(i)) for _, i in sorted(items, key=lambda x: x[0])]
+    return dict(write_sequences(doc, anims), ignored=len(ignored))
+
+
+def write_sequences(doc, anims):
+    if doc.get("render") not in model.SEQ_DIRS:
+        raise ValueError("choisis d'abord « Animation 2D (rig) » ou « Animation 3D » dans l'onglet Images")
+    """{animation: [(origine, png)]} -> fichiers de companions/<id>/seq2d ou seq3d, qui remplacent les précédents."""
+    d, ready, side = pdir(doc["id"]), {}, model.SIZES[doc["style"]][doc["view"]][0]
+    for n, items in anims.items():
+        if not items or len(items) > model.SEQ_MAX:
+            raise ValueError("« %s » : de 1 à %d images" % (n, model.SEQ_MAX))
+        for k, (origin, raw) in enumerate(items):
+            try:
+                with Image.open(io.BytesIO(raw)) as im:
+                    if im.format != "PNG" or max(im.size) > 1000:
+                        raise ValueError
+                    im = im.convert("RGBA")
+            except Exception:
+                raise ValueError("image invalide ou trop grande (1000 px max) : %s" % origin)
+            im.thumbnail((side, side), Image.LANCZOS)
+            buf = io.BytesIO()
+            im.save(buf, "PNG")
+            ready.setdefault(n, []).append((model.seq_name(doc["view"], n, k), buf.getvalue()))
+    folder = d / model.SEQ_DIRS[doc["render"]]
+    folder.mkdir(exist_ok=True)
+    have = seq_files(doc["id"])
+    for n, items in ready.items():
+        for old in model.frames_for(doc, n, have)[1]:
+            if old in have:
+                have[old].unlink()
+        for name, raw in items:
+            (folder / (name + ".png")).write_bytes(raw)
+    return {"animations": len(ready), "images": sum(len(v) for v in ready.values())}
+
+
+def api_seq_save(b):
+    """Images fabriquées par l'atelier marionnette."""
+    doc = load(b["id"])
+    anims = {}
+    for n, urls in dict(b["anims"]).items():
+        if n not in doc["expressions"] or len(model.seq_name(doc["view"], n, 0)) > 35:
+            raise ValueError("animation inconnue : %s" % str(n)[:30])
+        anims[n] = [("%s %d" % (n, k), from_url(u, 2_000_000)) for k, u in enumerate(urls[:model.SEQ_MAX + 1])]
+    return write_sequences(doc, anims)
+
+
+PUPPET_IMAGE = re.compile(r"(face|droite|gauche|dos|diag_d|diag_g)(__[a-z0-9_]{1,30})?")
+
+
+def api_puppet_get(b):
+    d = pdir(load(b["id"])["id"]) / "marionnette"
+    f = d / "marionnette.json"
+    images_ = {p.stem: "data:image/png;base64," + base64.b64encode(p.read_bytes()).decode() for p in sorted(d.glob("*.png")) if PUPPET_IMAGE.fullmatch(p.stem)}
+    return {"data": json.loads(f.read_text(encoding="utf-8")) if f.is_file() else None, "images": images_}
+
+
+def api_puppet_save(b):
+    d = pdir(load(b["id"])["id"]) / "marionnette"
+    text = json.dumps(dict(b["data"]), ensure_ascii=False)
+    if len(text) > 200_000:
+        raise ValueError("marionnette trop grande")
+    pngs = {}
+    for name, url in dict(b.get("images") or {}).items():
+        if not PUPPET_IMAGE.fullmatch(name) or len(pngs) >= 40:
+            raise ValueError("nom d'image invalide")
+        pngs[name] = from_url(url, 4_000_000)
+        if not pngs[name].startswith(b"\x89PNG"):
+            raise ValueError("image invalide")
+    d.mkdir(exist_ok=True)
+    (d / "marionnette.json").write_text(text, encoding="utf-8")
+    for old in d.glob("*.png"):                           # ce qui a été retiré dans l'atelier disparaît
+        if PUPPET_IMAGE.fullmatch(old.stem) and old.stem not in pngs:
+            old.unlink()
+    for name, raw in pngs.items():
+        (d / (name + ".png")).write_bytes(raw)
+    return {}
+
+
+def api_seq_delete(b):
+    doc = load(b["id"])
+    have = seq_files(doc["id"])
+    for names in seq_of(doc).values():
+        for n in names:
+            have[n].unlink()
+
+
 def budget(doc, sprites):
     """Place prise sur la carte par les images du mode choisi (format compact de tools/build_device.py)."""
     folder, side = COMP / doc["id"] / "sprites", model.SIZES[doc["style"]][doc["view"]][0]
     used = 32768
-    for x in doc["expressions"].values():
-        for f in x["frames"]:
-            p = folder / (model.PREFIX[doc["view"]] + f + ".png")
-            if p.is_file():
-                w, h, big = _area(p)
-                k = min(1, side / big)
-                used += (int(w * k * h * k * 1.5) + 526 + 4095) // 4096 * 4096
+    files = {p.stem: p for p in folder.glob("*.png")}
+    if doc.get("render") in model.SEQ_DIRS:
+        files.update(seq_files(doc["id"]))
+    for n in doc["expressions"]:
+        for f in model.frames_for(doc, n, files)[1]:
+            w, h, big = _area(files[f])
+            k = min(1, side / big)
+            used += (int(w * k * h * k * 1.5) + 526 + 4095) // 4096 * 4096
     for n in model.image_names(doc):
         p = folder / (n + ".png")
         p = p if p.is_file() else ROOT / "studio" / "icons" / (n + ".png")
@@ -121,7 +254,7 @@ def backup(label):
         name = "%s-%d.zip" % (base, n)
     with zipfile.ZipFile(BACKUPS / name, "w", zipfile.ZIP_DEFLATED) as z:
         for f in COMP.rglob("*"):
-            if f.is_file():
+            if f.is_file() and not set(model.SEQ_DIRS.values()) & set(f.relative_to(COMP).parts):   # trop lourdes, et on peut les refaire
                 z.write(f, f.relative_to(COMP).as_posix())
     for old in sorted(BACKUPS.glob("*.zip"), key=lambda p: p.stat().st_mtime)[:-40]:
         old.unlink()
@@ -135,10 +268,17 @@ def api_restore(b):
     with zipfile.ZipFile(p) as z:
         members = [(m, z.read(m)) for m in z.namelist() if ".." not in m.split("/") and not m.startswith("/")]
     backup("avant-restauration")
-    shutil.rmtree(COMP, ignore_errors=True)
-    for m, data in members:
-        (COMP / m).parent.mkdir(parents=True, exist_ok=True)
-        (COMP / m).write_bytes(data)
+    with tempfile.TemporaryDirectory(dir=ROOT) as keep:       # les séquences 3D ne sont pas dans les sauvegardes : on les garde
+        for d in [x for name in model.SEQ_DIRS.values() for x in COMP.glob("*/" + name)]:
+            shutil.move(str(d), Path(keep) / (d.parent.name + "." + d.name))
+        shutil.rmtree(COMP, ignore_errors=True)
+        for m, data in members:
+            (COMP / m).parent.mkdir(parents=True, exist_ok=True)
+            (COMP / m).write_bytes(data)
+        for d in Path(keep).iterdir():
+            pid, name = d.name.split(".")
+            if (COMP / pid).is_dir():
+                shutil.move(str(d), COMP / pid / name)
 
 
 # ---------------------------------------------------------------- profils
@@ -281,7 +421,7 @@ def api_import(b):
 # Liste blanche : seul ce qui fait partie du Studio est partagé (un fichier perso posé ailleurs ne part jamais).
 PUBLIC_FILES = ["README.md", "LICENSE.md", "CLAUDE.md", ".gitignore", "requirements.txt", "Lancer-Studio.bat", "DEMARRER-ICI.txt", "lancer-studio.command",
                 "lancer-studio.sh", "firmware/platformio.ini", "firmware/partitions.csv"]
-PUBLIC_DIRS = ["docs/*.md", "docs/images/*.png", "studio/*.py", "studio/*.html", "studio/i18n.js", "studio/lang_en.json", "studio/icons/*.png", "tools/*.py", "firmware/src/*.cpp", "firmware/src/*.h", "tests/*.py", "tests/*.cpp", "tests/*.sh", "mobile/*.py", "mobile/*.js", "mobile/*.css"]
+PUBLIC_DIRS = ["docs/*.md", "docs/images/*.png", "studio/*.py", "studio/*.html", "studio/i18n.js", "studio/marionnette.js", "studio/lang_en.json", "studio/icons/*.png", "tools/*.py", "firmware/src/*.cpp", "firmware/src/*.h", "tests/*.py", "tests/*.cpp", "tests/*.sh", "mobile/*.py", "mobile/*.js", "mobile/*.css"]
 
 
 def api_public(b):
@@ -533,7 +673,7 @@ def state():
                          "sprites": len(sp), "done": done, "need": len(need)})
     pid = active()
     doc, sp = (load(pid), sprites_of(pid)) if pid else (None, [])
-    return {"profiles": profiles, "active": pid, "doc": doc, "sprites": sp, "budget": budget(doc, sp) if doc else None,
+    return {"profiles": profiles, "active": pid, "doc": doc, "sprites": sp, "budget": budget(doc, sp) if doc else None, "seq": seq_of(doc) if doc else {},
             "model": {"events": model.EVENTS, "expressions": model.EXPRESSIONS, "fx": model.FX, "sounds": model.SOUNDS, "when": model.WHEN, "talk": model.TALK,
                       "views": model.VIEW_IMPORTANCE, "prefix": model.PREFIX, "moves": model.MOVES, "anims": model.ANIMS, "sizes": model.SIZES, "boosts": model.BOOSTS, "ui_images": model.UI_IMAGES, "menu": model.MENU, "icons": icons(), "default_high": model.DEFAULT_HIGH,
                       "care_cats": model.CARE_CATS, "games": model.GAMES, "effects": model.EFFECTS, "default_care": model.DEFAULT_CARE, "default_drunk": model.DEFAULT_DRUNK},
@@ -543,7 +683,9 @@ def state():
 POST = {"/api/new": api_new, "/api/select": api_select, "/api/delete": api_delete, "/api/save": api_save, "/api/export": api_export, "/api/import": api_import,
         "/api/public": api_public, "/api/sprites": api_sprite_save, "/api/sprite/preview": api_sprite_preview, "/api/sprite/delete": api_sprite_delete,
         "/api/slice": api_slice, "/api/grid": images.grid_sheet, "/api/backup": lambda b: {"name": backup("manuel")}, "/api/restore": api_restore, "/api/ports": api_ports,
-        "/api/board": api_board_cmd, "/api/job": api_job, "/api/assistant": api_assistant}
+        "/api/board": api_board_cmd, "/api/job": api_job, "/api/assistant": api_assistant,
+        "/api/seq/import": api_seq_import, "/api/seq/delete": api_seq_delete,
+        "/api/seq/save": api_seq_save, "/api/puppet/get": api_puppet_get, "/api/puppet/save": api_puppet_save}
 
 
 class H(BaseHTTPRequestHandler):
@@ -575,10 +717,17 @@ class H(BaseHTTPRequestHandler):
             return self._send(200, (HERE / "index.html").read_text(encoding="utf-8").replace("__TOKEN__", TOKEN), "text/html; charset=utf-8")
         if u.path == "/i18n.js":
             return self._send(200, (HERE / "i18n.js").read_text(encoding="utf-8"), "text/javascript; charset=utf-8")
+        if u.path == "/marionnette.js":
+            return self._send(200, (HERE / "marionnette.js").read_text(encoding="utf-8"), "text/javascript; charset=utf-8")
         m = re.fullmatch(r"/img/([a-z][a-z0-9_]{1,19})/([a-z][a-z0-9_]{0,30})\.png", u.path)
         if m:
             f = COMP / m.group(1) / "sprites" / (m.group(2) + ".png")
             return self._send(200, f.read_bytes(), "image/png") if f.is_file() else self._send(404, {"error": "?"})
+        m = re.fullmatch(r"/seq/([a-z][a-z0-9_]{1,19})/(r_[a-z0-9_]{1,33})\.png", u.path)
+        if m:
+            with LOCK:
+                f = seq_files(m.group(1)).get(m.group(2))
+            return self._send(200, f.read_bytes(), "image/png") if f else self._send(404, {"error": "?"})
         if u.path.startswith("/api/"):
             if self.headers.get("X-Token") != TOKEN:
                 return self._send(403, {"error": "jeton invalide"})
@@ -603,7 +752,7 @@ class H(BaseHTTPRequestHandler):
             return self._send(404, {"error": "?"})
         try:
             n = int(self.headers.get("Content-Length") or 0)
-            if n > 90_000_000:
+            if n > (220_000_000 if self.path == "/api/seq/import" else 90_000_000):
                 raise ValueError("requête trop grosse")
             body = json.loads(self.rfile.read(n) or b"{}")
             with LOCK:
