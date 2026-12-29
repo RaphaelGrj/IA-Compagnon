@@ -345,8 +345,10 @@ const Marionnette = (() => {
   // Toutes les animations possibles : les mouvements, puis une par expression fournie de face.
   const animations = () => [...MOVES.filter(m => !missing(m[0])), ...(rigs.face ? Object.keys(rigs.face.heads).filter(e => !["clignement", "parle"].includes(e) && !MOVES.some(m => m[0] === e)).map(e => [e, L(e), 2.4, "face"]) : [])];
 
-  /* ---------- découpe assistée par repères (vue de face) ---------- */
+  /* ---------- découpe assistée par repères (face, dos, profils) ---------- */
   const MARKS = [["neck", "Cou"], ["sh_l", "Épaule G"], ["hand_l", "Main G"], ["sh_r", "Épaule D"], ["hand_r", "Main D"], ["hips", "Entre les jambes"], ["ant", "Base antenne"]];
+  const SIDE_MARKS = [["neck", "Cou"], ["sh", "Épaule"], ["hand", "Main"], ["hips", "Haut des jambes"], ["ant", "Base antenne"]];
+  const isSide = v => v === "droite" || v === "gauche", canCut = v => v === "face" || v === "dos" || isSide(v), marksOf = v => isSide(v) ? SIDE_MARKS : MARKS;
   const solidOf = c => { const a = c.getContext("2d").getImageData(0, 0, c.width, c.height).data, m = new Uint8Array(c.width * c.height); for (let i = 0; i < m.length; i++) m[i] = a[i * 4 + 3] > 128 ? 1 : 0; return m; };
   // Ce qui est plus fin qu'un disque de rayon r (antenne, oreille fine, queue).
   function thin(A, n, r) {
@@ -419,15 +421,71 @@ const Marionnette = (() => {
       marks["sh_" + side] = rows.length ? [rows[0][0] + sign * 3, neck + 2] : [cx + sign * w * .28, neck + 2];
       marks["hand_" + side] = rows.length ? rows[rows.length - 1].slice() : [cx + sign * w * .33, crotch];
     }
-    const t = thin(A, n, Math.max(5, Math.round(w * .055))), tip = biggest(t.map((v, i) => v && Math.floor(i / n) < neck - H * .2 ? 1 : 0), n);
+    const t = thin(A, n, Math.max(5, Math.round((bbox(c)[3] - bbox(c)[1]) * .042))), tip = biggest(t.map((v, i) => v && Math.floor(i / n) < neck - H * .2 ? 1 : 0), n);
     if (tip.length > 20) { const low_ = Math.max(...tip.map(i => Math.floor(i / n))), xs = tip.filter(i => Math.floor(i / n) >= low_ - 1).map(i => i % n); marks.ant = [xs.reduce((a, b) => a + b, 0) / xs.length, low_]; }
     marks.top = top;
     return marks;
   }
-  // Des repères aux contours : chaque pixel du personnage revient à une partie.
-  function partsFromMarks(c, K_) {
+  function sideMarks(c, v) {
+    const m = findMarks(c), [x0, y0, x1, y1] = bbox(c), n = c.width, A = solidOf(c), w = x1 - x0, H = y1 - m.top, cx = (x0 + x1) / 2, back = v === "droite" ? -1 : 1;
+    let hips = Math.round(y1 - H * .16), mid = cx;
+    for (let y = y1 - 2; y > m.top + H * .7; y--) { const h = holes(A, n, y).filter(([a, b]) => b - a > 1); if (h.length) { hips = y; mid = (h[0][0] + h[0][1]) / 2; } }
+    const row = []; for (let x = 0; x < n; x++) if (A[Math.round(m.neck[1]) * n + x]) row.push(x);
+    const neckX = row.length ? (row[0] + row[row.length - 1]) / 2 : cx;
+    const px = c.getContext("2d").getImageData(0, 0, n, n).data, top_ = Math.round(m.neck[1] + H * .08), end = Math.round(hips - H * .04);
+    const edge = (x, y) => { const i = y * n + x; if (!A[i - 2] || !A[i + 2]) return 0; let d = 0; for (let k = 0; k < 3; k++) d += Math.abs(px[(i - 1) * 4 + k] - px[(i + 1) * 4 + k]); return Math.min(d, 150); };
+    let best = -1, armX = neckX + back * w * .08, half = w * .15;
+    for (let x = Math.round(cx - w * .34); x <= cx + w * .34; x++) for (let h = Math.round(w * .11); h <= w * .22; h++) {
+      let l = 0, r = 0;
+      for (let y = top_; y < end; y++) { l += Math.max(edge(x - h - 1, y), edge(x - h, y), edge(x - h + 1, y)); r += Math.max(edge(x + h - 1, y), edge(x + h, y), edge(x + h + 1, y)); }
+      const score = (Math.min(l, r) + (l + r) * .1) * (1 - Math.abs(x - cx - back * w * .12) / w);   // de profil, le bras est plutôt vers l'arrière
+      if (score > best) { best = score; armX = x; half = h; }
+    }
+    return { neck: [neckX, m.neck[1]], sh: [armX, m.neck[1] + H * .07], hand: [armX, hips - H * .05], hips: [mid, hips], ant: m.ant, top: m.top, half };
+  }
+  // Le bras de profil : on part de la ligne épaule-main et de ce qui est loin d'elle, et les deux s'étendent
+  // de proche en proche, les couleurs semblables d'abord, jusqu'à se rencontrer sur les bords du bras.
+  function armRegion(c, A, S_, H_, width, from_) {
+    const n = c.width, px = c.getContext("2d").getImageData(0, 0, n, n).data, owner = new Uint8Array(n * n), queue = Array.from({ length: 766 }, () => []);
+    const dist = (x, y) => { const dx = H_[0] - S_[0], dy = H_[1] - S_[1], t = Math.max(0, Math.min(1, ((x - S_[0]) * dx + (y - S_[1]) * dy) / (dx * dx + dy * dy || 1))); return Math.hypot(x - S_[0] - t * dx, y - S_[1] - t * dy); };
+    const seeds = [];
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+      const i = y * n + x; if (!A[i]) continue;
+      const d = dist(x, y); if (d < width * .45 && y >= from_) owner[i] = 1; else if (d > width * 1.3 || y < from_) owner[i] = 2; else continue;
+      seeds.push(i);
+    }
+    const push = i => { for (const j of [i - 1, i + 1, i - n, i + n]) if (j >= 0 && j < n * n && A[j] && !owner[j]) queue[Math.abs(px[i * 4] - px[j * 4]) + Math.abs(px[i * 4 + 1] - px[j * 4 + 1]) + Math.abs(px[i * 4 + 2] - px[j * 4 + 2])].push(i, j); };
+    seeds.forEach(push);
+    for (let level = 0; level < 766; level++) {
+      const q_ = queue[level];
+      while (q_.length) {                       // toujours la couleur la plus proche en premier
+        const j = q_.pop(), i = q_.pop(); if (owner[j]) continue;
+        owner[j] = owner[i]; push(j);
+        const lower = queue.findIndex((l, v) => v < level && l.length > 0);
+        if (lower >= 0) { level = lower - 1; break; }
+      }
+    }
+    return Uint8Array.from(owner, o => o === 1 ? 1 : 0);
+  }
+  function sideParts(c, K_) {
     const n = c.width, A = solidOf(c), [x0, , x1] = bbox(c), w = x1 - x0, label = new Array(n * n).fill("");
-    const t = thin(A, n, Math.max(5, Math.round(w * .055)));
+    const t = thin(A, n, Math.max(5, Math.round((bbox(c)[3] - bbox(c)[1]) * .042)));
+    const tip = biggest(t.map((v, i) => v && Math.floor(i / n) <= K_.ant[1] + 1 && Math.abs(i % n - K_.ant[0]) < w * .5 ? 1 : 0), n);
+    if (tip.length > 20) for (const i of tip) label[i] = "extra";
+    const arm = biggest(armRegion(c, A, K_.sh, K_.hand, K_.half || w * .15, K_.neck[1]), n);
+    for (const i of arm) label[i] = "arm_near";
+    for (let i = 0; i < n * n; i++) if (A[i] && !label[i]) { const y = Math.floor(i / n); label[i] = y < K_.neck[1] ? "head" : y >= K_.hips[1] ? "leg" : "body"; }
+    // deux jambes séparées : la plus grosse passe devant ; une seule : l'autre est faite à partir d'elle
+    const legs = Uint8Array.from(label, l => l === "leg" ? 1 : 0), first = biggest(legs, n);
+    for (const i of first) { legs[i] = 0; label[i] = "leg_near"; }
+    const second = biggest(legs, n); if (second.length > first.length * .3) for (const i of second) label[i] = "leg_far";
+    return { label, ids: ["head", "arm_near", "leg_near", "leg_far", "extra"] };
+  }
+  // Des repères aux contours : chaque pixel du personnage revient à une partie.
+  function partsFromMarks(c, K_, v) {
+    if (isSide(v)) { const { label, ids } = sideParts(c, K_); return partsFromLabels(c, K_, label, ids); }
+    const n = c.width, A = solidOf(c), [x0, , x1] = bbox(c), w = x1 - x0, label = new Array(n * n).fill("");
+    const t = thin(A, n, Math.max(5, Math.round((bbox(c)[3] - bbox(c)[1]) * .042)));
     const tip = biggest(t.map((v, i) => v && Math.floor(i / n) <= K_.ant[1] + 1 && Math.abs(i % n - K_.ant[0]) < w * .35 ? 1 : 0), n);
     if (tip.length > 20) for (const i of tip) label[i] = "extra";
     for (const [side, sign] of [["l", -1], ["r", 1]]) {
@@ -442,32 +500,37 @@ const Marionnette = (() => {
       const i = y * n + x; if (!A[i] || label[i]) continue;
       label[i] = y < K_.neck[1] ? "head" : y >= K_.hips[1] ? (x < K_.hips[0] ? "leg_l" : "leg_r") : "body";
     }
+    return partsFromLabels(c, K_, label, LIMBS.map(p => p[0]));
+  }
+  function partsFromLabels(c, K_, label, ids) {
+    const n = c.width, A = solidOf(c);
+    // les bords adoucis suivent leur partie (sinon ils restent en « fantôme » quand elle bouge)
     for (let pass = 0; pass < 2; pass++) {
       const add = [];
       for (let i = n; i < n * n - n; i++) if (!A[i] && !label[i]) { const from_ = [i - 1, i + 1, i - n, i + n].find(j => label[j] && label[j] !== "body"); if (from_ !== undefined) add.push([i, label[from_]]); }
       for (const [i, l] of add) label[i] = l;
     }
     const parts = {};
-    for (const [id] of LIMBS) {
+    for (const id of ids) {
       const m = Uint8Array.from(label, l => l === id ? 1 : 0);
       // le haut du bras continue sous la tête (dessinée par-dessus) : pas de jour quand il se lève
-      if (id.startsWith("arm")) { const top = Math.round(K_.neck[1]); for (let x = 0; x < n; x++) if (m[(top + 1) * n + x]) for (let y = top - 7; y <= top; y++) if (A[y * n + x]) m[y * n + x] = 1; }
+      if (id === "arm_l" || id === "arm_r") { const top = Math.round(K_.neck[1]); for (let x = 0; x < n; x++) if (m[(top + 1) * n + x]) for (let y = top - 7; y <= top; y++) if (A[y * n + x]) m[y * n + x] = 1; }
       const pts = outline(m, n); if (!pts) continue;
       const b = info(pts);
-      const pivot = id === "head" ? [K_.neck[0], K_.neck[1] - 10] : id === "extra" ? K_.ant.slice() : id.startsWith("arm") ? [K_["sh_" + id.slice(-1)][0] + (id === "arm_l" ? -5 : 5), K_["sh_" + id.slice(-1)][1] + 6] : [b.cx, b.y0 + 3];
+      const pivot = id === "head" ? [K_.neck[0], K_.neck[1] - 10] : id === "extra" ? K_.ant.slice() : id === "arm_near" ? K_.sh.slice() : id.startsWith("arm") ? [K_["sh_" + id.slice(-1)][0] + (id === "arm_l" ? -5 : 5), K_["sh_" + id.slice(-1)][1] + 6] : [b.cx, b.y0 + 3];
       parts[id] = { pts, pivot, closed: true };
     }
     return parts;
   }
   function autoCut() {
-    const src = srcs.face; if (!src) return;
-    const d = data.face; d.marks = findMarks(src);
+    const src = srcs[view]; if (!src || !canCut(view)) return;
+    const d = data[view]; d.marks = isSide(view) ? sideMarks(src, view) : findMarks(src);
     for (const id of FACE_PARTS) if (d.parts[id] && !closed(d.parts[id])) delete d.parts[id];
-    applyMarks(); part = FACE_PARTS.find(id => !ready("face", id)) || "marks"; changed("face");
+    applyMarks(); part = PARTS[view].map(p => p[0]).find(id => FACE_PARTS.includes(id) && !ready(view, id)) || "marks"; changed(view);
   }
   function applyMarks() {
-    const d = data.face, keep = Object.fromEntries(FACE_PARTS.filter(id => d.parts[id]).map(id => [id, d.parts[id]]));
-    d.parts = { ...partsFromMarks(srcs.face, d.marks), ...keep };
+    const d = data[view], keep = Object.fromEntries(FACE_PARTS.filter(id => d.parts[id]).map(id => [id, d.parts[id]]));
+    d.parts = { ...partsFromMarks(srcs[view], d.marks, view), ...keep };
   }
   // Une tape sur un œil ou la bouche : la tache de la même couleur, entourée.
   function wand(m) {
@@ -487,7 +550,7 @@ const Marionnette = (() => {
   function rebuild(only) { for (const [v] of VIEWS_) if (!only || only === v) rigs[v] = usable(v) ? build(v) : null; }
   function paint() {
     paintParts();
-    if (view === "face" && part === "marks" && srcs.face && data.face.marks) paintMarks(q("#mcv").getContext("2d"), W / srcs.face.width);
+    if (part === "marks" && srcs[view] && data[view].marks) paintMarks(q("#mcv").getContext("2d"), W / srcs[view].width);
   }
   function paintParts() {
     const c = q("#mcv"), g = c.getContext("2d"), src = srcs[view];
@@ -499,12 +562,12 @@ const Marionnette = (() => {
       const cur = id === part; g.strokeStyle = cur ? "#ffd34d" : "rgba(255,255,255,.55)"; g.lineWidth = cur ? 2 : 1;
       path(g, p.pts, k); if (!p.closed) { g.beginPath(); p.pts.forEach(([x, y], i) => g[i ? "lineTo" : "moveTo"](x * k, y * k)); } g.stroke();
       if (cur) p.pts.forEach(([x, y], i) => { g.fillStyle = i ? "#ffd34d" : "#ff6a4d"; g.beginPath(); g.arc(x * k, y * k, i ? 3.5 : 6, 0, 7); g.fill(); });
-      if (p.pivot && !(view === "face" && part === "marks")) { const [x, y] = p.pivot; g.strokeStyle = cur ? "#ff6a4d" : "rgba(255,120,90,.7)"; g.lineWidth = 2; g.beginPath(); g.arc(x * k, y * k, 7, 0, 7); g.moveTo(x * k - 11, y * k); g.lineTo(x * k + 11, y * k); g.moveTo(x * k, y * k - 11); g.lineTo(x * k, y * k + 11); g.stroke(); }
+      if (p.pivot && part !== "marks") { const [x, y] = p.pivot; g.strokeStyle = cur ? "#ff6a4d" : "rgba(255,120,90,.7)"; g.lineWidth = 2; g.beginPath(); g.arc(x * k, y * k, 7, 0, 7); g.moveTo(x * k - 11, y * k); g.lineTo(x * k + 11, y * k); g.moveTo(x * k, y * k - 11); g.lineTo(x * k, y * k + 11); g.stroke(); }
     }
   }
   function paintMarks(g, k) {
     g.font = "bold 13px sans-serif"; g.textAlign = "center";
-    for (const [id, l] of MARKS) { const [x, y] = data.face.marks[id]; g.fillStyle = "#ff3d81"; g.strokeStyle = "#fff"; g.lineWidth = 2; g.beginPath(); g.arc(x * k, y * k, 8, 0, 7); g.fill(); g.stroke(); g.fillStyle = "#fff"; g.fillText(l, x * k + (id.endsWith("_l") ? -38 : id.endsWith("_r") ? 38 : 0), y * k + (id.endsWith("_l") || id.endsWith("_r") ? 4 : -13)); }
+    for (const [id, l] of marksOf(view)) { const [x, y] = data[view].marks[id]; g.fillStyle = "#ff3d81"; g.strokeStyle = "#fff"; g.lineWidth = 2; g.beginPath(); g.arc(x * k, y * k, 8, 0, 7); g.fill(); g.stroke(); g.fillStyle = "#fff"; g.fillText(l, x * k + (id.endsWith("_l") ? -38 : id.endsWith("_r") ? 38 : 0), y * k + (id.endsWith("_l") || id.endsWith("_r") ? 4 : -13)); }
   }
   /* ---------- annuler (bouton ou Ctrl+Z) ---------- */
   // Les images ne sont jamais modifiées sur place : garder leurs références suffit pour revenir en arrière.
@@ -530,12 +593,12 @@ const Marionnette = (() => {
     q("#mexpr").innerHTML = !srcs[view] || !FACES_OF[view] ? "" : `<h2>Expressions de cette vue</h2><p class="hint">La même image, seul le visage change. Entoure d'abord la tête.</p>` + FACES_OF[view].map(e => `<span class="row" style="display:inline-flex;gap:4px;margin:2px"><button class="b s ${variants[view]?.[e] ? "" : "sec"}" data-face="${e}">${variants[view]?.[e] ? "✓ " : "＋ "}<span>${esc(L(e))}</span></button>${variants[view]?.[e] ? `<button class="b sec s" data-unface="${e}">✕</button>` : ""}</span>`).join("") + `<div class="row"><button class="b sec s" id="mauto">Reprendre les images du compagnon</button></div>`;
     q("#mparts").innerHTML = PARTS[view].map(([id, l]) => `<button class="b s ${id === part ? "" : "sec"}" data-mp="${id}">${ready(view, id) ? "✓ " : ""}<span>${l}</span></button>`).join(" ");
     q("#mhelp").textContent = !srcs[view] ? "Choisis d'abord une image." : !cur ? "Choisis une partie à entourer." : !closed(P[part]) ? "Clique autour de la partie, point par point. Reviens sur le point rouge (ou « Fermer le contour ») pour finir." : cur[2] && !P[part].pivot ? "Clique sur l'articulation : l'endroit autour duquel la partie tourne." : "C'est bon. Tu peux déplacer les points et l'articulation à la souris.";
-    const auto = view === "face" && !!srcs.face;
+    const auto = canCut(view) && !!srcs[view];
     q("#mautocut").style.display = auto ? "" : "none";
-    q("#mmarks").style.display = auto && data.face.marks ? "" : "none";
+    q("#mmarks").style.display = auto && data[view].marks ? "" : "none";
     q("#mmarks").classList.toggle("sec", part !== "marks");
     if (part === "marks") q("#mhelp").textContent = "Fais glisser les points roses : les contours suivent.";
-    else if (auto && data.face.marks && FACE_PARTS.includes(part) && !P[part]) q("#mhelp").textContent = "Tape au milieu de l'œil ou de la bouche : le contour se fait seul.";
+    else if (auto && data[view].marks && FACE_PARTS.includes(part) && !P[part]) q("#mhelp").textContent = "Tape au milieu de l'œil ou de la bouche : le contour se fait seul.";
     q("#mclose").disabled = !(P[part] && !P[part].closed && P[part].pts.length >= 3);
     q("#mredo").disabled = !P[part];
     const front = cur && cur[2];
@@ -560,12 +623,12 @@ const Marionnette = (() => {
   function down(e) {
     if (!srcs[view] || !part) return;
     if (part === "marks") {
-      if (view !== "face") return;
-      const m_ = at(e), best = MARKS.map(([id]) => [id, Math.hypot(data.face.marks[id][0] - m_[0], data.face.marks[id][1] - m_[1])]).sort((a, b) => a[1] - b[1])[0];
+      if (!data[view].marks) return;
+      const m_ = at(e), best = marksOf(view).map(([id]) => [id, Math.hypot(data[view].marks[id][0] - m_[0], data[view].marks[id][1] - m_[1])]).sort((a, b) => a[1] - b[1])[0];
       if (best[1] < (coarse ? 22 : 12) * srcs[view].width / W) drag = ["mark", best[0]];
       return;
     }
-    if (view === "face" && data.face.marks && FACE_PARTS.includes(part) && !data.face.parts[part]) { const pts = wand(at(e)); if (pts) { data.face.parts[part] = { pts, closed: true }; return next(); } }
+    if (data[view].marks && FACE_PARTS.includes(part) && !data[view].parts[part]) { const pts = wand(at(e)); if (pts) { data[view].parts[part] = { pts, closed: true }; return next(); } }
     const m = at(e), P = data[view].parts, p = P[part] || (P[part] = { pts: [], closed: false });
     const needsPivot = PARTS[view].find(x => x[0] === part)[2];
     if (!p.closed) {
@@ -585,7 +648,7 @@ const Marionnette = (() => {
   }
   function moveDrag(e) {
     if (!drag) return;
-    if (drag[0] === "mark") { data.face.marks[drag[1]] = at(e); applyMarks(); drag.moved = true; return paint(); }
+    if (drag[0] === "mark") { data[view].marks[drag[1]] = at(e); applyMarks(); drag.moved = true; return paint(); }
     const p = data[view].parts[part], m = at(e); if (drag[0] === "pivot") p.pivot = m; else p.pts[drag[1]] = m; drag.moved = true; paint(); }
   function up() { if (drag) { const moved = drag.moved; drag = null; if (moved) changed(view); } }
 
@@ -702,14 +765,14 @@ const Marionnette = (() => {
       else if (b.dataset.mp) { part = b.dataset.mp; panel(); }
       else if (b.dataset.see) { move = b.dataset.see; panel(); }
       else if (b.id === "mundo") undo();
-      else if (b.id === "mautocut") { if (!Object.keys(data.face.parts).some(k => !FACE_PARTS.includes(k)) || confirm("Refaire les contours ? Ceux du corps seront remplacés.")) autoCut(); }
+      else if (b.id === "mautocut") { if (!Object.keys(data[view].parts).some(k => !FACE_PARTS.includes(k)) || confirm("Refaire les contours ? Ceux du corps seront remplacés.")) autoCut(); }
       else if (b.id === "mmarks") { part = part === "marks" ? "head" : "marks"; panel(); }
       else if (b.id === "mclose") { data[view].parts[part].closed = true; finish(); }
       else if (b.id === "mredo") { delete data[view].parts[part]; changed(view); }
       else if (b.id === "mflip") {
         const n = srcs[view].width; srcs[view] = mirrored(srcs[view]); for (const e_ in variants[view] || {}) variants[view][e_] = mirrored(variants[view][e_]);
         for (const p of Object.values(data[view].parts)) { p.pts = p.pts.map(([x, y]) => [n - x, y]); if (p.pivot) p.pivot = [n - p.pivot[0], p.pivot[1]]; }
-        data[view].framing = null; changed(view);
+        data[view].framing = null; delete data[view].marks; if (part === "marks") part = PARTS[view][0]?.[0]; changed(view);
       }
       else if (b.id === "mfile") { const v = view; pickFile(async f => { try { view = v; setImage(await fromFile(await readFile(f), v)); } catch (err) { toast(err.message, true); } }); }
       else if (b.id === "mgo") generate();
