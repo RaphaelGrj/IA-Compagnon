@@ -388,6 +388,13 @@ float nmeaSpeedKmh(const std::string &line) {
   return (float)atof(f[7].c_str()) * 1.852f;
 }
 
+BustFrame bustFrame(int cw, int x, int y, int w, int h) {
+  float k = (466 - BUST_TOP) / (0.74f * (h > 0 ? h : 1));       // tête et épaules : les trois quarts du haut
+  if (w > 0 && k > 460.0f / w) k = 460.0f / w;                  // un personnage large reste dans l'écran
+  if (cw > 0 && k > 880.0f / cw) k = 880.0f / cw;
+  if (k < 1) k = 1;
+  return {k, x + w / 2.0f, (float)y};
+}
 std::vector<Spot> bubbleLayout(int n) {
   static const int ROWS[11][3] = {{0}, {1}, {2}, {1, 2}, {2, 2}, {2, 3}, {3, 3}, {2, 3, 2}, {3, 2, 3}, {3, 3, 3}, {3, 4, 3}};
   std::vector<Spot> out;

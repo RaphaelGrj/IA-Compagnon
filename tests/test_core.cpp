@@ -334,5 +334,10 @@ int main(int argc, char **argv) {
     assert(versionNewer("0.9.1", "0.9.0") && versionNewer("0.10.0", "0.9.9") && versionNewer("1.0.0", "0.9.1"));
     assert(!versionNewer("0.9.1", "0.9.1") && !versionNewer("0.9.0 bêta", "0.9.1") && !versionNewer("", "0.9.1"));
   }
+  { // portrait tiré du corps entier : la tête et les épaules remplissent l'écran, sans dépasser en largeur
+    BustFrame b = bustFrame(284, 62, 47, 161, 234);
+    assert(b.k > 2.3f && b.k < 2.45f && b.cx == 142.5f && b.top == 47);
+    assert(bustFrame(284, 0, 0, 284, 284).k * 284 <= 461 && bustFrame(284, 100, 0, 20, 284).k < 3.11f && bustFrame(284, 0, 0, 0, 0).k <= 3.11f);
+  }
   puts("coeur : OK");
 }

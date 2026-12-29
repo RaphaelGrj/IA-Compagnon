@@ -716,6 +716,7 @@ static std::vector<Bubble> bubbles() {
     add(std::string(TR("Son ", "Sound ")) + volumeName(volume), "m_son", "son");
     add(TR("Veille ", "Sleep ") + sleepName(), "m_veille", "veille");
     add(TALKS[talk], "m_bavardage", "bavardage");
+    if (comp.view == "corps") r.push_back({"Portrait", "", "cadrage", nullptr, nullptr, "P", bustOn, -1});     // allumé : tête et épaules
     add("Wi-Fi", "m_wifi", "wifi");
     add(TR("Recevoir", "Receive"), "m_recevoir", "recevoir");
     static const char *const DRESS[] = {TR("Au naturel", "No costume"), TR("De saison", "Seasonal"), TR("Noël", "Xmas"), "Halloween"};
@@ -723,6 +724,14 @@ static std::vector<Bubble> bubbles() {
     add(TR("Lieux", "Places"), "m_lieux", "lieux");
     add(TR("Capteurs", "Sensors"), "m_capteurs", "diag");
     add(TR("À propos", "About"), "m_apropos", "apropos");
+    if (r.size() > 10) {                                    // neuf par page, puis « Suite »
+      std::vector<Bubble> all;
+      all.swap(r);
+      size_t per = 9;
+      if (part * per >= all.size()) part = 0;
+      for (size_t i = part * per; i < all.size() && i < (part + 1) * per; i++) r.push_back(all[i]);
+      r.push_back({TR("Suite ", "More ") + std::to_string(part + 1) + "/" + std::to_string((all.size() + per - 1) / per), "", "suite", nullptr, nullptr, "»", false, -1});
+    }
   } else if (page == P_HOME) {
     std::vector<Bubble> all;                               // les entités, puis les boutons (webhooks) du Studio
     for (size_t i = 0; comp.home && i < comp.entities.size(); i++) {
@@ -1075,7 +1084,7 @@ static void menuTap(int x, int y) {
   if (act == "objet") give(*b.care);
   else if (act == "suite") { part++; menuSince = millis(); }
   else if (act == "jauges") open(P_GAUGES);
-  else if (act == "reglages") open(P_SETTINGS);
+  else if (act == "reglages") { part = 0; open(P_SETTINGS); }
   else if (act == "dormir") { if (asleep) wakeUp(); else fallAsleep(); }
   else if (act == "parler") {
     menu = false;
@@ -1119,6 +1128,7 @@ static void menuTap(int x, int y) {
   else if (act == "dates") telling(countLine(), "content", millis());
   else if (act == "lancer") { startTimer(timer.minutes); menu = false; say((TR("C'est parti : ", "Here we go: ") + durationText(timer.minutes) + " !").c_str(), "concentres", millis()); soundPlay("chirp", volume); screenUntil = millis() + 8000; }
   else if (act == "arreter") { timer.stop(); menuSince = millis(); soundPlay("bip", volume); }
+  else if (act == "cadrage") { bustOn = !bustOn; prefs.putBool("buste", bustOn); soundPlay("bip", volume); menuSince = millis(); }
   else if (act == "bavardage") { talk = (talk + 1) % 3; prefs.putUChar("talk", talk); }
   else if (act == "maison") { part = 0; open(P_HOME); }
   else if (act == "entite") { if (*haService(comp.entities[b.entity].id)) { netHomeCall(b.entity); soundPlay("bip", volume); } }
@@ -1420,6 +1430,7 @@ void setup() {
   voiceWaiting = LittleFS.exists(VOICE_FILE);
   if (prefs.getBytes("souv", &old, sizeof old) == sizeof old) { memo = old; memo.meal[23] = memo.game[23] = 0; }
   talk = prefs.getUChar("talk", comp.talk == "bavard" ? 2 : comp.talk == "discret" ? 0 : 1) % 3;
+  bustOn = prefs.getBool("buste", false);
 
   powerInit();
   audioInit();

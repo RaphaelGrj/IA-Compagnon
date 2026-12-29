@@ -63,14 +63,7 @@
  "expressions": {
   "neutre": {
    "frames": [
-    "neutre",
-    "neutre_2",
-    "neutre_3",
-    "neutre_4",
-    "neutre_5",
-    "neutre_6",
-    "neutre_7",
-    "neutre_8"
+    "neutre"
    ],
    "ms": 160,
    "effect": "respire",

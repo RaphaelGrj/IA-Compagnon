@@ -93,6 +93,7 @@ struct Stage { bool on = false; float x = 0, y = 0, zoom = 1; int woozy = 0; flo
 extern Stage stage;
 bool drawIcon(const std::string &name, int cx, int cy, int size);   // image d'objet, de menu ou de jauge
 void drawAmbiance(const Companion &c, const std::string &expression, uint32_t now);   // fumée, rires
+extern bool bustOn;                 // portrait tiré du corps entier (Réglages sur la carte)
 void preloadSprites(const Companion &c);
 // move : mouvement de la réaction en cours (ou "immobile"), since : ms depuis son début, reacting : sinon il vit sa vie
 void drawFace(const Companion &c, const std::string &expression, uint32_t now, const std::string &move, uint32_t since, bool reacting);

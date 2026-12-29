@@ -6,6 +6,7 @@
 #include "storage.h"
 
 Stage stage;
+bool bustOn = false;
 struct Sprite { std::string name; uint16_t cw, ch, x, y, w, h; uint8_t *data; uint32_t used; size_t size; };
 static std::vector<Sprite> cache;
 static size_t cached = 0;
@@ -63,6 +64,39 @@ static void blit(const Sprite &s, int left, int top, int dw, int dh, bool mirror
       if (!a) continue;
       uint16_t *d = fb + (size_t)py * W + px;
       *d = a == 15 ? pal[px8[i]] : blend(*d, pal[px8[i]], a * 17);
+    }
+  }
+}
+
+// Comme blit, mais lissé : pour le portrait, où l'image est agrandie près de trois fois.
+static uint16_t join(uint16_t c0, int a0, uint16_t c1, int a1, int w) { return !a0 ? c1 : !a1 ? c0 : c0 == c1 ? c0 : blend(c0, c1, w * 8); }
+static void blitSmooth(const Sprite &s, int left, int top, int dw, int dh, bool mirror) {
+  static uint16_t xa[900], xb[900]; static uint8_t xw[900];
+  dw = constrain(dw, 1, 900); dh = constrain(dh, 1, 1200);
+  uint16_t *fb = canvas->getFramebuffer();
+  const uint16_t *pal = (const uint16_t *)s.data; const uint8_t *px8 = s.data + 512, *al = px8 + (size_t)s.w * s.h;
+  int ox = mirror ? s.cw - s.x - s.w : s.x;
+  int x0 = left + ox * dw / s.cw, y0 = top + s.y * dh / s.ch;
+  int pw = constrain(s.w * dw / s.cw, 1, 900), ph = max(1, s.h * dh / s.ch);
+  for (int x = 0; x < pw; x++) {                              // position dans l'image, au 1/32 de pixel
+    int f = constrain((int)((int64_t)(2 * x + 1) * s.w * 16 / pw) - 16, 0, (s.w - 1) * 32);
+    int u = f >> 5, v = min(u + 1, s.w - 1);
+    xa[x] = mirror ? s.w - 1 - u : u; xb[x] = mirror ? s.w - 1 - v : v; xw[x] = f & 31;
+  }
+  for (int y = max(0, -y0); y < ph && y0 + y < H; y++) {
+    int f = constrain((int)((int64_t)(2 * y + 1) * s.h * 16 / ph) - 16, 0, (s.h - 1) * 32);
+    int v = f >> 5, wy = f & 31;
+    size_t r0 = (size_t)v * s.w, r1 = (size_t)min(v + 1, s.h - 1) * s.w;
+    uint16_t *line = fb + (size_t)(y0 + y) * W;
+    for (int x = max(0, -x0); x < pw && x0 + x < W; x++) {
+      size_t i[4] = {r0 + xa[x], r0 + xb[x], r1 + xa[x], r1 + xb[x]};
+      int a[4]; for (int k = 0; k < 4; k++) a[k] = ((al[i[k] >> 1] >> ((i[k] & 1) * 4)) & 15) * 17;
+      if (!(a[0] | a[1] | a[2] | a[3])) continue;
+      int wx = xw[x], at = a[0] + ((a[1] - a[0]) * wx >> 5), ab = a[2] + ((a[3] - a[2]) * wx >> 5), alpha = at + ((ab - at) * wy >> 5);
+      if (!alpha) continue;
+      uint16_t ct = join(pal[px8[i[0]]], a[0], pal[px8[i[1]]], a[1], wx), cb = join(pal[px8[i[2]]], a[2], pal[px8[i[3]]], a[3], wx);
+      uint16_t c = join(ct, at, cb, ab, wy), *d = line + x0 + x;
+      *d = alpha >= 250 ? c : blend(*d, c, alpha);
     }
   }
 }
@@ -164,8 +198,16 @@ static const Sprite *frameOf(const Expr *x, uint32_t since, std::string &next, f
 void drawFace(const Companion &c, const std::string &expression, uint32_t now, const std::string &move, uint32_t since, bool reacting) {
   static float curX = 0; static uint32_t last = 0;
   bool face = c.view == "visage", body = c.view == "corps";
+  // Portrait : le corps entier agrandi sur la tête et les épaules. Les jeux et la bouderie gardent le personnage entier.
+  BustFrame bust = {0, 0, 0};
+  int bustCell = 0;
+  if (bustOn && body && !stage.on) {
+    const Expr *idle = c.expr("neutre");
+    const Sprite *r = idle && !idle->frames.empty() ? sprite(idle->frames[0]) : nullptr;
+    if (r) { bust = bustFrame(r->cw, r->x, r->y, r->w, r->h); bustCell = r->cw; body = false; }
+  }
   Life life = lifeAt(now);
-  Wander w = wanderAt(c.view, now);
+  Wander w = wanderAt(bust.k > 0 ? "portrait" : c.view, now);      // en portrait : il se balance, sans marcher
   if (stage.on || stage.woozy) w = {0, false, false, ""};
   Move m = moveAt(reacting ? move : (w.act == "approche" || w.act == "toque" || w.act == "saute" ? w.act : "immobile"), reacting ? since : now % 9000);
   // position : on rejoint la cible en marchant, pour ne jamais « sauter » d'un endroit à l'autre
@@ -230,6 +272,12 @@ void drawFace(const Companion &c, const std::string &expression, uint32_t now, c
     int cy = stage.on ? H / 2 : face ? 196 - (dh - h0) / 2 : foot - dh / 2;
     int lx = W / 2 + dx - dw / 2, ly = cy + dy - dh / 2; bool mirror = walking && left && !own;
     Sprite cur = *s;                        // copie : charger le suivant peut déplacer le cache
+    if (bust.k > 0) {                       // le haut de la tête reste à sa place ; les mouvements sont adoucis
+      float z = 1 + (m.zoom - 1) * 0.3f, kx = bust.k * sx * z, ky = bust.k * sy * z;
+      float mid = mirror ? bustCell - bust.cx : bust.cx;
+      blitSmooth(cur, W / 2 + dx - (int)lroundf(mid * kx), BUST_TOP + dy - (int)lroundf(bust.top * ky), (int)lroundf(cur.cw * kx), (int)lroundf(cur.ch * ky), mirror);
+      return;
+    }
     const Sprite *nx = c.fade && mix > 0 ? sprite(next) : nullptr;
     if (nx && nx->cw == cur.cw && nx->ch == cur.ch) blitMix(cur, *nx, (uint8_t)(mix * 255), lx, ly, dw, dh, mirror);
     else blit(cur, lx, ly, dw, dh, mirror);

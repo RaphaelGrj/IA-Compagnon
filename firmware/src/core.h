@@ -176,6 +176,11 @@ uint32_t crc32(const uint8_t *data, size_t n, uint32_t crc = 0);
 bool keptBy(const std::string &list, const std::string &name);   // name est-il une des lignes de list ?
 
 // ---------- menu en bulles. Même calcul dans studio/index.html (bubbleLayout). ----------
+// Portrait tiré du corps entier : facteur d'agrandissement et place du haut du personnage, calculés d'après
+// l'image au repos (cadre de cw de large ; partie dessinée en x, y, w, h).
+struct BustFrame { float k, cx, top; };               // cx, top : milieu et haut du personnage dans le cadre
+static const int BUST_TOP = 56;                       // place du haut de la tête à l'écran
+BustFrame bustFrame(int cw, int x, int y, int w, int h);
 struct Spot { int x, y; };                                   // centre, en pixels de l'écran (466 x 466)
 std::vector<Spot> bubbleLayout(int n);                       // 1 à 10 bulles, en nid d'abeille
 int bubbleHit(const std::vector<Spot> &spots, int x, int y); // bulle touchée, ou -1
