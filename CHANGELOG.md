@@ -1,6 +1,6 @@
 # Notes de version
 
-## En préparation (après la 0.9.2)
+## 0.9.3 (en cours de développement)
 
 Dans le Studio et le code source ; pas encore essayé sur la carte, ni dans l'installation depuis le navigateur.
 
