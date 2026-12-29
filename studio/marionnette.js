@@ -18,7 +18,7 @@ const Marionnette = (() => {
   const MOVES = [["neutre", "Au repos", 3, "face"], ["salut", "Fait coucou", 3, "face"], ["content", "Content", 1.6, "face"], ["parle", "Parle", 1.2, "face"], ["saute", "Saute", 1.2, "face"],
     ["marche", "Marche vers la droite", 1, "droite"], ["marche_gauche", "Marche vers la gauche", 1, "gauche"], ["tourne", "Demi-tour", 2.4, "dos"], ["boude", "Boude, de dos", 3, "dos"]];
   const FACE_PARTS = ["eye1", "eye2", "mouth"];
-  let data, srcs, variants, view, part, drag, move, timerId, rigs, pid;
+  let data, srcs, variants, view, part, drag, move, timerId, rigs, pid, coarse;
 
   const cv = (w, h) => Object.assign(document.createElement("canvas"), { width: w, height: h || w });
   const image = src => new Promise((ok, ko) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ko(new Error("image illisible")); i.src = src; });
@@ -374,7 +374,7 @@ const Marionnette = (() => {
     changed(view);
   }
   function at(e) { const r = q("#mcv").getBoundingClientRect(), k = srcs[view].width / r.width; return [Math.round((e.clientX - r.left) * k * 10) / 10, Math.round((e.clientY - r.top) * k * 10) / 10]; }
-  const close = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) < 9 * srcs[view].width / W;
+  const close = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) < (coarse ? 16 : 9) * srcs[view].width / W;
   function down(e) {
     if (!srcs[view] || !part) return;
     const m = at(e), P = data[view].parts, p = P[part] || (P[part] = { pts: [], closed: false });
@@ -384,6 +384,7 @@ const Marionnette = (() => {
       return p.closed ? finish() : panel();
     }
     if (p.pivot && close(m, p.pivot)) { drag = ["pivot"]; return; }
+    if (coarse && needsPivot && !p.pivot) { p.pivot = m; next(); return; }      // au doigt : l'articulation peut toucher le contour
     const i = p.pts.findIndex(x => close(m, x));
     if (i >= 0) { drag = ["pt", i]; return; }
     if (needsPivot && !p.pivot) { p.pivot = m; next(); }
@@ -402,7 +403,7 @@ const Marionnette = (() => {
     g.clearRect(0, 0, c.width, c.height); g.fillStyle = "#000"; g.beginPath(); g.arc(c.width / 2, c.height / 2, c.width / 2, 0, 7); g.fill();
     if (a) drawMove(a[0], (performance.now() / 1000) % a[2], c);
   }
-  function stop() { clearInterval(timerId); window.removeEventListener("mouseup", up); $("#side").style.width = ""; }
+  function stop() { clearInterval(timerId); window.removeEventListener("pointerup", up); $("#side").style.width = ""; }
   function quit() { stop(); modal(false); }
   async function store() {
     const images = {};
@@ -485,7 +486,7 @@ const Marionnette = (() => {
       <p class="hint">Garde de préférence une image aux bras écartés du corps. Les séquences remplacent celles des mêmes animations ; tes images ne sont pas touchées.</p>
       <div class="row"><button class="b" id="mgo">Créer les animations</button><button class="b sec" id="msave">Enregistrer la marionnette</button><button class="b sec" id="mquit">Fermer</button><span class="hint" id="mstate"></span></div></div>`;
     modal(true);
-    const c = q("#mcv"); c.onmousedown = down; c.onmousemove = moveDrag; window.addEventListener("mouseup", up);
+    const c = q("#mcv"); c.style.touchAction = "none"; c.onpointerdown = e => { coarse = e.pointerType === "touch"; if (coarse) c.setPointerCapture(e.pointerId); down(e); }; c.onpointermove = moveDrag; c.onpointercancel = up; window.addEventListener("pointerup", up);
     $("#side").onclick = e => {
       const b = e.target.closest("button"); if (!b) return;
       if (b.dataset.mv) { view = b.dataset.mv; part = PARTS[view][0]?.[0]; panel(); }

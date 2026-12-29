@@ -6,6 +6,7 @@ Dans le Studio et le code source ; pas encore essayé sur la carte, ni dans l'in
 
 - **Portrait à la demande** : avec un compagnon en corps entier, Réglages → Portrait sur la carte zoome sur la tête et les épaules, sans repasser par le Studio.
 - **Lumo** : au repos il garde son sourire, en corps entier comme en portrait (les images de repos défectueuses sont retirées).
+- **Appli Android** : les trois modes d'animation y sont aussi (atelier marionnette au doigt, planches, import des séquences 3D).
 - **microSD** : les images peuvent aller sur une carte microSD au lieu de la mémoire de la carte.
 - **Trois modes d'animation** : image par image, animation 2D (rig) ou animation 3D. Chaque mode garde ses propres fichiers.
 - **Atelier marionnette** (Studio sur ordinateur) : quelques vues du personnage, découpées en parties, et le Studio crée des animations à 20 images par seconde.

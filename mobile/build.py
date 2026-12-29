@@ -32,6 +32,7 @@ def page():
     s = between(s, "function download(r)", "function picker(", "function download(r) { const a = document.createElement(\"a\"), u = URL.createObjectURL(r.blob); a.href = u; a.download = r.name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000); }\n")
     s = between(s, "function vAide()", "load().catch(", "")
     s = between(s, "/* ---------- Carte ---------- */", "function vHisto()", ui)
+    s = sub(s, "src: seq ? `/seq/${D.id}/${n}.png?${aid}` : imgUrl(n)", "src: seq ? Backend.url(`${D.id}/seq/${D.render}/${n}`) : imgUrl(n)")
     s = sub(s, "Enregistrer (Ctrl+S)", "Enregistrer")
     s = sub(s, '["carte", "Carte Waveshare"]', '["carte", "Carte"]')
     s = sub(s, "</style>", (HERE / "mobile.css").read_text(encoding="utf-8") + "</style>")
@@ -114,6 +115,7 @@ def build(out=HERE / "dist"):
     shutil.copy(ROOT / "studio" / "i18n.js", out / "i18n.js")
     (out / "index.html").write_text(page(), encoding="utf-8")
     shutil.copy(HERE / "backend.js", out / "backend.js")
+    shutil.copy(ROOT / "studio" / "marionnette.js", out / "marionnette.js")
     public = []
     for d in sorted((ROOT / "companions").iterdir()):
         if (d / "companion.json").is_file() and d.name == "generic":

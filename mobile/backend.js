@@ -119,11 +119,21 @@ const imageNames = c => [...new Set([...c.care.items.map(x => "i_" + x.id), ...M
 const REPL = { "\u2026": "...", "\u0153": "oe", "\u0152": "OE", "\u2019": "'", "\u2018": "'", "\u2013": "-", "\u2014": "-", "\u00a0": " ", "\u202f": " " };
 const screenText = t => [...t].map(c => REPL[c] ?? c).join("").replace(/[^\x20-\xff]/g, "").replace(/ {2,}/g, " ").trim();
 const rgb565 = h => { const [r, g, b] = [1, 3, 5].map(i => parseInt(h.substr(i, 2), 16)); return (r >> 3) << 11 | (g >> 2) << 5 | b >> 3; };
+const SEQ_MODES = ["rig", "3d"], SEQ_MS = 50, SEQ_MAX = 60;
+const seqName = (view, n, k) => `r_${M.prefix[view]}${n}_${String(k).padStart(3, "0")}`;
+function framesFor(c, n, have) {          // comme studio/model.py (frames_for)
+  const x = c.expressions[n];
+  if (SEQ_MODES.includes(c.render)) {
+    const stem = `r_${M.prefix[c.view]}${n}_`, seq = [...have].filter(s => s.startsWith(stem) && s.length === stem.length + 3 && /^\d{3}$/.test(s.slice(-3))).sort();
+    if (seq.length) return [SEQ_MS, seq];
+  }
+  return [x.ms, x.frames.map(f => M.prefix[c.view] + f).filter(f => have.has(f))];
+}
 function deviceFile(c, have, zoom = 1) {
   const rows = [["V", 1], ["I", c.id, screenText(c.name)], ["C", rgb565(c.accent), rgb565(c.background)], ["T", c.talk], ["W", c.view, zoom < 1 ? +(M.sizes[c.style][c.view][1] / zoom).toFixed(4) : M.sizes[c.style][c.view][1], +(c.style !== "pixel")],
     ["G", ...GAUGES.map(g => c.gauges[g])], ["D", c.evolution.max_par_jour]];
   if (c.lang === "en") rows.splice(1, 0, ["LG", "en"]);
-  for (const [n, x] of Object.entries(c.expressions)) rows.push(["X", n, x.ms, x.effect, x.frames.map(f => M.prefix[c.view] + f).filter(f => have.has(f)).join(","), M.anims[n] ? +M.anims[n].loop : 1]);
+  for (const [n, x] of Object.entries(c.expressions)) { const [ms, names] = framesFor(c, n, have); rows.push(["X", n, ms, x.effect, names.join(","), M.anims[n] ? +M.anims[n].loop : 1]); }
   for (const [e, r] of Object.entries(c.events)) { const d = c.evolution[e] || {};
     rows.push(["E", e, ...GAUGES.map(g => d[g] || 0)], ["R", e, r.expression, r.sound, r.move], ...r.phrases.map(p => ["P", e, p.level, screenText(p.text)])); }
   rows.push(...c.chatter.map(p => ["B", p.when, p.level, screenText(p.text)]));
@@ -153,6 +163,14 @@ async function entries(prefix) { let keys, vals; await tx("readonly", s => { key
 const ids = async () => (await entries("doc/")).map(e => e[0].slice(4));
 const load = async id => { if (!ID_RE.test(id || "")) fail("identifiant de compagnon invalide"); const d = await get("doc/" + id); return d ? normalize(d) : fail("compagnon inconnu : " + id); };
 const images = async id => Object.fromEntries((await entries(`img/${id}/`)).map(([k, v]) => [k.slice(id.length + 5), v]));
+// Séquences fluides (marionnette ou modèle 3D) : une série par mode, comme seq2d / seq3d sur le PC.
+const seqRoot = doc => `seq/${doc.id}/${doc.render}/`;
+const seqImages = async doc => SEQ_MODES.includes(doc.render) ? Object.fromEntries((await entries(seqRoot(doc))).map(([k, v]) => [k.slice(seqRoot(doc).length), v])) : {};
+function seqOf(doc, have) {
+  const out = {};
+  if (SEQ_MODES.includes(doc.render)) for (const n of Object.keys(doc.expressions)) { const [ms, names] = framesFor(doc, n, have); if (names.length && names[0].startsWith("r_")) out[n] = names; }
+  return out;
+}
 async function backup(label) {
   const snap = await entries("doc/"); if (!snap.length) return "";
   snap.push(...await entries("img/"));
@@ -245,11 +263,31 @@ async function sliceSheet(b) {
   boxes.sort((a, b) => row(a) - row(b) || a.x - b.x);
   return { pieces: await Promise.all(boxes.map(async t => ({ x: t.x, y: t.y, w: t.c.width, h: t.c.height, image: await dataUrl(await toBlob(t.c)) }))) };
 }
+// Retire le liseré de la couleur du fond sur les 2 derniers pixels du bord (comme studio/images.py).
+function defringe(im, bg) {
+  const { width: w, height: h, data: d } = im, n = w * h;
+  let inner = new Uint8Array(n); for (let i = 0; i < n; i++) inner[i] = d[i * 4 + 3] > 8;
+  for (let pass = 0; pass < 2; pass++) { const o = new Uint8Array(n); for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) { const i = y * w + x; o[i] = inner[i] && inner[i - 1] && inner[i + 1] && inner[i - w] && inner[i + w]; } inner = o; }
+  const from = new Int32Array(n).fill(-1); let front = [];
+  for (let i = 0; i < n; i++) if (inner[i]) { from[i] = i; front.push(i); }
+  for (let step = 0; step < 6 && front.length; step++) {
+    const next = [];
+    for (const i of front) { const x = i % w; for (const j of [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, i - w, i + w]) if (j >= 0 && j < n && from[j] < 0 && d[j * 4 + 3] > 8) { from[j] = from[i]; next.push(j); } }
+    front = next;
+  }
+  for (let i = 0; i < n; i++) {
+    const j = from[i]; if (j < 0 || inner[i] || d[i * 4 + 3] <= 8) continue;
+    let dot = 0, len = 0; for (let k = 0; k < 3; k++) { const way = bg[k] - d[j * 4 + k]; dot += (d[i * 4 + k] - d[j * 4 + k]) * way; len += way * way; }
+    if (dot / Math.max(len, 1) > .15) for (let k = 0; k < 3; k++) d[i * 4 + k] = d[j * 4 + k];
+  }
+  return im;
+}
 async function gridSheet(b) {
   const im = await decode(b.image, 20e6, 6000), cl = v => Math.max(1, Math.min(8, Math.trunc(v)));
   const cols = cl(b.cols ?? 4), rows = cl(b.rows ?? 2), count = Math.max(1, Math.min(cols * rows, Math.trunc(b.count ?? cols * rows)));
   const op = opaque(im), cw = Math.floor(im.width / cols), ch = Math.floor(im.height / rows);
-  let cells = Array.from({ length: count }, (_, i) => { const c = crop(im, i % cols * cw, Math.floor(i / cols) * ch, cw, ch); return op ? removeBackground(c, Math.trunc(b.tol ?? 42), b.color) : c; });
+  const ground = [...im.data.slice(0, 3)];
+  let cells = Array.from({ length: count }, (_, i) => { let c = crop(im, i % cols * cw, Math.floor(i / cols) * ch, cw, ch); if (!op) return c; c = removeBackground(c, Math.trunc(b.tol ?? 42), b.color); return b.defringe ? defringe(c, ground) : c; });
   if (b.stabilize ?? true) cells = cells.map(c => {
     const box = bbox(c, 16); if (!box) return c;
     const ymin = box[1], ymax = box[3] - 1, from = ymax - Math.floor((ymax - ymin) / 5); let a = cw, z = -1;
@@ -278,17 +316,17 @@ async function zip(files) {
   e.setUint32(0, 0x06054b50, true); e.setUint16(8, files.length, true); e.setUint16(10, files.length, true); e.setUint32(12, size, true); e.setUint32(16, off, true);
   return new Blob([...parts, ...central, e], { type: "application/zip" });
 }
-async function unzip(u) {
+async function unzip(u, maxFiles = 1500, maxTotal = 150e6) {
   const bad = () => fail("ce fichier n'est pas une archive .zip valide"), v = new DataView(u.buffer, u.byteOffset, u.byteLength);
   let e = u.length - 22; while (e >= 0 && v.getUint32(e, true) !== 0x06054b50) e--; if (e < 0) bad();
   const count = v.getUint16(e + 10, true); let p = v.getUint32(e + 16, true), total = 0; const out = new Map();
-  if (count > 1500) fail("archive trop volumineuse");
+  if (count > maxFiles) fail("archive trop volumineuse");
   for (let i = 0; i < count; i++) {
     if (p + 46 > u.length || v.getUint32(p, true) !== 0x02014b50) bad();
     const method = v.getUint16(p + 10, true), csize = v.getUint32(p + 20, true), size = v.getUint32(p + 24, true), nl = v.getUint16(p + 28, true), skip = nl + v.getUint16(p + 30, true) + v.getUint16(p + 32, true), lo = v.getUint32(p + 42, true);
     const name = new TextDecoder().decode(u.subarray(p + 46, p + 46 + nl)); p += 46 + skip;
     if (name.endsWith("/")) continue;
-    total += size; if (total > 150e6) fail("archive trop volumineuse");
+    total += size; if (total > maxTotal) fail("archive trop volumineuse");
     const start = lo + 30 + v.getUint16(lo + 26, true) + v.getUint16(lo + 28, true), data = u.subarray(start, start + csize);
     if (method !== 0 && method !== 8) bad();
     const raw = method ? await pipe(data, new DecompressionStream("deflate-raw")).catch(bad) : data.slice();
@@ -313,13 +351,22 @@ async function store(doc, imgs, replace) {
 async function exportZip(id) {
   const doc = await load(id), files = [["companion.json", enc(JSON.stringify(doc, null, 1))]];
   for (const [n, r] of Object.entries(await images(id))) files.push([`sprites/${n}.png`, new Uint8Array(await r.png.arrayBuffer())]);
+  const pup = await get("pup/" + id);
+  if (pup) {
+    files.push(["marionnette/marionnette.json", enc(JSON.stringify(pup.data))]);
+    for (const [n, blob] of Object.entries(pup.images)) files.push([`marionnette/${n}.png`, new Uint8Array(await blob.arrayBuffer())]);
+  }
   files.push(["LISEZMOI.txt", enc(`Compagnon « ${doc.name} ».\nStudio Compagnon > Compagnons > Importer une archive.\nStudio Compagnon © 2026 RaphaelGrj - R-Bot. Tes images restent à toi.\n${doc.private ? "PRIVÉ : usage personnel, ne pas publier.\n" : ""}`)]);
   return zip(files);
 }
 async function importZip(bytes, mode) {
   if (bytes.length > 60e6) fail("fichier trop lourd (60 Mo max)");
-  const files = await unzip(bytes), pngs = [];
-  for (const [n, raw] of files) { if (n === "companion.json" || n === "LISEZMOI.txt") continue; const m = /^sprites\/([a-z][a-z0-9_]{0,30})\.png$/.exec(n) || fail(`archive refusée : fichier inattendu « ${n.slice(0, 60)} »`); pngs.push([m[1], raw]); }
+  const files = await unzip(bytes), pngs = [], pupImages = {};
+  let pupData = null;
+  for (const [n, raw] of files) { if (n === "companion.json" || n === "LISEZMOI.txt") continue;
+    if (n === "marionnette/marionnette.json") { try { if (raw.length > 200000) throw 0; pupData = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(raw)); } catch { fail("marionnette illisible"); } continue; }
+    const p = /^marionnette\/([a-z0-9_]{1,40})\.png$/.exec(n);
+    if (p && PUPPET_IMAGE.test(p[1])) { if (raw.length > 4e6 || raw[0] !== 0x89 || raw[1] !== 0x50 || Object.keys(pupImages).length >= 40) fail("image de marionnette invalide"); pupImages[p[1]] = new Blob([raw], { type: "image/png" }); continue; } const m = /^sprites\/([a-z][a-z0-9_]{0,30})\.png$/.exec(n) || fail(`archive refusée : fichier inattendu « ${n.slice(0, 60)} »`); pngs.push([m[1], raw]); }
   if (!files.has("companion.json")) fail("ce n'est pas une archive de compagnon (companion.json manquant)");
   let parsed; try { parsed = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(files.get("companion.json"))); } catch { fail("companion.json illisible"); }
   const doc = normalize(parsed), imgs = {};
@@ -334,7 +381,9 @@ async function importZip(bytes, mode) {
     else if (mode !== "replace") fail("choix d'import inconnu");
   }
   await backup("avant-import-" + id);
-  doc.id = id; await store(doc, imgs, true); await setActive(id);
+  doc.id = id; await store(doc, imgs, true);
+  if (pupData) await tx("readwrite", s => s.put({ data: pupData, images: pupImages }, "pup/" + id));
+  await setActive(id);
   return { id };
 }
 
@@ -421,7 +470,8 @@ async function devicePack(id, settings, have) {
   const c = await load(id);
   if (settings) return { name: `maison-${c.id}.cpk`, blob: cpk([["/h.txt", enc(homeFile(c))]]), images: 0, size: 0 };
   const imgs = await images(id), side = M.sizes[c.style][c.view][0];
-  const used = [...new Set(Object.values(c.expressions).flatMap(x => x.frames.map(f => M.prefix[c.view] + f)))].filter(n => imgs[n]).sort();
+  const all = { ...imgs, ...await seqImages(c) }, have_ = new Set(Object.keys(all));
+  const used = [...new Set(Object.keys(c.expressions).flatMap(n => framesFor(c, n, have_)[1]))].sort();
   const files = [];
   let extra = 0;
   for (const n of imageNames(c)) {      // objets, menu, jauges : l'image du compagnon, sinon celle de départ
@@ -434,7 +484,7 @@ async function devicePack(id, settings, have) {
   for (;;) {
     const body = []; let size = 0;
     for (const n of used) {
-      const src = await decode(imgs[n].png, 12e6, 1000);
+      const src = await decode(all[n].png, 12e6, 1000);
       const data = packSprite(fit(src, Math.max(1, Math.round(Math.min(side, Math.max(src.width, src.height)) * zoom)), c.style === "pixel"));
       body.push(["/s/" + n + ".spr", data]); size += blocks(data.length);
     }
@@ -465,18 +515,78 @@ async function state() {
       done: need.filter(n => d.expressions[n].frames.some(f => imgs[M.prefix[d.view] + f])).length, need: need.length });
   }
   const id = await active(), doc = id ? await load(id) : null, imgs = id ? await images(id) : {};
-  for (const [k, [, u]] of urls) if (!k.startsWith(id + "/") || !imgs[k.slice(id.length + 1)]) { URL.revokeObjectURL(u); urls.delete(k); }
-  for (const [n, r] of Object.entries(imgs)) { const k = id + "/" + n, old = urls.get(k); if (!old || old[0].size !== r.png.size || old[2] !== r.t) { if (old) URL.revokeObjectURL(old[1]); urls.set(k, [r.png, URL.createObjectURL(r.png), r.t]); } }
+  const seqs = doc ? await seqImages(doc) : {}, shown = { ...imgs };
+  for (const [n, r] of Object.entries(seqs)) shown[`seq/${doc.render}/${n}`] = r;
+  for (const [k, [, u]] of urls) if (!k.startsWith(id + "/") || !shown[k.slice(id.length + 1)]) { URL.revokeObjectURL(u); urls.delete(k); }
+  for (const [n, r] of Object.entries(shown)) { const k = id + "/" + n, old = urls.get(k); if (!old || old[0].size !== r.png.size || old[2] !== r.t) { if (old) URL.revokeObjectURL(old[1]); urls.set(k, [r.png, URL.createObjectURL(r.png), r.t]); } }
   let budget = null;
   if (doc) { const side = M.sizes[doc.style][doc.view][0]; let used = 32768;
-    for (const x of Object.values(doc.expressions)) for (const f of x.frames) { const r = imgs[M.prefix[doc.view] + f]; if (r) { const k = Math.min(1, side / Math.max(r.w, r.h)); used += blocks(Math.trunc(r.box[0] * k * r.box[1] * k * 1.5) + 526); } }
+    const all = { ...imgs, ...seqs }, have_ = new Set(Object.keys(all));
+    for (const n of Object.keys(doc.expressions)) for (const f of framesFor(doc, n, have_)[1]) { const r = all[f]; if (r) { const k = Math.min(1, side / Math.max(r.w, r.h)); used += blocks(Math.trunc(r.box[0] * k * r.box[1] * k * 1.5) + 526); } }
     for (const n of imageNames(doc)) { if (imgs[n]) { const r = imgs[n], k = Math.min(1, 128 / Math.max(r.w, r.h)); used += blocks(Math.trunc(r.box[0] * k * r.box[1] * k * 1.5) + 526); } else if (M.icons[n]) used += blocks(128 * 128 * 1.5 + 526); }
     budget = { total: Math.trunc(BLOCK), used, sd: !!doc.sd }; }
   const backups = (await tx("readonly", s => s.getAllKeys(range("bk/")))).map(k => k.slice(3)).sort().reverse();
-  return { profiles, active: id, doc, sprites: Object.keys(imgs).sort().map(n => ({ name: n, w: imgs[n].w, h: imgs[n].h })), budget, model: M, tools: {}, backups };
+  return { profiles, active: id, doc, sprites: Object.keys(imgs).sort().map(n => ({ name: n, w: imgs[n].w, h: imgs[n].h })), budget, seq: doc ? seqOf(doc, new Set(Object.keys(seqs))) : {}, model: M, tools: {}, backups };
 }
 const spriteName = n => typeof n === "string" && NAME_RE.test(n) ? n : fail("nom d'image invalide : minuscules, chiffres et _, commence par une lettre");
+// Enregistre des animations fluides : {animation: [[origine, Blob]]}, à la place des précédentes.
+async function writeSequences(doc, anims) {
+  if (!SEQ_MODES.includes(doc.render)) fail("choisis d'abord « Animation 2D (rig) » ou « Animation 3D » dans l'onglet Images");
+  const side = M.sizes[doc.style][doc.view][0], ready = [];
+  for (const [n, items] of Object.entries(anims)) {
+    if (!items.length || items.length > SEQ_MAX) fail(`« ${n} » : de 1 à ${SEQ_MAX} images`);
+    for (const [k, [origin, blob]] of items.entries()) {
+      let im; try { const head = new Uint8Array(await blob.slice(0, 2).arrayBuffer()); if (head[0] !== 0x89 || head[1] !== 0x50) throw 0; im = await decode(blob, 2e6, 1000); } catch { fail("image invalide ou trop grande (1000 px max) : " + origin); }
+      if (Math.max(im.width, im.height) > side) { const z = side / Math.max(im.width, im.height); im = resize(im, Math.max(1, Math.round(im.width * z)), Math.max(1, Math.round(im.height * z)), doc.style === "pixel"); }
+      ready.push([seqName(doc.view, n, k), { ...await record(im), t: Date.now() }]);
+    }
+  }
+  const have = new Set(Object.keys(await seqImages(doc))), old = Object.keys(anims).flatMap(n => framesFor(doc, n, have)[1].filter(f => have.has(f)));
+  await tx("readwrite", s => { for (const f of old) s.delete(seqRoot(doc) + f); for (const [f, r] of ready) s.put(r, seqRoot(doc) + f); });
+  return { animations: Object.keys(anims).length, images: ready.length };
+}
+async function seqImport(b) {          // archive de tools/rendu_3d.py : un dossier par animation
+  const doc = await load(b.id), bytes = new Uint8Array(await (await fetch(b.zip)).arrayBuffer());
+  if (bytes.length > 150e6) fail("fichier trop lourd (150 Mo max)");
+  const found = {}; let ignored = 0;
+  for (const [name, raw] of await unzip(bytes, 2500, 300e6)) {
+    const m = /(?:^|\/)([a-z][a-z0-9_]{0,30})\/(\d{1,5})\.png$/.exec(name);
+    if (m && Object.hasOwn(doc.expressions, m[1]) && seqName(doc.view, m[1], 0).length <= 35) (found[m[1]] ||= []).push([+m[2], name.slice(0, 60), new Blob([raw], { type: "image/png" })]);
+    else ignored++;
+  }
+  if (!Object.keys(found).length) fail("aucune animation reconnue dans cette archive (dossiers attendus : neutre/, marche/, parle/...)");
+  for (const [n, l] of Object.entries(found)) { if (l.length > SEQ_MAX) fail(`« ${n} » : ${l.length} images, ${SEQ_MAX} au maximum`); found[n] = l.sort((a, b) => a[0] - b[0]).map(x => [x[1], x[2]]); }
+  return { ...await writeSequences(doc, found), ignored };
+}
+const PUPPET_IMAGE = /^(face|droite|gauche|dos|diag_d|diag_g)(__[a-z0-9_]{1,30})?$/;
+async function puppetSave(b) {
+  const doc = await load(b.id), text_ = JSON.stringify(b.data || {});
+  if (text_.length > 200000) fail("marionnette trop grande");
+  const images_ = {};
+  for (const [name, url] of Object.entries(b.images || {})) {
+    if (!PUPPET_IMAGE.test(name) || Object.keys(images_).length >= 40) fail("nom d'image invalide");
+    images_[name] = await (await fetch(url)).blob();
+    if (images_[name].size > 4e6) fail("image trop lourde");
+  }
+  await tx("readwrite", s => s.put({ data: JSON.parse(text_), images: images_ }, "pup/" + doc.id));
+}
+async function puppetGet(b) {
+  const doc = await load(b.id), p = await get("pup/" + doc.id), images_ = {};
+  for (const [n, blob] of Object.entries(p?.images || {})) images_[n] = await dataUrl(blob);
+  return { data: p?.data || null, images: images_ };
+}
 const POST = {
+  "/api/seq/import": seqImport,
+  "/api/seq/save": async b => {
+    const doc = await load(b.id), anims = {};
+    for (const [n, list] of Object.entries(b.anims || {})) {
+      if (!Object.hasOwn(doc.expressions, n) || seqName(doc.view, n, 0).length > 35) fail("animation inconnue : " + n.slice(0, 30));
+      anims[n] = await Promise.all(list.slice(0, SEQ_MAX + 1).map(async (u, k) => [`${n} ${k}`, await (await fetch(u)).blob()]));
+    }
+    return writeSequences(doc, anims);
+  },
+  "/api/seq/delete": async b => { const doc = await load(b.id); if (SEQ_MODES.includes(doc.render)) await tx("readwrite", s => s.delete(range(seqRoot(doc)))); },
+  "/api/puppet/get": puppetGet, "/api/puppet/save": puppetSave,
   "/api/new": async b => {
     const name = String(b.name ?? "").trim(); if (!name) fail("donne un nom au compagnon");
     const id = await freeId(name), src = b.source ? await load(b.source) : null, imgs = b.source ? await images(b.source) : {};
@@ -484,10 +594,15 @@ const POST = {
     const doc = src || normalize({ format: 1, id, name });
     Object.assign(doc, { id, name: cut(name, 30), private: !!(b.private ?? (src ? doc.private : false)) });
     if (b.lang === "fr" || b.lang === "en") doc.lang = b.lang;
-    await store(normalize(doc), imgs, true); await setActive(id); return { id };
+    await store(normalize(doc), imgs, true);
+    if (b.source) {
+      const pup = await get("pup/" + b.source), seqs = await entries(`seq/${b.source}/`);
+      await tx("readwrite", s => { if (pup) s.put(pup, "pup/" + id); for (const [k, v] of seqs) s.put(v, `seq/${id}/` + k.slice(b.source.length + 5)); });
+    }
+    await setActive(id); return { id };
   },
   "/api/select": async b => { await load(b.id); await setActive(b.id); },
-  "/api/delete": async b => { await load(b.id); if ((await ids()).length < 2) fail("garde au moins un compagnon"); await backup("avant-suppression-" + b.id); await tx("readwrite", s => { s.delete("doc/" + b.id); s.delete(range(`img/${b.id}/`)); }); },
+  "/api/delete": async b => { await load(b.id); if ((await ids()).length < 2) fail("garde au moins un compagnon"); await backup("avant-suppression-" + b.id); await tx("readwrite", s => { s.delete("doc/" + b.id); s.delete("pup/" + b.id); s.delete(range(`img/${b.id}/`)); s.delete(range(`seq/${b.id}/`)); }); },
   "/api/save": async b => { const cur = await load(b.id), doc = normalize({ ...b.doc, format: 1, id: cur.id }); await backup("modif-" + cur.id); await tx("readwrite", s => s.put(doc, "doc/" + cur.id)); },
   "/api/export": async b => { await load(b.id); const t = new Date(); return { name: `compagnon-${b.id}-${t.getFullYear()}${String(t.getMonth() + 1).padStart(2, "0")}${String(t.getDate()).padStart(2, "0")}.zip`, blob: await exportZip(b.id) }; },
   "/api/import": async b => importZip(new Uint8Array(await (await fetch(b.zip)).arrayBuffer()), b.mode || "ask"),
