@@ -116,6 +116,7 @@ def build(out=HERE / "dist"):
     (out / "index.html").write_text(page(), encoding="utf-8")
     shutil.copy(HERE / "backend.js", out / "backend.js")
     shutil.copy(ROOT / "studio" / "marionnette.js", out / "marionnette.js")
+    shutil.copy(ROOT / "studio" / "marionnette-outils.js", out / "marionnette-outils.js")
     public = []
     for d in sorted((ROOT / "companions").iterdir()):
         if (d / "companion.json").is_file() and d.name == "generic":
