@@ -18,7 +18,7 @@ const Marionnette = (() => {
   const MOVES = [["neutre", "Au repos", 3, "face"], ["salut", "Fait coucou", 3, "face"], ["content", "Content", 1.6, "face"], ["parle", "Parle", 1.2, "face"], ["saute", "Saute", 1.2, "face"],
     ["marche", "Marche vers la droite", 1, "droite"], ["marche_gauche", "Marche vers la gauche", 1, "gauche"], ["tourne", "Demi-tour", 2.4, "dos"], ["boude", "Boude, de dos", 3, "dos"]];
   const FACE_PARTS = ["eye1", "eye2", "mouth"];
-  let data, srcs, variants, view, part, drag, move, timerId, rigs, pid, coarse;
+  let data, srcs, variants, view, part, drag, move, timerId, rigs, pid, coarse, tol = 20, redo = Promise.resolve(), past = [], last = null;   // past : états d'avant, pour « Annuler » ; tol : force du détourage, comme la « Tolérance » du Studio
 
   const cv = (w, h) => Object.assign(document.createElement("canvas"), { width: w, height: h || w });
   const image = src => new Promise((ok, ko) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ko(new Error("image illisible")); i.src = src; });
@@ -32,18 +32,32 @@ const Marionnette = (() => {
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (a[(y * w + x) * 4 + 3] > 40) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
     return x1 >= x0 ? [x0, y0, x1 + 1, y1 + 1] : null;
   }
-  // Fond uni (les quatre coins opaques) : on l'efface en partant des bords.
+  // Fond uni (les quatre coins opaques) : on l'efface en partant des bords, puis on retire son liseré.
   function cutBackground(c) {
-    const g = c.getContext("2d"), { width: w, height: h } = c, d = g.getImageData(0, 0, w, h), a = d.data;
-    const corners = [0, w - 1, (h - 1) * w, h * w - 1];
+    const g = c.getContext("2d"), { width: w, height: h } = c, d = g.getImageData(0, 0, w, h), a = d.data, n = w * h;
+    const corners = [0, w - 1, (h - 1) * w, n - 1];
     if (!corners.every(i => a[i * 4 + 3] > 250)) return;
-    const ref = [a[0], a[1], a[2]], near = i => Math.abs(a[i * 4] - ref[0]) + Math.abs(a[i * 4 + 1] - ref[1]) + Math.abs(a[i * 4 + 2] - ref[2]) < 60;
-    const seen = new Uint8Array(w * h), stack = [];
+    const ref = [a[0], a[1], a[2]], near = i => Math.abs(a[i * 4] - ref[0]) + Math.abs(a[i * 4 + 1] - ref[1]) + Math.abs(a[i * 4 + 2] - ref[2]) < tol * 3;
+    const seen = new Uint8Array(n), stack = [];
     for (let x = 0; x < w; x++) stack.push(x, (h - 1) * w + x);
     for (let y = 0; y < h; y++) stack.push(y * w, y * w + w - 1);
     while (stack.length) {
       const i = stack.pop(); if (seen[i] || !near(i)) continue; seen[i] = 1; a[i * 4 + 3] = 0;
       const x = i % w; if (x > 0) stack.push(i - 1); if (x < w - 1) stack.push(i + 1); if (i >= w) stack.push(i - w); if (i < w * (h - 1)) stack.push(i + w);
+    }
+    let inner = new Uint8Array(n); for (let i = 0; i < n; i++) inner[i] = a[i * 4 + 3] > 8;
+    for (let pass = 0; pass < 2; pass++) { const o = new Uint8Array(n); for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) { const i = y * w + x; o[i] = inner[i] && inner[i - 1] && inner[i + 1] && inner[i - w] && inner[i + w]; } inner = o; }
+    const from = new Int32Array(n).fill(-1); let front = [];
+    for (let i = 0; i < n; i++) if (inner[i]) { from[i] = i; front.push(i); }
+    for (let step = 0; step < 6 && front.length; step++) {
+      const next_ = [];
+      for (const i of front) { const x = i % w; for (const j of [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, i - w, i + w]) if (j >= 0 && j < n && from[j] < 0 && a[j * 4 + 3] > 8) { from[j] = from[i]; next_.push(j); } }
+      front = next_;
+    }
+    for (let i = 0; i < n; i++) {
+      const j = from[i]; if (j < 0 || inner[i] || a[i * 4 + 3] <= 8) continue;
+      let dot = 0, len = 0; for (let k = 0; k < 3; k++) { const way = ref[k] - a[j * 4 + k]; dot += (a[i * 4 + k] - a[j * 4 + k]) * way; len += way * way; }
+      if (dot / Math.max(len, 1) > .15) for (let k = 0; k < 3; k++) a[i * 4 + k] = a[j * 4 + k];
     }
     g.putImageData(d, 0, 0);
   }
@@ -71,10 +85,10 @@ const Marionnette = (() => {
       t = { rw: raw.width, rh: raw.height, k, x: (side - (b[2] - b[0]) * k) / 2 - b[0] * k, y: foot - b[3] * k };
     }
     const c = cv(side); c.getContext("2d").drawImage(raw, t.x, t.y, raw.width * t.k, raw.height * t.k);
-    c.framing = t;
+    c.framing = t; c.source = url;          // gardée pour pouvoir refaire le détourage
     return c;
   }
-  function mirrored(c) { const o = cv(c.width, c.height), g = o.getContext("2d"); g.translate(c.width, 0); g.scale(-1, 1); g.drawImage(c, 0, 0); return o; }
+  function mirrored(c) { const o = cv(c.width, c.height), g = o.getContext("2d"); g.translate(c.width, 0); g.scale(-1, 1); g.drawImage(c, 0, 0); o.source = c.source; o.framing = c.framing; o.flipped = !c.flipped; return o; }
   // Décalage qui superpose le mieux la tête d'une variante sur celle de l'image de base.
   function align(base, other, m, n) {
     const pick = [];
@@ -347,7 +361,24 @@ const Marionnette = (() => {
       if (p.pivot) { const [x, y] = p.pivot; g.strokeStyle = cur ? "#ff6a4d" : "rgba(255,120,90,.7)"; g.lineWidth = 2; g.beginPath(); g.arc(x * k, y * k, 7, 0, 7); g.moveTo(x * k - 11, y * k); g.lineTo(x * k + 11, y * k); g.moveTo(x * k, y * k - 11); g.lineTo(x * k, y * k + 11); g.stroke(); }
     }
   }
+  /* ---------- annuler (bouton ou Ctrl+Z) ---------- */
+  // Les images ne sont jamais modifiées sur place : garder leurs références suffit pour revenir en arrière.
+  const snapshot = () => ({ json: JSON.stringify(data), srcs: { ...srcs }, variants: Object.fromEntries(Object.entries(variants).map(([v, o]) => [v, { ...o }])), view, part, tol });
+  const same = (a, b) => Object.keys({ ...a, ...b }).every(k => a[k] === b[k]);
+  function commit() {
+    const now = snapshot();
+    if (last && (now.json !== last.json || !same(now.srcs, last.srcs) || !VIEWS_.every(([v]) => same(now.variants[v] || {}, last.variants[v] || {})))) { past.push(last); if (past.length > 60) past.shift(); }
+    last = now;
+  }
+  function undo() {
+    const s = past.pop(); if (!s) return;
+    drag = null; data = JSON.parse(s.json); srcs = { ...s.srcs }; variants = Object.fromEntries(Object.entries(s.variants).map(([v, o]) => [v, { ...o }]));
+    view = s.view; part = s.part; tol = s.tol; q("#mtol").value = tol; q("#mtv").textContent = tol;
+    last = s; rebuild(); panel();
+  }
+  function keys(e) { if ((e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === "z") { e.preventDefault(); undo(); } }
   function panel() {
+    commit(); q("#mundo").disabled = !past.length;
     const P = data[view].parts, cur = part && PARTS[view].find(p => p[0] === part);
     q("#mviews").innerHTML = VIEWS_.map(([v, l]) => `<button class="b s ${v === view ? "" : "sec"}" data-mv="${v}">${srcs[v] ? "✓ " : ""}<span>${l}</span></button>`).join(" ");
     q("#mmirror").style.display = view !== "face" && srcs[view] ? "" : "none";
@@ -403,7 +434,7 @@ const Marionnette = (() => {
     g.clearRect(0, 0, c.width, c.height); g.fillStyle = "#000"; g.beginPath(); g.arc(c.width / 2, c.height / 2, c.width / 2, 0, 7); g.fill();
     if (a) drawMove(a[0], (performance.now() / 1000) % a[2], c);
   }
-  function stop() { clearInterval(timerId); window.removeEventListener("pointerup", up); $("#side").style.width = ""; }
+  function stop() { clearInterval(timerId); window.removeEventListener("pointerup", up); window.removeEventListener("keydown", keys); $("#side").style.width = ""; $("#side").oninput = null; }
   function quit() { stop(); modal(false); }
   async function store() {
     const images = {};
@@ -434,7 +465,8 @@ const Marionnette = (() => {
 
   // Découpe une planche : les cases sont dans l'ordre annoncé par les prompts.
   async function importSheet(kind, url) {
-    const g = RIG_SHEETS[kind], { pieces } = await api("/api/grid", { image: url, cols: g.cols, rows: g.rows, stabilize: false, defringe: true });
+    const g = RIG_SHEETS[kind], sheet = await image(url), cw = Math.floor(sheet.naturalWidth / g.cols), ch = Math.floor(sheet.naturalHeight / g.rows);
+    const pieces = Array.from({ length: g.cols * g.rows }, (_, i) => { const c = cv(cw, ch); c.getContext("2d").drawImage(sheet, i % g.cols * cw, Math.floor(i / g.cols) * ch, cw, ch, 0, 0, cw, ch); return c.toDataURL("image/png"); });
     const cell = async (i, v, like) => { try { return await fromFile(pieces[i], v, like); } catch (e) { return null; } };   // case vide : ignorée
     let n = 0;
     if (kind === "views") {
@@ -456,6 +488,15 @@ const Marionnette = (() => {
     changed(); toast(`${n} image(s) reprises de la planche`);
   }
 
+  // La barre a bougé : on refait le détourage des images importées de cette vue, au même cadrage (les contours restent bons).
+  async function recut(v) {
+    const again = async c => { if (!c?.source) return c; const o = await fromFile(c.source, v, c.framing); return c.flipped ? mirrored(o) : o; };
+    if (![srcs[v], ...Object.values(variants[v] || {})].some(c => c?.source)) return toast("Réimporte l'image pour régler son détourage");
+    srcs[v] = await again(srcs[v]);
+    for (const e of Object.keys(variants[v] || {})) variants[v][e] = await again(variants[v][e]);
+    changed(v);
+  }
+
   async function open(sheets) {
     pid = D.id; view = "face"; part = "head"; move = "neutre"; drag = null; srcs = {}; variants = {}; rigs = {};
     const got = await api("/api/puppet/get", { id: pid });
@@ -472,8 +513,10 @@ const Marionnette = (() => {
       <div style="display:flex;gap:16px;flex-wrap:wrap;align-items:flex-start">
         <canvas id="mcv" width="${W}" height="${W}" style="width:${W}px;max-width:100%;border-radius:12px;cursor:crosshair;touch-action:none"></canvas>
         <div style="flex:1;min-width:280px">
+          <div class="row"><button class="b sec s" id="mundo" title="Ctrl+Z" disabled>↶ Annuler</button></div>
           <div class="row"><select id="msrc"><option value="">Prendre une image du compagnon…</option>${sprites.map(n => `<option>${esc(n)}</option>`).join("")}</select><button class="b sec s" id="mfile">Importer une image</button></div>
           <div class="row"><span class="hint">Planches (prompts dans l'onglet IA) :</span><button class="b sec s" data-sheet="views">Importer les 6 vues</button><button class="b sec s" data-sheet="faces">Importer les expressions</button><button class="b sec s" data-sheet="sides">Importer les clignements de profil</button></div>
+          <div class="row"><label>Tolérance du fond <input type="range" id="mtol" min="0" max="140" value="${tol}"> <b id="mtv">${tol}</b></label></div><p class="hint">Plus haut : on enlève plus de fond. Plus bas : on garde mieux le personnage.</p>
           <div class="row" id="mmirror"><button class="b sec s" id="mflip">⇆ Retourner l'image</button></div>
           <span id="mnone" hidden>Aucune image</span>
           <div class="row" id="mparts"></div><p class="hint" id="mhelp"></p>
@@ -496,6 +539,7 @@ const Marionnette = (() => {
       else if (b.dataset.sheet) pickFile(async f => { try { await importSheet(b.dataset.sheet, await readFile(f)); } catch (err) { toast(err.message, true); } });
       else if (b.dataset.mp) { part = b.dataset.mp; panel(); }
       else if (b.dataset.see) { move = b.dataset.see; panel(); }
+      else if (b.id === "mundo") undo();
       else if (b.id === "mclose") { data[view].parts[part].closed = true; finish(); }
       else if (b.id === "mredo") { delete data[view].parts[part]; changed(view); }
       else if (b.id === "mflip") {
@@ -508,13 +552,18 @@ const Marionnette = (() => {
       else if (b.id === "msave") store().then(() => toast("Marionnette enregistrée"), err => toast(err.message, true));
       else if (b.id === "mquit") quit();
     };
+    $("#side").oninput = e => { if (e.target.id === "mtol") q("#mtv").textContent = e.target.value; };
     $("#side").onchange = async e => {
       const t = e.target;
-      if (t.id === "msrc") { if (t.value) setImage(await fromSprite(t.value)); t.value = ""; }
+      if (t.id === "mtol") { tol = +t.value; const v = view; redo = redo.then(() => recut(v)).catch(err => toast(err.message, true)); }
+      else if (t.id === "msrc") { if (t.value) setImage(await fromSprite(t.value)); t.value = ""; }
       else if (t.id === "mfrontbox") { const p = data[view].parts[part]; if (p) { p.front = t.checked; changed(view); } }
-      else if (t.dataset.on) { data.moves[t.dataset.on] = { ...data.moves[t.dataset.on], on: t.checked }; }
+      else if (t.dataset.on) { data.moves[t.dataset.on] = { ...data.moves[t.dataset.on], on: t.checked }; commit(); q("#mundo").disabled = false; }
     };
-    rebuild(); if (fresh && !sheets) await autoFaces(); else panel(); if (sheets) toast("Choisis la planche à importer : 6 vues, expressions ou clignements"); clearInterval(timerId); timerId = setInterval(animate, 50);
+    window.addEventListener("keydown", keys); last = null; past = [];
+    rebuild(); if (fresh && !sheets) await autoFaces(); else panel();
+    past = []; q("#mundo").disabled = true;             // ce qui est là à l'ouverture ne s'annule pas
+    if (sheets) toast("Choisis la planche à importer : 6 vues, expressions ou clignements"); clearInterval(timerId); timerId = setInterval(animate, 50);
   }
   return { open };
 })();
