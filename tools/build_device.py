@@ -63,14 +63,17 @@ def build(pid, root=ROOT, out=None, lang=None):
     # Le personnage prend la place qui reste ; si ça dépasse, ses images sont un peu réduites (et agrandies à l'écran).
     # Sur la microSD la place ne manque pas : les images ne sont jamais réduites.
     room = float("inf") if c["sd"] else FS_MAX - 32768 - sum(blocks(f.stat().st_size) for f in out.rglob("*") if f.is_file())
-    side, zoom = model.SIZES[c["style"]][c["view"]][0], 1.0
+    base, side, zoom = model.SIZES[c["style"]][c["view"]][0], model.image_side(c), 1.0
     while True:
         packed, size = {}, 0
         for n in used:
             im = Image.open(files[n]).convert("RGBA")
-            target = max(1, round(min(side, max(im.size)) * zoom))
-            if max(im.size) > target:
-                im.thumbnail((target, target), Image.NEAREST if c["style"] == "pixel" else Image.LANCZOS)
+            big = max(im.size)
+            target = max(1, round(min(base, big) * zoom))
+            if side > base:        # microSD : tout à la même échelle, les anciennes images sont agrandies ici
+                target = side if big >= base else round(big * side / base)
+            if big != target:
+                im = im.resize((max(1, round(im.width * target / big)), max(1, round(im.height * target / big))), Image.NEAREST if c["style"] == "pixel" else Image.LANCZOS)
             packed[n] = pack(im)
             size += blocks(len(packed[n]))
         if size <= room:
@@ -80,7 +83,7 @@ def build(pid, root=ROOT, out=None, lang=None):
             raise SystemExit("trop d'images pour la carte, même réduites. Retires-en (maximum %.1f Mo)." % (FS_MAX / 1048576))
     for n, data in packed.items():
         (out / "s" / (n + ".spr")).write_bytes(data)
-    (out / "c.txt").write_text(model.device_file(c, set(used), zoom), encoding="utf-8", newline="\n")
+    (out / "c.txt").write_text(model.device_file(c, set(used), zoom * side / base), encoding="utf-8", newline="\n")
     if zoom < 1:
         print("Images du personnage réduites de %d %% pour tenir sur la carte (tes fichiers ne sont pas modifiés)." % max(1, round((1 - zoom) * 100)))
     total = sum(f.stat().st_size for f in out.rglob("*") if f.is_file())

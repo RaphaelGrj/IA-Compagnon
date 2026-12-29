@@ -417,7 +417,9 @@ function vIA() {
   if ($("#rigimp")) $("#rigimp").onclick = async () => { if (await save()) await openPuppet(true); };
 }
 // En corps entier / portrait, on ne rogne pas : toutes les poses gardent la même échelle.
-const SIZE = () => ({ max_side: S.model.sizes[D.style][D.view][0], nearest: D.style === "pixel" });
+// Comme studio/model.py (image_side) : sur microSD (3D), les images gardées sont à la taille exacte de l'écran.
+const imageSide = () => { const [side, k] = S.model.sizes[D.style][D.view]; return D.sd && D.style === "3d" ? Math.round(side * k) : side; };
+const SIZE = () => ({ max_side: imageSide(), nearest: D.style === "pixel" });
 const TRIM = () => false;          // le cadre est gardé : toutes les images d'une animation restent alignées
 const mySprites = () => S.sprites.map(s => s.name).filter(n => PFX() ? n.startsWith(PFX()) : !/^[pc]_/.test(n)).map(n => n.slice(PFX().length));
 async function sendImages(files, o, msg, then) { const all = files.map(f => ({ ...f, name: PFX() + f.name })), o2 = { id: D.id, ...o, ...SIZE() };

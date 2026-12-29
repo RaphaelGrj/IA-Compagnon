@@ -109,6 +109,12 @@ EXPR_NAMES = [e[0] for e in EXPRESSIONS]
 SIZES = {"3d": {"visage": (320, 1.25), "portrait": (350, 1.2), "corps": (284, 1.2)},
          "pixel": {"visage": (128, 3), "portrait": (140, 3), "corps": (112, 3)}}
 STYLES = list(SIZES)
+
+
+def image_side(c):
+    """Côté des images gardées. Sur microSD (3D), à la taille exacte de l'écran : même dessin, plus net."""
+    side, zoom = SIZES[c["style"]][c["view"]]
+    return round(side * zoom) if c.get("sd") and c["style"] == "3d" else side
 FX = ["none", "respire", "rebond", "balance", "tremble", "tourne", "glisse"]
 SOUNDS = ["none", "bip", "chirp", "grogne", "ronron", "alarme", "melodie"]
 WHEN = ["any", "matin", "apresmidi", "soir", "nuit"]
@@ -556,7 +562,7 @@ def rgb565(h):
 
 def device_file(c, have, zoom=1.0):
     """Texte lu par la carte (une ligne par élément, champs séparés par des tabulations). `have` : sprites existants."""
-    rows = [["V", 1], ["I", c["id"], screen_text(c["name"])], ["C", rgb565(c["accent"]), rgb565(c["background"])], ["T", c["talk"]], ["W", c["view"], SIZES[c["style"]][c["view"]][1] if zoom >= 1 else round(SIZES[c["style"]][c["view"]][1] / zoom, 4), int(c["style"] != "pixel")],
+    rows = [["V", 1], ["I", c["id"], screen_text(c["name"])], ["C", rgb565(c["accent"]), rgb565(c["background"])], ["T", c["talk"]], ["W", c["view"], SIZES[c["style"]][c["view"]][1] if zoom == 1 else round(SIZES[c["style"]][c["view"]][1] / zoom, 4), int(c["style"] != "pixel")],
             ["G"] + [c["gauges"][g] for g in GAUGES], ["D", c["evolution"]["max_par_jour"]]]
     if c.get("lang") == "en":
         rows.insert(1, ["LG", "en"])

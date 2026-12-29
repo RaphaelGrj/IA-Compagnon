@@ -129,8 +129,10 @@ function framesFor(c, n, have) {          // comme studio/model.py (frames_for)
   }
   return [x.ms, x.frames.map(f => M.prefix[c.view] + f).filter(f => have.has(f))];
 }
+// Comme studio/model.py (image_side) : sur microSD (3D), les images sont à la taille exacte de l'écran.
+const imageSide = c => { const [side, k] = M.sizes[c.style][c.view]; return c.sd && c.style === "3d" ? Math.round(side * k) : side; };
 function deviceFile(c, have, zoom = 1) {
-  const rows = [["V", 1], ["I", c.id, screenText(c.name)], ["C", rgb565(c.accent), rgb565(c.background)], ["T", c.talk], ["W", c.view, zoom < 1 ? +(M.sizes[c.style][c.view][1] / zoom).toFixed(4) : M.sizes[c.style][c.view][1], +(c.style !== "pixel")],
+  const rows = [["V", 1], ["I", c.id, screenText(c.name)], ["C", rgb565(c.accent), rgb565(c.background)], ["T", c.talk], ["W", c.view, zoom !== 1 ? +(M.sizes[c.style][c.view][1] / zoom).toFixed(4) : M.sizes[c.style][c.view][1], +(c.style !== "pixel")],
     ["G", ...GAUGES.map(g => c.gauges[g])], ["D", c.evolution.max_par_jour]];
   if (c.lang === "en") rows.splice(1, 0, ["LG", "en"]);
   for (const [n, x] of Object.entries(c.expressions)) { const [ms, names] = framesFor(c, n, have); rows.push(["X", n, ms, x.effect, names.join(","), M.anims[n] ? +M.anims[n].loop : 1]); }
@@ -469,7 +471,7 @@ function homeFile(c) {
 async function devicePack(id, settings, have) {
   const c = await load(id);
   if (settings) return { name: `maison-${c.id}.cpk`, blob: cpk([["/h.txt", enc(homeFile(c))]]), images: 0, size: 0 };
-  const imgs = await images(id), side = M.sizes[c.style][c.view][0];
+  const imgs = await images(id), base = M.sizes[c.style][c.view][0], side = imageSide(c);
   const all = { ...imgs, ...await seqImages(c) }, have_ = new Set(Object.keys(all));
   const used = [...new Set(Object.keys(c.expressions).flatMap(n => framesFor(c, n, have_)[1]))].sort();
   const files = [];
@@ -485,7 +487,9 @@ async function devicePack(id, settings, have) {
     const body = []; let size = 0;
     for (const n of used) {
       const src = await decode(all[n].png, 12e6, 1000);
-      const data = packSprite(fit(src, Math.max(1, Math.round(Math.min(side, Math.max(src.width, src.height)) * zoom)), c.style === "pixel"));
+      const big = Math.max(src.width, src.height), target = side > base ? (big >= base ? side : Math.round(big * side / base)) : Math.max(1, Math.round(Math.min(base, big) * zoom));
+      const k = target / big, out = big === target ? src : resize(src, Math.max(1, Math.round(src.width * k)), Math.max(1, Math.round(src.height * k)), c.style === "pixel");
+      const data = packSprite(out);
       body.push(["/s/" + n + ".spr", data]); size += blocks(data.length);
     }
     if (size <= room) { files.unshift(...body); break; }
@@ -493,7 +497,7 @@ async function devicePack(id, settings, have) {
     if (zoom < 0.7) fail(`trop d'images pour la carte, même réduites. Retires-en (maximum ${(BLOCK / 1048576).toFixed(1)} Mo).`);
   }
   files.push(["/h.txt", enc(homeFile(c))]);
-  files.push(["/c.txt", enc(deviceFile(c, new Set(used), zoom))]);    // en dernier : un envoi coupé ne laisse pas un compagnon à moitié
+  files.push(["/c.txt", enc(deviceFile(c, new Set(used), zoom * side / base))]);    // en dernier : un envoi coupé ne laisse pas un compagnon à moitié
   if (c.sd) files.unshift(["/sd.txt", enc("1")]);        // en premier : la carte range tout sur la microSD
   if (have && ("/sd.txt" in have) !== c.sd) have = null;   // le rangement change : tout repart
   const total = files.reduce((t, f) => t + f[1].length, 0);
@@ -532,7 +536,7 @@ const spriteName = n => typeof n === "string" && NAME_RE.test(n) ? n : fail("nom
 // Enregistre des animations fluides : {animation: [[origine, Blob]]}, à la place des précédentes.
 async function writeSequences(doc, anims) {
   if (!SEQ_MODES.includes(doc.render)) fail("choisis d'abord « Animation 2D (rig) » ou « Animation 3D » dans l'onglet Images");
-  const side = M.sizes[doc.style][doc.view][0], ready = [];
+  const side = imageSide(doc), ready = [];
   for (const [n, items] of Object.entries(anims)) {
     if (!items.length || items.length > SEQ_MAX) fail(`« ${n} » : de 1 à ${SEQ_MAX} images`);
     for (const [k, [origin, blob]] of items.entries()) {

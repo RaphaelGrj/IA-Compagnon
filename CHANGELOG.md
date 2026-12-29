@@ -8,6 +8,7 @@ Dans le Studio et le code source ; pas encore essayé sur la carte, ni dans l'in
 - **Lumo** : au repos il garde son sourire, en corps entier comme en portrait (les images de repos défectueuses sont retirées).
 - **Appli Android** : les trois modes d'animation y sont aussi (atelier marionnette au doigt, planches, import des séquences 3D).
 - **Atelier marionnette** : barre « Tolérance du fond » pour régler le détourage des images importées, et bouton « Annuler » (Ctrl+Z).
+- **Images plus nettes sur microSD** (style 3D) : gardées à la taille de l'écran (341 px en corps entier au lieu de 284). Réimporte tes planches pour en profiter.
 - **Découpe assistée** (face, profils et dos) : contours et articulations créés à partir de quelques repères qu'on peut glisser ; une tape suffit pour les yeux et la bouche.
 - **microSD** : les images peuvent aller sur une carte microSD au lieu de la mémoire de la carte.
 - **Trois modes d'animation** : image par image, animation 2D (rig) ou animation 3D. Chaque mode garde ses propres fichiers.

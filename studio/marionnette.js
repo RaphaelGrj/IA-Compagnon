@@ -61,7 +61,8 @@ const Marionnette = (() => {
     }
     g.putImageData(d, 0, 0);
   }
-  const outSide = () => S.model.sizes[D.style][D.view][0];
+  // La vue de face fixe la taille de l'atelier : les autres images la suivent.
+  const outSide = () => srcs.face ? srcs.face.width : imageSide();
   async function fromSprite(name) {
     const im = await image(rawUrl(name)), side = outSide(), c = cv(side);
     const k = Math.min(side / im.naturalWidth, side / im.naturalHeight), w = im.naturalWidth * k, h = im.naturalHeight * k;
@@ -76,13 +77,13 @@ const Marionnette = (() => {
     raw.getContext("2d").drawImage(im, 0, 0, raw.width, raw.height);
     cutBackground(raw);
     const b = bbox(raw); if (!b) throw new Error("l'image est vide");
-    const side = outSide();
     let t = like && like.rw === raw.width && like.rh === raw.height ? like : null;
+    const side = t ? t.side : v === "face" ? imageSide() : outSide();
     if (!t) {
       const other = v !== "face" && srcs.face, ob = other && bbox(other);
       const height = ob ? ob[3] - ob[1] : side * .82, foot = ob ? ob[3] : side - 3;
       const k = Math.min(height / (b[3] - b[1]), side * .94 / (b[2] - b[0]));
-      t = { rw: raw.width, rh: raw.height, k, x: (side - (b[2] - b[0]) * k) / 2 - b[0] * k, y: foot - b[3] * k };
+      t = { side, rw: raw.width, rh: raw.height, k, x: (side - (b[2] - b[0]) * k) / 2 - b[0] * k, y: foot - b[3] * k };
     }
     const c = cv(side); c.getContext("2d").drawImage(raw, t.x, t.y, raw.width * t.k, raw.height * t.k);
     c.framing = t; c.source = url;          // gardée pour pouvoir refaire le détourage

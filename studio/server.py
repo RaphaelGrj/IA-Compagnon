@@ -143,7 +143,7 @@ def write_sequences(doc, anims):
     if doc.get("render") not in model.SEQ_DIRS:
         raise ValueError("choisis d'abord « Animation 2D (rig) » ou « Animation 3D » dans l'onglet Images")
     """{animation: [(origine, png)]} -> fichiers de companions/<id>/seq2d ou seq3d, qui remplacent les précédents."""
-    d, ready, side = pdir(doc["id"]), {}, model.SIZES[doc["style"]][doc["view"]][0]
+    d, ready, side = pdir(doc["id"]), {}, model.image_side(doc)
     for n, items in anims.items():
         if not items or len(items) > model.SEQ_MAX:
             raise ValueError("« %s » : de 1 à %d images" % (n, model.SEQ_MAX))
