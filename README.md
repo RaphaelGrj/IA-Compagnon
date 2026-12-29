@@ -90,6 +90,16 @@ L'onglet **IA (prompts)** rédige les demandes à copier dans ton générateur d
 
 Dans l'onglet Images du Studio : **image par image**, **animation 2D (rig)** ou **animation 3D** (un personnage avec squelette rendu dans Blender avec `tools/rendu_3d.py`). En rig 2D (en cours de développement), une découpe assistée prépare les parties et des effets animés (joues rouges, fumée, larmes, Zzz…) accompagnent les expressions. Pour le rig, l'onglet IA donne les prompts des planches (6 vues, expressions, clignements de profil) ; le Studio les découpe, tu entoures les parties dans l'atelier marionnette et il crée les animations. Les deux derniers modes demandent une microSD et ne sont pas encore essayés sur la carte.
 
+**La différence, avec Lumo** (rendu de l'écran simulé du Studio) :
+
+![Comparaison image par image et animation 2D : coucou, surprise, saut et tristesse](docs/images/comparaison-animation.gif)
+
+| | Image par image | Animation 2D (rig) |
+|---|---|---|
+| Ce qu'il faut fournir | les images de chaque animation | quelques vues et les expressions |
+| Images par animation ici | 4 à 8 | 24 à 60 (20 par seconde) |
+| Effets (larmes, « ! »…) | dessinés dans les images | ajoutés par le Studio |
+
 ## Démarrage rapide
 
 **[Télécharger le Studio (zip)](https://github.com/RaphaelGrj/IA-Compagnon/archive/refs/heads/main.zip)**, extrais tout, puis :

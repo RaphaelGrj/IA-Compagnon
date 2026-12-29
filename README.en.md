@@ -16,6 +16,12 @@ A character of your own, living in a small round screen on your desk. It breathe
 
 The board and the Studio are available in English and French (the detailed guides are in French). Beta: not everything has been checked on the board yet.
 
+## Frame by frame or 2D animation
+
+The same character, Lumo, rendered by the Studio's simulated screen: 4 to 8 images per animation on the left, 20 images per second on the right, built by the 2D rig from a few views. The rig is still in development and has not been tried on the board yet (it needs a microSD card).
+
+![Frame by frame versus 2D animation: wave, surprise, jump and sadness](docs/images/comparaison-animation-en.gif)
+
 ## Get started
 
 1. Print the case and gather the parts ([list](https://raphaelgrj.github.io/IA-Compagnon/en.html#bom)).
