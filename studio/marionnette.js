@@ -173,6 +173,9 @@ const Marionnette = (() => {
       const [jx, jy] = parts[id].pivot, b = info(parts[id].pts), r = Math.max(6, .35 * Math.min(b.w, b.h));
       for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const i = y * n + x; if (masks[id][i * 4 + 3] > 127 && px[i * 4 + 3] > 128 && (x - jx) ** 2 + (y - jy) ** 2 < r * r) fill[i] = 1; }
     }
+    // sous le bas de la tête, le corps continue de quelques pixels : pas de jour quand elle penche
+    if (masks.head) for (let x = 0; x < n; x++) for (let y = 1; y < n; y++) if (body[y * n + x] && masks.head[((y - 1) * n + x) * 4 + 3] > 127)
+      for (let u = y - 1; u >= Math.max(0, y - 8); u--) if (masks.head[(u * n + x) * 4 + 3] > 127 && px[(u * n + x) * 4 + 3] > 128) fill[u * n + x] = 1;
     const solid = new Uint8Array(n * n); for (let i = 0; i < n * n; i++) solid[i] = body[i] && px[i * 4 + 3] > 250 ? 1 : 0;
     const under = fillColors(px, erode(solid, n, 2), n);
     const make = f => { const o = new Uint8ClampedArray(n * n * 4); for (let i = 0; i < n * n; i++) f(i, o); return o; };
@@ -342,6 +345,140 @@ const Marionnette = (() => {
   // Toutes les animations possibles : les mouvements, puis une par expression fournie de face.
   const animations = () => [...MOVES.filter(m => !missing(m[0])), ...(rigs.face ? Object.keys(rigs.face.heads).filter(e => !["clignement", "parle"].includes(e) && !MOVES.some(m => m[0] === e)).map(e => [e, L(e), 2.4, "face"]) : [])];
 
+  /* ---------- découpe assistée par repères (vue de face) ---------- */
+  const MARKS = [["neck", "Cou"], ["sh_l", "Épaule G"], ["hand_l", "Main G"], ["sh_r", "Épaule D"], ["hand_r", "Main D"], ["hips", "Entre les jambes"], ["ant", "Base antenne"]];
+  const solidOf = c => { const a = c.getContext("2d").getImageData(0, 0, c.width, c.height).data, m = new Uint8Array(c.width * c.height); for (let i = 0; i < m.length; i++) m[i] = a[i * 4 + 3] > 128 ? 1 : 0; return m; };
+  // Ce qui est plus fin qu'un disque de rayon r (antenne, oreille fine, queue).
+  function thin(A, n, r) {
+    const disk = []; for (let y = -r; y <= r; y++) for (let x = -r; x <= r; x++) if (x * x + y * y <= r * r) disk.push([x, y]);
+    const at_ = (m, x, y) => x >= 0 && y >= 0 && x < n && y < n && m[y * n + x];
+    const core = new Uint8Array(n * n), open = new Uint8Array(n * n);
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (A[y * n + x] && disk.every(([u, v]) => at_(A, x + u, y + v))) core[y * n + x] = 1;
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (core[y * n + x]) for (const [u, v] of disk) if (at_(A, x + u, y + v)) open[(y + v) * n + x + u] = 1;
+    return A.map((a, i) => a && !open[i] ? 1 : 0);
+  }
+  function biggest(m, n) {
+    const seen = new Uint8Array(n * n); let best = [];
+    for (let i = 0; i < n * n; i++) {
+      if (!m[i] || seen[i]) continue;
+      const list = [i]; seen[i] = 1;
+      for (let k = 0; k < list.length; k++) { const j = list[k], x = j % n; for (const q_ of [x > 0 ? j - 1 : -1, x < n - 1 ? j + 1 : -1, j - n, j + n]) if (q_ >= 0 && q_ < n * n && m[q_] && !seen[q_]) { seen[q_] = 1; list.push(q_); } }
+      if (list.length > best.length) best = list;
+    }
+    return best;
+  }
+  // Contour de la plus grosse tache, simplifié en une cinquantaine de points au plus.
+  function outline(m, n) {
+    const list = biggest(m, n); if (list.length < 20) return null;
+    const on = new Uint8Array(n * n); for (const i of list) on[i] = 1;
+    const at_ = (x, y) => x >= 0 && y >= 0 && x < n && y < n && on[y * n + x];
+    const D8 = [[1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1], [1, -1]];
+    const start = Math.min(...list); let x = start % n, y = Math.floor(start / n), d = 6; const pts = [];
+    for (let k = 0; k < n * 8; k++) {
+      pts.push([x + .5, y + .5]);
+      let found = false;
+      for (let t = 0; t < 8; t++) { const e = (d + 6 + t) % 8, u = x + D8[e][0], v = y + D8[e][1]; if (at_(u, v)) { x = u; y = v; d = e; found = true; break; } }
+      if (!found || (x === start % n && y === Math.floor(start / n))) break;
+    }
+    const rdp = (a, eps) => {
+      if (a.length < 3) return a;
+      const [p0, p1] = [a[0], a[a.length - 1]], L2 = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) || 1; let far = 0, at2 = 0;
+      for (let i = 1; i < a.length - 1; i++) { const dd = Math.abs((p1[0] - p0[0]) * (p0[1] - a[i][1]) - (p0[0] - a[i][0]) * (p1[1] - p0[1])) / L2; if (dd > far) { far = dd; at2 = i; } }
+      return far > eps ? [...rdp(a.slice(0, at2 + 1), eps).slice(0, -1), ...rdp(a.slice(at2), eps)] : [p0, p1];
+    };
+    const half = Math.floor(pts.length / 2); let eps = 1.2, out;
+    do { out = [...rdp(pts.slice(0, half + 1), eps).slice(0, -1), ...rdp([...pts.slice(half), pts[0]], eps).slice(0, -1)]; eps += .5; } while (out.length > 50);
+    return out;
+  }
+  // Bords des trous (transparents) d'une ligne, entre le premier et le dernier pixel du personnage.
+  function holes(A, n, y) {
+    const out = []; let a = -1, b = -1;
+    for (let x = 0; x < n; x++) if (A[y * n + x]) { if (a < 0) a = x; b = x; }
+    for (let x = a, s0 = -1; a >= 0 && x <= b; x++) { if (!A[y * n + x]) { if (s0 < 0) s0 = x; } else if (s0 >= 0) { out.push([s0, x]); s0 = -1; } }
+    return out;
+  }
+  function findMarks(c) {
+    const n = c.width, A = solidOf(c), [x0, y0, x1, y1] = bbox(c), w = x1 - x0, cx = (x0 + x1) / 2;
+    const width = y => { let k = 0; for (let x = 0; x < n; x++) k += A[y * n + x]; return k; };
+    let top = y0; while (top < y1 && width(top) < w * .35) top++;
+    const H = y1 - top;
+    let neck = Math.round(top + H * .5), least = 1e9;
+    for (let y = Math.round(top + H * .4); y < top + H * .65; y++) if (width(y) < least) { least = width(y); neck = y; }
+    const px = c.getContext("2d").getImageData(0, 0, n, n).data, edge = y => { let sum = 0, k = 0; for (let x = Math.round(cx - w * .25); x < cx + w * .25; x++) { const a = ((y - 3) * n + x) * 4, b = ((y + 3) * n + x) * 4; if (px[a + 3] > 128 && px[b + 3] > 128) { sum += Math.abs(px[a] - px[b]) + Math.abs(px[a + 1] - px[b + 1]) + Math.abs(px[a + 2] - px[b + 2]); k++; } } return k ? sum / k : 0; };
+    let strong = 70;
+    for (let y = neck, from_ = neck; y < from_ + H * .12; y++) if (edge(y) > strong) { strong = edge(y); neck = y + 1; }
+    let hips = y1 - 3; const mid = Math.round(cx);
+    while (hips > neck && !A[hips * n + mid]) hips--;              // sous les pieds
+    const low = hips; while (hips > neck && A[hips * n + mid]) hips--;
+    let crotch = Math.round(y1 - H * .16);
+    for (let y = y1 - 2; y > top + H * .6; y--) if (!A[y * n + mid] && holes(A, n, y).some(([a, b]) => a <= mid && b > mid)) crotch = y;
+    const marks = { neck: [mid, neck], hips: [mid, crotch], ant: [mid, top] };
+    for (const [side, sign] of [["l", -1], ["r", 1]]) {
+      const rows = [];
+      for (let y = neck; y < Math.min(y1, crotch + H * .1); y++) { const h = holes(A, n, y).filter(([a, b]) => ((a + b) / 2 - cx) * sign > w * .15); if (h.length) { const [a, b] = sign < 0 ? h[h.length - 1] : h[0]; rows.push([(a + b) / 2, y]); } }
+      marks["sh_" + side] = rows.length ? [rows[0][0] + sign * 3, neck + 2] : [cx + sign * w * .28, neck + 2];
+      marks["hand_" + side] = rows.length ? rows[rows.length - 1].slice() : [cx + sign * w * .33, crotch];
+    }
+    const t = thin(A, n, Math.max(5, Math.round(w * .055))), tip = biggest(t.map((v, i) => v && Math.floor(i / n) < neck - H * .2 ? 1 : 0), n);
+    if (tip.length > 20) { const low_ = Math.max(...tip.map(i => Math.floor(i / n))), xs = tip.filter(i => Math.floor(i / n) >= low_ - 1).map(i => i % n); marks.ant = [xs.reduce((a, b) => a + b, 0) / xs.length, low_]; }
+    marks.top = top;
+    return marks;
+  }
+  // Des repères aux contours : chaque pixel du personnage revient à une partie.
+  function partsFromMarks(c, K_) {
+    const n = c.width, A = solidOf(c), [x0, , x1] = bbox(c), w = x1 - x0, label = new Array(n * n).fill("");
+    const t = thin(A, n, Math.max(5, Math.round(w * .055)));
+    const tip = biggest(t.map((v, i) => v && Math.floor(i / n) <= K_.ant[1] + 1 && Math.abs(i % n - K_.ant[0]) < w * .35 ? 1 : 0), n);
+    if (tip.length > 20) for (const i of tip) label[i] = "extra";
+    for (const [side, sign] of [["l", -1], ["r", 1]]) {
+      const S_ = K_["sh_" + side], H_ = K_["hand_" + side];
+      for (let y = Math.round(S_[1] - K_.neck[1] < 6 ? K_.neck[1] : S_[1]); y <= Math.min(n - 1, Math.round(H_[1]) + 3); y++) {
+        let edge = S_[0] + (H_[0] - S_[0]) * Math.min(1, Math.max(0, (y - S_[1]) / Math.max(1, H_[1] - S_[1])));
+        const gap = holes(A, n, y).find(([a, b]) => edge >= a - 7 && edge <= b + 7); if (gap) edge = (gap[0] + gap[1]) / 2;
+        for (let x = 0; x < n; x++) if (A[y * n + x] && (x + .5 - edge) * sign > 0 && !label[y * n + x]) label[y * n + x] = "arm_" + side;
+      }
+    }
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+      const i = y * n + x; if (!A[i] || label[i]) continue;
+      label[i] = y < K_.neck[1] ? "head" : y >= K_.hips[1] ? (x < K_.hips[0] ? "leg_l" : "leg_r") : "body";
+    }
+    for (let pass = 0; pass < 2; pass++) {
+      const add = [];
+      for (let i = n; i < n * n - n; i++) if (!A[i] && !label[i]) { const from_ = [i - 1, i + 1, i - n, i + n].find(j => label[j] && label[j] !== "body"); if (from_ !== undefined) add.push([i, label[from_]]); }
+      for (const [i, l] of add) label[i] = l;
+    }
+    const parts = {};
+    for (const [id] of LIMBS) {
+      const m = Uint8Array.from(label, l => l === id ? 1 : 0);
+      // le haut du bras continue sous la tête (dessinée par-dessus) : pas de jour quand il se lève
+      if (id.startsWith("arm")) { const top = Math.round(K_.neck[1]); for (let x = 0; x < n; x++) if (m[(top + 1) * n + x]) for (let y = top - 7; y <= top; y++) if (A[y * n + x]) m[y * n + x] = 1; }
+      const pts = outline(m, n); if (!pts) continue;
+      const b = info(pts);
+      const pivot = id === "head" ? [K_.neck[0], K_.neck[1] - 10] : id === "extra" ? K_.ant.slice() : id.startsWith("arm") ? [K_["sh_" + id.slice(-1)][0] + (id === "arm_l" ? -5 : 5), K_["sh_" + id.slice(-1)][1] + 6] : [b.cx, b.y0 + 3];
+      parts[id] = { pts, pivot, closed: true };
+    }
+    return parts;
+  }
+  function autoCut() {
+    const src = srcs.face; if (!src) return;
+    const d = data.face; d.marks = findMarks(src);
+    for (const id of FACE_PARTS) if (d.parts[id] && !closed(d.parts[id])) delete d.parts[id];
+    applyMarks(); part = FACE_PARTS.find(id => !ready("face", id)) || "marks"; changed("face");
+  }
+  function applyMarks() {
+    const d = data.face, keep = Object.fromEntries(FACE_PARTS.filter(id => d.parts[id]).map(id => [id, d.parts[id]]));
+    d.parts = { ...partsFromMarks(srcs.face, d.marks), ...keep };
+  }
+  // Une tape sur un œil ou la bouche : la tache de la même couleur, entourée.
+  function wand(m) {
+    const src = srcs[view], n = src.width, a = src.getContext("2d").getImageData(0, 0, n, n).data, at0 = Math.floor(m[1]) * n + Math.floor(m[0]);
+    const ref = [a[at0 * 4], a[at0 * 4 + 1], a[at0 * 4 + 2]], seen = new Uint8Array(n * n), list = [at0]; seen[at0] = 1;
+    for (let k = 0; k < list.length && list.length < n * n * .03; k++) { const j = list[k]; for (const q_ of [j - 1, j + 1, j - n, j + n]) if (q_ >= 0 && q_ < n * n && !seen[q_] && a[q_ * 4 + 3] > 128 && Math.abs(a[q_ * 4] - ref[0]) + Math.abs(a[q_ * 4 + 1] - ref[1]) + Math.abs(a[q_ * 4 + 2] - ref[2]) < 130) { seen[q_] = 1; list.push(q_); } }
+    if (list.length < 6 || list.length >= n * n * .03) return null;
+    const grow = new Uint8Array(n * n); for (const j of list) for (let y = -2; y <= 2; y++) for (let x = -2; x <= 2; x++) { const q_ = j + y * n + x; if (q_ >= 0 && q_ < n * n) grow[q_] = 1; }
+    return outline(grow, n);
+  }
+
   /* ---------- écran ---------- */
   const W = 560;
   const q = s => $("#side").querySelector(s);
@@ -349,6 +486,10 @@ const Marionnette = (() => {
   const usable = v => !!srcs[v] && (v !== "face" || PARTS.face.some(p => !FACE_PARTS.includes(p[0]) && ready(v, p[0])));
   function rebuild(only) { for (const [v] of VIEWS_) if (!only || only === v) rigs[v] = usable(v) ? build(v) : null; }
   function paint() {
+    paintParts();
+    if (view === "face" && part === "marks" && srcs.face && data.face.marks) paintMarks(q("#mcv").getContext("2d"), W / srcs.face.width);
+  }
+  function paintParts() {
     const c = q("#mcv"), g = c.getContext("2d"), src = srcs[view];
     g.clearRect(0, 0, W, W); g.fillStyle = "#2a2a30"; g.fillRect(0, 0, W, W);
     if (!src) { g.fillStyle = "#fff"; g.font = "18px sans-serif"; g.textAlign = "center"; g.fillText(q("#mnone").textContent, W / 2, W / 2); return; }
@@ -358,8 +499,12 @@ const Marionnette = (() => {
       const cur = id === part; g.strokeStyle = cur ? "#ffd34d" : "rgba(255,255,255,.55)"; g.lineWidth = cur ? 2 : 1;
       path(g, p.pts, k); if (!p.closed) { g.beginPath(); p.pts.forEach(([x, y], i) => g[i ? "lineTo" : "moveTo"](x * k, y * k)); } g.stroke();
       if (cur) p.pts.forEach(([x, y], i) => { g.fillStyle = i ? "#ffd34d" : "#ff6a4d"; g.beginPath(); g.arc(x * k, y * k, i ? 3.5 : 6, 0, 7); g.fill(); });
-      if (p.pivot) { const [x, y] = p.pivot; g.strokeStyle = cur ? "#ff6a4d" : "rgba(255,120,90,.7)"; g.lineWidth = 2; g.beginPath(); g.arc(x * k, y * k, 7, 0, 7); g.moveTo(x * k - 11, y * k); g.lineTo(x * k + 11, y * k); g.moveTo(x * k, y * k - 11); g.lineTo(x * k, y * k + 11); g.stroke(); }
+      if (p.pivot && !(view === "face" && part === "marks")) { const [x, y] = p.pivot; g.strokeStyle = cur ? "#ff6a4d" : "rgba(255,120,90,.7)"; g.lineWidth = 2; g.beginPath(); g.arc(x * k, y * k, 7, 0, 7); g.moveTo(x * k - 11, y * k); g.lineTo(x * k + 11, y * k); g.moveTo(x * k, y * k - 11); g.lineTo(x * k, y * k + 11); g.stroke(); }
     }
+  }
+  function paintMarks(g, k) {
+    g.font = "bold 13px sans-serif"; g.textAlign = "center";
+    for (const [id, l] of MARKS) { const [x, y] = data.face.marks[id]; g.fillStyle = "#ff3d81"; g.strokeStyle = "#fff"; g.lineWidth = 2; g.beginPath(); g.arc(x * k, y * k, 8, 0, 7); g.fill(); g.stroke(); g.fillStyle = "#fff"; g.fillText(l, x * k + (id.endsWith("_l") ? -38 : id.endsWith("_r") ? 38 : 0), y * k + (id.endsWith("_l") || id.endsWith("_r") ? 4 : -13)); }
   }
   /* ---------- annuler (bouton ou Ctrl+Z) ---------- */
   // Les images ne sont jamais modifiées sur place : garder leurs références suffit pour revenir en arrière.
@@ -385,6 +530,12 @@ const Marionnette = (() => {
     q("#mexpr").innerHTML = !srcs[view] || !FACES_OF[view] ? "" : `<h2>Expressions de cette vue</h2><p class="hint">La même image, seul le visage change. Entoure d'abord la tête.</p>` + FACES_OF[view].map(e => `<span class="row" style="display:inline-flex;gap:4px;margin:2px"><button class="b s ${variants[view]?.[e] ? "" : "sec"}" data-face="${e}">${variants[view]?.[e] ? "✓ " : "＋ "}<span>${esc(L(e))}</span></button>${variants[view]?.[e] ? `<button class="b sec s" data-unface="${e}">✕</button>` : ""}</span>`).join("") + `<div class="row"><button class="b sec s" id="mauto">Reprendre les images du compagnon</button></div>`;
     q("#mparts").innerHTML = PARTS[view].map(([id, l]) => `<button class="b s ${id === part ? "" : "sec"}" data-mp="${id}">${ready(view, id) ? "✓ " : ""}<span>${l}</span></button>`).join(" ");
     q("#mhelp").textContent = !srcs[view] ? "Choisis d'abord une image." : !cur ? "Choisis une partie à entourer." : !closed(P[part]) ? "Clique autour de la partie, point par point. Reviens sur le point rouge (ou « Fermer le contour ») pour finir." : cur[2] && !P[part].pivot ? "Clique sur l'articulation : l'endroit autour duquel la partie tourne." : "C'est bon. Tu peux déplacer les points et l'articulation à la souris.";
+    const auto = view === "face" && !!srcs.face;
+    q("#mautocut").style.display = auto ? "" : "none";
+    q("#mmarks").style.display = auto && data.face.marks ? "" : "none";
+    q("#mmarks").classList.toggle("sec", part !== "marks");
+    if (part === "marks") q("#mhelp").textContent = "Fais glisser les points roses : les contours suivent.";
+    else if (auto && data.face.marks && FACE_PARTS.includes(part) && !P[part]) q("#mhelp").textContent = "Tape au milieu de l'œil ou de la bouche : le contour se fait seul.";
     q("#mclose").disabled = !(P[part] && !P[part].closed && P[part].pts.length >= 3);
     q("#mredo").disabled = !P[part];
     const front = cur && cur[2];
@@ -408,6 +559,13 @@ const Marionnette = (() => {
   const close = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) < (coarse ? 16 : 9) * srcs[view].width / W;
   function down(e) {
     if (!srcs[view] || !part) return;
+    if (part === "marks") {
+      if (view !== "face") return;
+      const m_ = at(e), best = MARKS.map(([id]) => [id, Math.hypot(data.face.marks[id][0] - m_[0], data.face.marks[id][1] - m_[1])]).sort((a, b) => a[1] - b[1])[0];
+      if (best[1] < (coarse ? 22 : 12) * srcs[view].width / W) drag = ["mark", best[0]];
+      return;
+    }
+    if (view === "face" && data.face.marks && FACE_PARTS.includes(part) && !data.face.parts[part]) { const pts = wand(at(e)); if (pts) { data.face.parts[part] = { pts, closed: true }; return next(); } }
     const m = at(e), P = data[view].parts, p = P[part] || (P[part] = { pts: [], closed: false });
     const needsPivot = PARTS[view].find(x => x[0] === part)[2];
     if (!p.closed) {
@@ -425,7 +583,10 @@ const Marionnette = (() => {
     const list = PARTS[view].map(p => p[0]), i = list.indexOf(part);
     part = list.slice(i + 1).find(id => !ready(view, id)) || part; changed(view);
   }
-  function moveDrag(e) { if (!drag) return; const p = data[view].parts[part], m = at(e); if (drag[0] === "pivot") p.pivot = m; else p.pts[drag[1]] = m; drag.moved = true; paint(); }
+  function moveDrag(e) {
+    if (!drag) return;
+    if (drag[0] === "mark") { data.face.marks[drag[1]] = at(e); applyMarks(); drag.moved = true; return paint(); }
+    const p = data[view].parts[part], m = at(e); if (drag[0] === "pivot") p.pivot = m; else p.pts[drag[1]] = m; drag.moved = true; paint(); }
   function up() { if (drag) { const moved = drag.moved; drag = null; if (moved) changed(view); } }
 
   function animate() {
@@ -514,6 +675,7 @@ const Marionnette = (() => {
         <canvas id="mcv" width="${W}" height="${W}" style="width:${W}px;max-width:100%;border-radius:12px;cursor:crosshair;touch-action:none"></canvas>
         <div style="flex:1;min-width:280px">
           <div class="row"><button class="b sec s" id="mundo" title="Ctrl+Z" disabled>↶ Annuler</button></div>
+          <div class="row"><button class="b s" id="mautocut">✨ Découpe assistée</button><button class="b sec s" id="mmarks">Ajuster les repères</button></div>
           <div class="row"><select id="msrc"><option value="">Prendre une image du compagnon…</option>${sprites.map(n => `<option>${esc(n)}</option>`).join("")}</select><button class="b sec s" id="mfile">Importer une image</button></div>
           <div class="row"><span class="hint">Planches (prompts dans l'onglet IA) :</span><button class="b sec s" data-sheet="views">Importer les 6 vues</button><button class="b sec s" data-sheet="faces">Importer les expressions</button><button class="b sec s" data-sheet="sides">Importer les clignements de profil</button></div>
           <div class="row"><label>Tolérance du fond <input type="range" id="mtol" min="0" max="140" value="${tol}"> <b id="mtv">${tol}</b></label></div><p class="hint">Plus haut : on enlève plus de fond. Plus bas : on garde mieux le personnage.</p>
@@ -540,6 +702,8 @@ const Marionnette = (() => {
       else if (b.dataset.mp) { part = b.dataset.mp; panel(); }
       else if (b.dataset.see) { move = b.dataset.see; panel(); }
       else if (b.id === "mundo") undo();
+      else if (b.id === "mautocut") { if (!Object.keys(data.face.parts).some(k => !FACE_PARTS.includes(k)) || confirm("Refaire les contours ? Ceux du corps seront remplacés.")) autoCut(); }
+      else if (b.id === "mmarks") { part = part === "marks" ? "head" : "marks"; panel(); }
       else if (b.id === "mclose") { data[view].parts[part].closed = true; finish(); }
       else if (b.id === "mredo") { delete data[view].parts[part]; changed(view); }
       else if (b.id === "mflip") {
