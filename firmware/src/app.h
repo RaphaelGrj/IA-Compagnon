@@ -43,6 +43,7 @@ bool aiSpeak(const std::string &text, int volume);   // dit ce texte avec la voi
 void uploadChunk(HTTPUpload &u);
 bool uploadDone();
 void attachSync(WebServer &web, void (*status)(const char *));
+bool usbCommand(const std::string &line, void (*status)(const char *));   // envoi par le câble
 
 // la maison (net.cpp) : Wi-Fi domestique et Home Assistant
 void netInit(int (*event)(const std::string &, const char *), std::string (*state)(), void (*setLocal)(const struct tm &),

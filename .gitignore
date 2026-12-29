@@ -5,6 +5,7 @@ __pycache__/
 .studio_active
 firmware/.pio/
 firmware/data/
+firmware/data_sd/
 # seul le compagnon public est versionné ; les autres restent chez toi
 companions/*
 !companions/generic/

@@ -108,7 +108,7 @@ def budget(doc, sprites):
             w, h, big = _area(p)
             k = min(1, model.ICON_SIDE / big)
             used += (int(w * k * h * k * 1.5) + 526 + 4095) // 4096 * 4096
-    return {"total": 0x9F0000 - 512 * 1024, "used": used}
+    return {"total": 0x9F0000 - 512 * 1024, "used": used, "sd": bool(doc.get("sd"))}
 
 
 # ---------------------------------------------------------------- sauvegardes
@@ -451,10 +451,11 @@ def task_steps(task, port, pid):
         return [[sys.executable, "-m", "pip", "install", "--upgrade", "platformio"]]
     if task == "compile":
         return [build, pio_cmd("run", "-e", "compagnon")]
-    if task == "upload":
-        return [build, pio_cmd("run", "-e", "compagnon", "-t", "upload", *pt), pio_cmd("run", "-e", "compagnon", "-t", "uploadfs", *pt)]
-    if task == "data":
-        return [build, pio_cmd("run", "-e", "compagnon", "-t", "uploadfs", *pt)]
+    if task in ("upload", "data"):
+        program = [pio_cmd("run", "-e", "compagnon", "-t", "upload", *pt)] if task == "upload" else []
+        if load(pid).get("sd"):          # microSD : le programme de la carte reçoit les fichiers par le câble
+            return [*program, [sys.executable, str(ROOT / "tools/send_usb.py"), valid_port(port), pid]]
+        return [build, *program, pio_cmd("run", "-e", "compagnon", "-t", "uploadfs", *pt)]
     if task == "bringup":
         return [pio_cmd("run", "-e", "bringup", "-t", "upload", *pt)]
     if task == "serial":

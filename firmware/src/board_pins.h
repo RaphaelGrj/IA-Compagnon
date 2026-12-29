@@ -37,3 +37,7 @@
 // GPS LC76G (variante -G uniquement), d'après HARDWARE_REFERENCE.md du dépôt officiel Waveshare
 #define PIN_GPS_TX 17        // carte -> GPS
 #define PIN_GPS_RX 18        // GPS -> carte
+// Carte microSD (SDMMC, une ligne de données), d'après HARDWARE_REFERENCE.md du dépôt officiel Waveshare
+#define PIN_SD_CMD 1
+#define PIN_SD_CLK 2
+#define PIN_SD_D0 3

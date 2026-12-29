@@ -12,6 +12,7 @@
 #include "app.h"
 #include "splash.h"
 #include "version.h"
+#include "storage.h"
 
 Arduino_DataBus *bus = new Arduino_ESP32QSPI(PIN_LCD_CS, PIN_LCD_SCLK, PIN_LCD_D0, PIN_LCD_D1, PIN_LCD_D2, PIN_LCD_D3);
 Arduino_CO5300 *panel = new Arduino_CO5300(bus, PIN_LCD_RST, 0, W, H, LCD_COL_OFFSET, 0, 0, 0);
@@ -1342,9 +1343,10 @@ static void command(const std::string &l) {
   else if (l == "r") { for (int i = 0; i < 3; i++) mood.g[i] = comp.start[i]; saveMood(); }
   else if (l.rfind("t ", 0) == 0) setClock((time_t)strtoll(l.c_str() + 2, nullptr, 10));
   else if (l.rfind("e ", 0) == 0) trigger(eventByName(l.substr(2)), true);
+  else if (usbCommand(l, showStatus)) return;
   else if (l != "i") return;
-  Serial.printf("COMPAGNON id=%s fw=1 conf=%d hum=%d eva=%d bat=%d gps=%d heure=%d name=%s\n",
-                comp.id.c_str(), mood.g[0], mood.g[1], mood.g[2], gPow.pct, gpsSeen, hourNow, comp.name.c_str());
+  Serial.printf("COMPAGNON id=%s fw=1 conf=%d hum=%d eva=%d bat=%d gps=%d heure=%d sd=%s name=%s\n",
+                comp.id.c_str(), mood.g[0], mood.g[1], mood.g[2], gPow.pct, gpsSeen, hourNow, sdActive() ? "utilisee" : sdReady() ? "presente" : "absente", comp.name.c_str());
 }
 static void handleSerial() {
   static std::string line;
@@ -1367,6 +1369,7 @@ static void splash() {
 }
 
 void setup() {
+  Serial.setRxBufferSize(8192);
   Serial.begin(115200);
   Wire.begin(PIN_I2C_SDA, PIN_I2C_SCL);
   delay(100);
@@ -1381,10 +1384,11 @@ void setup() {
     imu.enableAccelerometer();
   }
   if (!LittleFS.begin(true)) fatal(TR("Mémoire illisible", "Memory unreadable"));
+  storageInit();
   std::string text;
-  File f = LittleFS.open("/c.txt", "r");
+  File f = storeOpen("/c.txt");
   if (f) { text.resize(f.size()); f.read((uint8_t *)&text[0], text.size()); f.close(); }
-  File hf = LittleFS.open("/h.txt", "r");                  // réglages maison, envoyés à part
+  File hf = storeOpen("/h.txt");                  // réglages maison, envoyés à part
   if (hf && !text.empty()) { std::string extra(hf.size(), 0); hf.read((uint8_t *)&extra[0], extra.size()); text += extra; }
   if (hf) hf.close();
   if (text.empty() || !companionParse(text, comp)) { setScreen(true); splash(); receiveMode(false, longPress, setClock); }   // pas encore de compagnon

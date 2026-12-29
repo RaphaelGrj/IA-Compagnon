@@ -42,7 +42,7 @@ def build(pid, root=ROOT, out=None, lang=None):
     src = root / "companions" / pid
     d = json.loads((src / "companion.json").read_text(encoding="utf-8"))
     c = model.normalize(dict(d, lang=lang) if lang else d)
-    out = out or root / "firmware" / "data"
+    out = out or root / "firmware" / ("data_sd" if c["sd"] else "data")
     shutil.rmtree(out, ignore_errors=True)
     (out / "s").mkdir(parents=True)
     have = {p.stem for p in (src / "sprites").glob("*.png")}
@@ -59,7 +59,8 @@ def build(pid, root=ROOT, out=None, lang=None):
             extra += 1
     (out / "h.txt").write_text(model.home_file(c), encoding="utf-8", newline="\n")
     # Le personnage prend la place qui reste ; si ça dépasse, ses images sont un peu réduites (et agrandies à l'écran).
-    room = FS_MAX - 32768 - sum(blocks(f.stat().st_size) for f in out.rglob("*") if f.is_file())
+    # Sur la microSD la place ne manque pas : les images ne sont jamais réduites.
+    room = float("inf") if c["sd"] else FS_MAX - 32768 - sum(blocks(f.stat().st_size) for f in out.rglob("*") if f.is_file())
     side, zoom = model.SIZES[c["style"]][c["view"]][0], 1.0
     while True:
         packed, size = {}, 0
@@ -81,7 +82,7 @@ def build(pid, root=ROOT, out=None, lang=None):
     if zoom < 1:
         print("Images du personnage réduites de %d %% pour tenir sur la carte (tes fichiers ne sont pas modifiés)." % max(1, round((1 - zoom) * 100)))
     total = sum(f.stat().st_size for f in out.rglob("*") if f.is_file())
-    print("%s : %d image(s) et %d icône(s), %.2f Mo pour la carte" % (c["name"], len(used), extra, total / 1048576))
+    print("%s : %d image(s) et %d icône(s), %.2f Mo pour la %s" % (c["name"], len(used), extra, total / 1048576, "microSD" if c["sd"] else "carte"))
     return out
 
 

@@ -206,6 +206,15 @@ void receiveMode(bool hasCompanion, bool (*held)(), void (*setTime)(time_t)) {
   uint32_t idle = millis();
   while (true) {
     web.handleClient();
+    static std::string line;                        // envoi par le câble, même sans compagnon
+    while (Serial.available()) {
+      char c = (char)Serial.read();
+      if (c == '\n') {
+        if (line == "i") Serial.println("COMPAGNON attente");
+        else usbCommand(line, [](const char *m) { screen(s, p, m); });
+        line.clear();
+      } else if (c != '\r' && line.size() < 60) line += c;
+    }
     bool now = WiFi.softAPgetStationNum() > 0;
     if (now != linked) { linked = now; screen(ssid, pass, started ? lastState : waiting); }
     if (WiFi.softAPgetStationNum()) idle = millis();

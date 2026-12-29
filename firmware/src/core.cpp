@@ -580,7 +580,7 @@ Move moveAt(const std::string &move, uint32_t ms) {
 
 bool cpkNameOk(const std::string &n) {
   if (n == "/h.txt") return true;
-  if (n == "/c.txt" || n == "/sync.txt") return true;
+  if (n == "/c.txt" || n == "/sync.txt" || n == "/sd.txt") return true;
   if (n.size() < 8 || n.size() > 42 || n.compare(0, 3, "/s/") != 0 || n.compare(n.size() - 4, 4, ".spr") != 0) return false;
   for (size_t i = 3; i < n.size() - 4; i++) if (!((n[i] >= 'a' && n[i] <= 'z') || (n[i] >= '0' && n[i] <= '9') || n[i] == '_')) return false;
   return true;

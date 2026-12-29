@@ -1,9 +1,9 @@
 // Studio Compagnon — © 2026 RaphaelGrj - R-Bot. Tous droits réservés (voir LICENSE.md).
 // Affichage : images du compagnon (chargées à la demande en PSRAM), visage de secours dessiné, texte.
-#include <LittleFS.h>
 #include <U8g2lib.h>
 #include <math.h>
 #include "app.h"
+#include "storage.h"
 
 Stage stage;
 struct Sprite { std::string name; uint16_t cw, ch, x, y, w, h; uint8_t *data; uint32_t used; size_t size; };
@@ -13,7 +13,7 @@ static const size_t CACHE_MAX = 6 * 1024 * 1024;
 
 static const Sprite *sprite(const std::string &name) {
   for (Sprite &s : cache) if (s.name == name) { s.used = millis(); return &s; }
-  File f = LittleFS.open(("/s/" + name + ".spr").c_str(), "r");
+  File f = storeOpen(("/s/" + name + ".spr").c_str());
   if (!f) return nullptr;
   uint16_t hdr[6];                                             // cadre (l, h), position (x, y), taille (l, h)
   if (f.read((uint8_t *)hdr, 12) != 12 || !hdr[4] || !hdr[5] || hdr[0] > W || hdr[1] > H || hdr[4] > hdr[0] || hdr[5] > hdr[1]) return nullptr;

@@ -294,7 +294,7 @@ def normalize(d):
            "system_prompt": str(d.get("system_prompt") or "")[:4000], "accent": color("accent", "#40e0ff"), "background": color("background", "#000000"),
            "talk": d.get("talk") if d.get("talk") in TALK else "normal",
            "view": d.get("view") if d.get("view") in VIEWS else "visage",
-           "style": d.get("style") if d.get("style") in STYLES else "3d", "appearance": str(d.get("appearance") or "")[:1500],
+           "style": d.get("style") if d.get("style") in STYLES else "3d", "sd": bool(d.get("sd")), "appearance": str(d.get("appearance") or "")[:1500],
            "gauges": {g: _int((d.get("gauges") or {}).get(g), 0, 100, 50) for g in GAUGES}}
     ev = d.get("evolution") or {}
     out["evolution"] = {"max_par_jour": _int(ev.get("max_par_jour"), 0, 100, 10)}

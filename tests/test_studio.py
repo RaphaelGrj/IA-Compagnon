@@ -8,6 +8,7 @@ sys.path.insert(0, str(REPO / "studio"))
 sys.path.insert(0, str(REPO / "tools"))
 import server                                                   # noqa: E402
 import build_device                                             # noqa: E402
+import send_usb                                                 # noqa: E402
 
 
 def refused(fn, *a):
@@ -56,6 +57,31 @@ def main():
 
         build_device.build(pid, tmp / "s", tmp / "out")
         assert (tmp / "out/c.txt").is_file() and list((tmp / "out/s").glob("*.spr"))
+        # microSD : images non réduites, /sd.txt en premier et /c.txt en dernier
+        doc = server.load(pid)
+        (server.pdir(pid) / "companion.json").write_text(json.dumps(dict(doc, sd=True)), encoding="utf-8")
+        assert server.load(pid)["sd"] is True
+        build_device.build(pid, tmp / "s", tmp / "outsd")
+        data, names, i = send_usb.pack(tmp / "outsd"), [], 4
+        assert data[:4] == b"CPK1" and data[-1] == 0
+        while data[i]:
+            n = data[i]
+            names.append(data[i + 1:i + 1 + n].decode())
+            i += 1 + n + 4 + int.from_bytes(data[i + 1 + n:i + 5 + n], "little")
+        assert names[0] == "/sd.txt" and names[-1] == "/c.txt" and i == len(data) - 1
+
+        class Card:                                             # fausse carte : acquitte chaque bloc reçu
+            def __init__(self): self.out, self.got, self.total = [], b"", 0
+            def reset_input_buffer(self): pass
+            def write(self, b):
+                if b.startswith(b"X ") and not self.total:
+                    self.total = int(b.split()[1]); self.out.append(b"PRET\n"); return
+                self.got += b; self.out.append(b"OK\n")
+                if len(self.got) == self.total: self.out.append(b"FINI ok\n")
+            def readline(self): return self.out.pop(0) if self.out else b""
+        card = Card()
+        assert send_usb.send(card, data) == "FINI ok" and card.got == data
+        (server.pdir(pid) / "companion.json").write_text(json.dumps(doc), encoding="utf-8")
         import struct, images
         from PIL import Image, ImageDraw
         cw, ch, x, y, w, h = struct.unpack("<6H", (tmp / "out/s/neutre.spr").read_bytes()[:12]) if (tmp / "out/s/neutre.spr").is_file() else struct.unpack("<6H", sorted((tmp / "out/s").glob("*.spr"))[0].read_bytes()[:12])

@@ -45,7 +45,7 @@ function normalize(d) {
   const color = (k, def) => typeof d[k] === "string" && COLOR_RE.test(d[k]) ? d[k].toLowerCase() : def, one = (l, v, def) => l.includes(v) ? v : def;
   const out = { format: 1, id, name, private: !!d.private, description: text(d.description, 300), system_prompt: cut(str(d.system_prompt), 4000),
     accent: color("accent", "#40e0ff"), background: color("background", "#000000"), talk: one(M.talk, d.talk, "normal"), view: one(Object.keys(M.prefix), d.view, "visage"),
-    style: one(Object.keys(M.sizes), d.style, "3d"), appearance: cut(str(d.appearance), 1500),
+    style: one(Object.keys(M.sizes), d.style, "3d"), sd: !!d.sd, appearance: cut(str(d.appearance), 1500),
     gauges: Object.fromEntries(GAUGES.map(g => [g, int((d.gauges || {})[g], 0, 100, 50)])) };
   const ev = d.evolution || {};
   out.evolution = { max_par_jour: int(ev.max_par_jour, 0, 100, 10) };
@@ -429,7 +429,7 @@ async function devicePack(id, settings, have) {
     if (src) { files.push(["/s/" + n + ".spr", packSprite(fit(await decode(src, 12e6, 1000), 128))]); extra++; }
   }
   // Si ça dépasse, les images du personnage sont un peu réduites (et agrandies à l'écran).
-  const room = BLOCK - 32768 - files.reduce((t, f) => t + blocks(f[1].length), 0);
+  const room = c.sd ? Infinity : BLOCK - 32768 - files.reduce((t, f) => t + blocks(f[1].length), 0);
   let zoom = 1;
   for (;;) {
     const body = []; let size = 0;
@@ -444,9 +444,11 @@ async function devicePack(id, settings, have) {
   }
   files.push(["/h.txt", enc(homeFile(c))]);
   files.push(["/c.txt", enc(deviceFile(c, new Set(used), zoom))]);    // en dernier : un envoi coupé ne laisse pas un compagnon à moitié
+  if (c.sd) files.unshift(["/sd.txt", enc("1")]);        // en premier : la carte range tout sur la microSD
+  if (have && ("/sd.txt" in have) !== c.sd) have = null;   // le rangement change : tout repart
   const total = files.reduce((t, f) => t + f[1].length, 0);
   if (have) {                          // mise à jour : seulement ce que la carte n'a pas, et la liste de ce qu'il faut garder
-    const changed = files.filter(([n, d]) => have[n] !== crc32(d));
+    const changed = files.filter(([n, d]) => n === "/sd.txt" || have[n] !== crc32(d));
     const keep = enc(c.id + "\n" + files.map(f => f[0]).join("\n"));
     return { name: `maj-${c.id}.cpk`, blob: cpk([["/sync.txt", keep], ...changed]), images: changed.filter(f => f[0].startsWith("/s/")).length, size: changed.reduce((t, f) => t + f[1].length, 0), changed: changed.length };
   }
@@ -469,7 +471,7 @@ async function state() {
   if (doc) { const side = M.sizes[doc.style][doc.view][0]; let used = 32768;
     for (const x of Object.values(doc.expressions)) for (const f of x.frames) { const r = imgs[M.prefix[doc.view] + f]; if (r) { const k = Math.min(1, side / Math.max(r.w, r.h)); used += blocks(Math.trunc(r.box[0] * k * r.box[1] * k * 1.5) + 526); } }
     for (const n of imageNames(doc)) { if (imgs[n]) { const r = imgs[n], k = Math.min(1, 128 / Math.max(r.w, r.h)); used += blocks(Math.trunc(r.box[0] * k * r.box[1] * k * 1.5) + 526); } else if (M.icons[n]) used += blocks(128 * 128 * 1.5 + 526); }
-    budget = { total: Math.trunc(BLOCK), used }; }
+    budget = { total: Math.trunc(BLOCK), used, sd: !!doc.sd }; }
   const backups = (await tx("readonly", s => s.getAllKeys(range("bk/")))).map(k => k.slice(3)).sort().reverse();
   return { profiles, active: id, doc, sprites: Object.keys(imgs).sort().map(n => ({ name: n, w: imgs[n].w, h: imgs[n].h })), budget, model: M, tools: {}, backups };
 }
