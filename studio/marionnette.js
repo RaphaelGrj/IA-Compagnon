@@ -210,7 +210,7 @@ const Marionnette = (() => {
     const rig = { n, flip, heads, body: layer(n, bodyPx), parts: {}, faces: faceLayers, box: info((bb => [[bb[0], bb[1]], [bb[2], bb[3]]])(bbox(src) || [0, 0, n, n])) };
     for (const [id] of limbs) {
       const b = info(parts[id].pts);
-      rig.parts[id] = { c: layer(n, partPx[id]), pivot: parts[id].pivot, front: parts[id].front ?? PARTS[v].find(p => p[0] === id)[3], cx: b.cx, cy: b.cy };
+      rig.parts[id] = { box: b, c: layer(n, partPx[id]), pivot: parts[id].pivot, front: parts[id].front ?? PARTS[v].find(p => p[0] === id)[3], cx: b.cx, cy: b.cy };
     }
     if (v === "droite" || v === "gauche") for (const [far, near] of [["arm_far", "arm_near"], ["leg_far", "leg_near"]]) if (!rig.parts[far] && rig.parts[near]) {
       const c = cv(n * K), g = c.getContext("2d"); g.drawImage(rig.parts[near].c, 0, 0); g.globalCompositeOperation = "source-atop"; g.fillStyle = "rgba(0,0,20,.32)"; g.fillRect(0, 0, c.width, c.height);
@@ -284,6 +284,60 @@ const Marionnette = (() => {
     }
     return P;
   }
+  /* ---------- effets ajoutés par-dessus certaines expressions ---------- */
+  // Positions notées autour des yeux d'une tête de 125 px de large, puis mises à l'échelle de la tête découpée.
+  function effect(g, rig, name, u) {
+    const h = rig.parts.head?.box; if (!h) return;
+    const eyes = [rig.faces.eye1, rig.faces.eye2].filter(Boolean).sort((a, b) => a.cx - b.cx), two = eyes.length === 2;
+    const s = h.w / 125, ex = two ? (eyes[0].cx + eyes[1].cx) / 2 : h.cx, ey = two ? (eyes[0].cy + eyes[1].cy) / 2 : h.y0 + h.h * .52;
+    const d = two ? eyes[1].cx - eyes[0].cx : 40 * s, el = [ex - d / 2, ey], er = [ex + d / 2, ey];
+    const X = x => ex + (x - 142) * s, Y = y => ey + (y - 115) * s, TAU = 2 * Math.PI, w = TAU * u, frac = v => v - Math.floor(v);
+    const rgba = (c, a) => `rgba(${c},${Math.max(0, Math.min(1, a))})`;
+    const dot = (x, y, r, color) => { g.fillStyle = color; g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill(); };
+    const poly = (pts, color) => { g.fillStyle = color; g.beginPath(); pts.forEach(([x, y], i) => g[i ? "lineTo" : "moveTo"](x, y)); g.closePath(); g.fill(); };
+    const line = (pts, color, width) => { g.strokeStyle = color; g.lineWidth = width; g.lineCap = g.lineJoin = "round"; g.beginPath(); pts.forEach(([x, y], i) => g[i ? "lineTo" : "moveTo"](x, y)); g.stroke(); };
+    const drop = (x, y, r, a) => { const c = rgba("120,205,255", a); poly([[x, y - 2.2 * r], [x - .92 * r, y - .4 * r], [x + .92 * r, y - .4 * r]], c); dot(x, y, r, c); dot(x - .28 * r, y - .15 * r, .25 * r, rgba("255,255,255", a)); };
+    g.save();
+    if (name === "content") for (const [x, side] of [[el[0], -1], [er[0], 1]]) {
+      const cx = x + side * .15 * d, cy = ey + .47 * d, r = .42 * d, a = .62 + .27 * Math.sin(w);
+      g.save(); g.translate(cx, cy); g.scale(1, .62); const gr = g.createRadialGradient(0, 0, 0, 0, 0, r);
+      gr.addColorStop(0, rgba("255,90,110", a)); gr.addColorStop(.55, rgba("255,90,110", a * .75)); gr.addColorStop(1, rgba("255,90,110", 0)); dot(0, 0, r, gr); g.restore();
+    } else if (name === "fronces") {
+      for (const [side, x0] of [[-1, 80], [1, 205]]) for (let i = 0; i < 3; i++) {
+        const q = frac(u * 2 + i / 3), r = 5 + 8 * q, c = rgba("240,244,250", Math.pow(1 - q, .35));
+        for (const [dx, dy, k] of [[0, 0, 1], [.8, -.3, .7], [.3, -.8, .65]]) dot(X(x0 + side * (6 + 36 * q) + dx * r * side), Y(112 - 30 * q + dy * r), r * k * s, c);
+      }
+      const k = 1 + .18 * Math.sin(w * 3);
+      for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) line([[196 + sx * 3 * k, 78 + sy * 11 * k], [196 + sx * 4 * k, 78 + sy * 4 * k], [196 + sx * 11 * k, 78 + sy * 3 * k]].map(([x, y]) => [X(x), Y(y)]), "#ff463c", 3.5 * s);
+    } else if (name === "tristes") {
+      for (const [[x], off, side] of [[el, 0, -1], [er, .5, 1]]) { const q = frac(u * 2 + off); drop(x + side * 4 * q * s, ey + (13 + 34 * q * q) * s, (4 + 1.5 * q) * s, 3 * (1 - q)); }
+    } else if (name === "alertes") {
+      const q = frac(u * 2); drop(X(196), Y(86 + 20 * q * q), 8 * s, 4 * (1 - q));
+    } else if (name === "endormi") {
+      for (let i = 0; i < 3; i++) {
+        const q = frac(u + i / 3), x = X(195 + 34 * q + 5 * Math.sin(q * 7)), y = Y(92 - 68 * q), z = (5 + 8 * q) * s;
+        line([[x - z, y - z], [x + z, y - z], [x - z, y + z], [x + z, y + z]], rgba("190,215,255", Math.sin(Math.PI * q)), Math.max(1.5, z * .34));
+      }
+    } else if (name === "fermes_souriants") {
+      [70, 215, 92, 196].forEach((x, i) => {
+        const q = frac(u + i * .27), r = (6 + 6 * q) * s, cx = X(x + 7 * Math.sin(q * 6 + i)), cy = Y(150 - 105 * q);
+        poly(Array.from({ length: 40 }, (_, j) => { const t = j / 40 * TAU; return [cx + r * Math.sin(t) ** 3, cy - r * (13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t)) / 16]; }), rgba("255,92,130", Math.sin(Math.PI * q)));
+      });
+    } else if (name === "spirales") {
+      for (let i = 0; i < 4; i++) {
+        const a = w * 2 + i * Math.PI / 2, depth = Math.sin(a), cx = X(142 + 66 * Math.cos(a)), cy = Y(66 + 14 * depth), r = (8 + 3 * depth) * s;
+        poly(Array.from({ length: 10 }, (_, j) => { const rr = j % 2 ? r * .45 : r, t = j * Math.PI / 5; return [cx + rr * Math.sin(t), cy - rr * Math.cos(t)]; }), "#ffd646");
+      }
+    } else if (name === "grands_ouverts") {
+      let k = Math.min(1, frac(u * 2) / .17); k += .25 * Math.sin(Math.PI * k);
+      for (const [x, ang] of [[70, -.35], [214, .35]]) {
+        const l = 16 * k, sn = Math.sin(ang), cs = Math.cos(ang);
+        line([[X(x + sn * l), Y(62 - cs * l)], [X(x - sn * l * .25), Y(62 + cs * l * .25)]], "#ffd646", 8 * s * Math.max(k, .3));
+        dot(X(x - 10 * sn), Y(62 + 15 * k), 4.5 * k * s, "#ffd646");
+      }
+    }
+    g.restore();
+  }
   function renderFrame(rig, P, out) {
     const n = rig.n, big = out || cv(n * K), g = big.getContext("2d"), B = rig.box;
     g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, big.width, big.height); g.imageSmoothingQuality = "high";
@@ -312,6 +366,7 @@ const Marionnette = (() => {
       if (e && !e.front) limb("extra", P.extra);
       if (h) { const alt = P.expr && rig.heads[P.expr]; put(alt || h.c); if (!alt) faces("head"); }
       if (e && e.front) limb("extra", P.extra);
+      if (P.fx) effect(g, rig, ...P.fx);
       g.restore();
       for (const id of order) if (isArm(id) && rig.parts[id].front) limb(id, P.arm[id]);
     });
@@ -331,7 +386,10 @@ const Marionnette = (() => {
       const near = Math.abs(x - Math.round(x)) * step;                       // temps jusqu'au prochain changement
       if (Math.round(x) >= 1 && Math.round(x) < list.length && near < .1) squeeze = .7 + 3 * near;
       P = poseAt(rigs[v], v, "boude", 0);
-    } else P = poseAt(rigs[v], v, name, t);
+    } else {
+      P = poseAt(rigs[v], v, name, t);
+      if (v === "face" && data.fx !== false) P.fx = [name, (t / dur) % 1];
+    }
     const rig = rigs[v], big = renderFrame(rig, P, drawMove.buf?.width === rig.n * K ? drawMove.buf : (drawMove.buf = cv(rig.n * K)));
     g.imageSmoothingQuality = "high"; g.save(); g.translate(c.width / 2, 0); g.scale((mirror !== rig.flip ? -1 : 1) * squeeze, 1); g.drawImage(big, -c.width / 2, 0, c.width, c.height); g.restore();
   }
@@ -608,6 +666,7 @@ const Marionnette = (() => {
     q("#mfront").style.display = front ? "" : "none";
     if (front) q("#mfrontbox").checked = P[part]?.front ?? cur[3];
     const list = animations();
+    q("#mfx").checked = data.fx !== false;
     q("#mmoves").innerHTML = [...MOVES, ...list.filter(a => !MOVES.some(m => m[0] === a[0]))].map(([id, l]) => { const why = missing(id); return `<div class="row"><label><input type="checkbox" data-on="${id}" ${!why && data.moves[id]?.on !== false ? "checked" : ""} ${why ? "disabled" : ""}> <span>${esc(l)}</span></label>${why ? `<span class="hint">${why}</span>` : `<button class="b s ${id === move ? "" : "sec"}" data-see="${id}">Voir</button>`}</div>`; }).join("");
     q("#mgo").disabled = !rigs.face;
     paint();
@@ -751,7 +810,7 @@ const Marionnette = (() => {
           <div class="row"><button class="b sec s" id="mclose">Fermer le contour</button><button class="b sec s" id="mredo">Recommencer cette partie</button></div>
           <div class="row" id="mfront"><label><input type="checkbox" id="mfrontbox"> Dessinée devant le corps</label></div>
           <div id="mexpr"></div>
-          <h2>Animations</h2><div id="mmoves"></div>
+          <h2>Animations</h2><div class="row"><label><input type="checkbox" id="mfx"> <span>Effets animés (joues rouges, fumée, larmes, Zzz…)</span></label></div><div id="mmoves"></div>
           <canvas id="mprev" width="284" height="284" style="display:block;margin:8px auto;width:240px"></canvas>
         </div></div>
       <p class="hint">Garde de préférence une image aux bras écartés du corps. Les séquences remplacent celles des mêmes animations ; tes images ne sont pas touchées.</p>
@@ -788,6 +847,7 @@ const Marionnette = (() => {
       if (t.id === "mtol") { tol = +t.value; const v = view; redo = redo.then(() => recut(v)).catch(err => toast(err.message, true)); }
       else if (t.id === "msrc") { if (t.value) setImage(await fromSprite(t.value)); t.value = ""; }
       else if (t.id === "mfrontbox") { const p = data[view].parts[part]; if (p) { p.front = t.checked; changed(view); } }
+      else if (t.id === "mfx") { data.fx = t.checked; commit(); q("#mundo").disabled = false; }
       else if (t.dataset.on) { data.moves[t.dataset.on] = { ...data.moves[t.dataset.on], on: t.checked }; commit(); q("#mundo").disabled = false; }
     };
     window.addEventListener("keydown", keys); last = null; past = [];
