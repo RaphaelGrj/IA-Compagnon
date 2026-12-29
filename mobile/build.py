@@ -151,7 +151,7 @@ def build(out=HERE / "dist"):
     version = hashlib.sha1(b"".join((out / f).read_bytes() for f in files)).hexdigest()[:10]
     (out / "sw.js").write_text("""// Tout est gardé sur le téléphone : l'appli marche sans réseau (utile quand il est connecté à la carte).
 const V = "compagnon-%s", F = %s;
-self.addEventListener("install", e => e.waitUntil(caches.open(V).then(c => c.addAll(F)).then(() => self.skipWaiting())));
+self.addEventListener("install", e => e.waitUntil(caches.open(V).then(c => c.addAll(F.map(u => new Request(u, { cache: "reload" })))).then(() => self.skipWaiting())));
 self.addEventListener("activate", e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x.startsWith("compagnon-") && x !== V).map(x => caches.delete(x)))).then(() => self.clients.claim())));
 self.addEventListener("fetch", e => { if (e.request.method === "GET" && new URL(e.request.url).origin === location.origin) e.respondWith(caches.match(e.request, { ignoreSearch: true }).then(r => r || fetch(e.request))); });
 """ % (version, json.dumps(["./"] + files)), encoding="utf-8")

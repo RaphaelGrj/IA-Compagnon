@@ -61,8 +61,10 @@ const Marionnette = (() => {
     }
     g.putImageData(d, 0, 0);
   }
+  // Comme imageSide (index.html), recopié ici : ce fichier est chargé à part et peut être plus récent que la page gardée en cache.
+  const hdSide = () => { const [side, k] = S.model.sizes[D.style][D.view]; return D.sd && D.style === "3d" ? Math.round(side * k) : side; };
   // La vue de face fixe la taille de l'atelier : les autres images la suivent.
-  const outSide = () => srcs.face ? srcs.face.width : imageSide();
+  const outSide = () => srcs.face ? srcs.face.width : hdSide();
   async function fromSprite(name) {
     const im = await image(rawUrl(name)), side = outSide(), c = cv(side);
     const k = Math.min(side / im.naturalWidth, side / im.naturalHeight), w = im.naturalWidth * k, h = im.naturalHeight * k;
@@ -78,7 +80,7 @@ const Marionnette = (() => {
     cutBackground(raw);
     const b = bbox(raw); if (!b) throw new Error("l'image est vide");
     let t = like && like.rw === raw.width && like.rh === raw.height ? like : null;
-    const side = t ? t.side : v === "face" ? imageSide() : outSide();
+    const side = t ? t.side : v === "face" ? hdSide() : outSide();
     if (!t) {
       const other = v !== "face" && srcs.face, ob = other && bbox(other);
       const height = ob ? ob[3] - ob[1] : side * .82, foot = ob ? ob[3] : side - 3;
