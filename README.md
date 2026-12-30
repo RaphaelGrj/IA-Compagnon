@@ -88,7 +88,7 @@ L'onglet **IA (prompts)** rédige les demandes à copier dans ton générateur d
 
 ### Trois façons de l'animer
 
-Dans l'onglet Images du Studio : **image par image**, **animation 2D (rig)** ou **animation 3D** (un personnage avec squelette rendu dans Blender avec `tools/rendu_3d.py`). En rig 2D (en cours de développement), une découpe assistée prépare les parties et des effets animés (joues rouges, fumée, larmes, Zzz…) accompagnent les expressions. Pour le rig, l'onglet IA donne les prompts des planches (6 vues, expressions, clignements de profil) ; le Studio les découpe, tu entoures les parties dans l'atelier marionnette et il crée les animations. Les deux derniers modes demandent une microSD et ne sont pas encore essayés sur la carte.
+Dans l'onglet Images du Studio : **image par image**, **animation 2D (rig)** ou **animation 3D** (un personnage avec squelette rendu dans Blender avec `tools/rendu_3d.py`). En rig 2D (en cours de développement), une découpe assistée prépare les parties et des effets animés (joues rouges, fumée, larmes, Zzz…) accompagnent les expressions. Pour le rig, l'onglet IA donne les prompts des planches (6 vues, expressions, clignements de profil) ; dans l'atelier marionnette, **Importer des planches** retire le fond et range chaque case à sa place, tu vérifies les contours et il crée les animations. Les deux derniers modes demandent une microSD et ne sont pas encore essayés sur la carte.
 
 **La différence, avec Lumo** (rendu de l'écran simulé du Studio) :
 

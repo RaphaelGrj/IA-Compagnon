@@ -93,3 +93,82 @@ function effetRig(g, rig, name, u) {
   }
   g.restore();
 }
+
+/* Import des planches de l'animation 2D : grille préremplie, fond réglable, aperçu de chaque case à sa place. */
+const PLANCHE_NOMS = { face: "De face", droite: "Vers la droite", gauche: "Vers la gauche", diag_d: "3/4 droite", diag_g: "3/4 gauche", dos: "De dos",
+  neutre: "Visage neutre", droite__clignement: "Droite, yeux fermés", gauche__clignement: "Gauche, yeux fermés" };
+const nomCase = id => PLANCHE_NOMS[id] || (RIG_FACES.find(f => f[0] === id) || [id, id])[1];
+// D'après le nom du fichier (celui du prompt), sinon d'après la forme et la taille.
+function genrePlanche(name, w, h) {
+  if (/planche[_ -]?a|vues/i.test(name)) return "views";
+  if (/planche[_ -]?b|expression/i.test(name)) return "faces";
+  if (/planche[_ -]?c|clignement/i.test(name)) return "sides";
+  return w / h > 1.25 ? "views" : w >= 2200 ? "faces" : "sides";
+}
+function casesPlanche(img, cols, rows, max) {
+  const cw = Math.floor(img.naturalWidth / cols), ch = Math.floor(img.naturalHeight / rows), k = max ? Math.min(1, max / Math.max(cw, ch)) : 1;
+  return Array.from({ length: cols * rows }, (_, i) => {
+    const c = Object.assign(document.createElement("canvas"), { width: Math.round(cw * k), height: Math.round(ch * k) });
+    c.getContext("2d").drawImage(img, i % cols * cw, Math.floor(i / cols) * ch, cw, ch, 0, 0, c.width, c.height);
+    return c;
+  });
+}
+// api : { image(url), cut(canvas), tol(valeur?), place([{ kind, pieces }]) }
+function ouvrirPlanches(api) {
+  const box = document.createElement("div"), sheets = [];
+  box.style.cssText = "position:fixed;inset:0;z-index:1000;overflow:auto;background:rgba(20,16,14,.75);padding:12px";
+  box.innerHTML = `<div class="card" style="max-width:860px;margin:0 auto"><h2>Importer des planches</h2>
+    <p class="hint">Choisis une ou plusieurs planches (A : les vues, B : les expressions, C : les clignements). Chaque case est rangée à sa place.</p>
+    <div class="row"><button class="b" data-pl="pick">Choisir les planches…</button></div>
+    <div class="row"><label>Tolérance du fond <input type="range" class="pltol" min="0" max="140" value="${api.tol()}"> <b class="pltv">${api.tol()}</b></label></div>
+    <p class="hint">Plus haut : on enlève plus de fond. Plus bas : on garde mieux le personnage.</p>
+    <div class="pllist"></div>
+    <div class="row"><button class="b" data-pl="go" disabled>Placer les images</button><button class="b sec" data-pl="x">Annuler</button></div></div>`;
+  document.body.append(box);
+  const $q = s => box.querySelector(s);
+  function preview(s) {
+    const g = RIG_SHEETS[s.kind], grid = s.el.querySelector(".plgrid");
+    grid.style.gridTemplateColumns = `repeat(${Math.min(s.cols, 6)},minmax(0,170px))`;
+    grid.replaceChildren(...casesPlanche(s.img, s.cols, s.rows, 240).map((c, i) => {
+      const fig = document.createElement("figure"), cap = document.createElement("figcaption");
+      api.cut(c);
+      c.style.cssText = "width:100%;height:auto;border-radius:6px;background:repeating-conic-gradient(#cfc8c2 0 25%,#fff 0 50%) 0 0/14px 14px";
+      cap.textContent = g.cells[i] ? nomCase(g.cells[i]) : "ignorée"; cap.style.cssText = "font-size:12px;text-align:center";
+      fig.style.margin = "0"; fig.append(c, cap); return fig;
+    }));
+    const n = g.cols * g.rows, warn = s.el.querySelector(".plwarn");
+    warn.textContent = s.cols === g.cols && s.rows === g.rows ? "" : `Le prompt prévoit ${g.cols} colonnes et ${g.rows} lignes (${n} cases).`;
+  }
+  async function add(file) {
+    const url = await readFile(file), img = await api.image(url), kind = genrePlanche(file.name, img.naturalWidth, img.naturalHeight);
+    const old = sheets.findIndex(s => s.kind === kind); if (old >= 0) sheets.splice(old, 1)[0].el.remove();
+    const el = document.createElement("div"), s = { img, kind, cols: RIG_SHEETS[kind].cols, rows: RIG_SHEETS[kind].rows, el };
+    el.innerHTML = `<div class="row"><b>${esc(file.name)}</b><select class="plkind">${Object.entries(RIG_SHEETS).map(([k, g]) => `<option value="${k}">${esc(g.title)}</option>`).join("")}</select>
+      <label>Colonnes <input type="number" class="plcols" min="1" max="8" style="width:4.5em"></label><label>Lignes <input type="number" class="plrows" min="1" max="8" style="width:4.5em"></label></div>
+      <p class="hint plwarn"></p><div class="plgrid" style="display:grid;gap:6px;margin-bottom:12px"></div>`;
+    const sync = () => { el.querySelector(".plkind").value = s.kind; el.querySelector(".plcols").value = s.cols; el.querySelector(".plrows").value = s.rows; };
+    el.onchange = e => {
+      if (e.target.className === "plkind") { s.kind = e.target.value; s.cols = RIG_SHEETS[s.kind].cols; s.rows = RIG_SHEETS[s.kind].rows; sync(); }
+      else { s.cols = Math.max(1, Math.min(8, +el.querySelector(".plcols").value || 1)); s.rows = Math.max(1, Math.min(8, +el.querySelector(".plrows").value || 1)); sync(); }
+      preview(s);
+    };
+    sheets.push(s); const order = Object.keys(RIG_SHEETS); sheets.sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind));
+    $q(".pllist").insertBefore(el, sheets[sheets.indexOf(s) + 1]?.el || null); sync(); preview(s); $q('[data-pl="go"]').disabled = false;
+  }
+  $q(".pltol").oninput = e => $q(".pltv").textContent = e.target.value;
+  $q(".pltol").onchange = e => { api.tol(+e.target.value); sheets.forEach(preview); };
+  box.onclick = async e => {
+    const what = e.target.dataset.pl; if (!what) return;
+    if (what === "x") return box.remove();
+    if (what === "pick") {
+      const input = Object.assign(document.createElement("input"), { type: "file", accept: "image/*", multiple: true });
+      input.onchange = async () => { for (const f of input.files) await add(f).catch(err => toast(err.message, true)); };
+      return input.click();
+    }
+    e.target.disabled = true; e.target.textContent = "Découpe en cours…";
+    const order = Object.keys(RIG_SHEETS), list = [...sheets].sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind))
+      .map(s => ({ kind: s.kind, pieces: casesPlanche(s.img, s.cols, s.rows).map(c => c.toDataURL("image/png")) }));
+    try { await api.place(list); box.remove(); }
+    catch (err) { toast(err.message, true); e.target.disabled = false; e.target.textContent = "Placer les images"; }
+  };
+}

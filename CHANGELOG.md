@@ -4,6 +4,7 @@
 
 Dans le Studio et le code source ; pas encore essayé sur la carte, ni dans l'installation depuis le navigateur.
 
+- **Import des planches** : un seul écran dans l'atelier marionnette, pour plusieurs planches à la fois, avec aperçu nommé case par case, colonnes et lignes préremplies et tolérance du fond.
 - **Portrait à la demande** : avec un compagnon en corps entier, Réglages → Portrait sur la carte zoome sur la tête et les épaules, sans repasser par le Studio.
 - **Lumo** : au repos il garde son sourire, en corps entier comme en portrait (les images de repos défectueuses sont retirées).
 - **Appli Android** : les trois modes d'animation y sont aussi (atelier marionnette au doigt, planches, import des séquences 3D).

@@ -41,6 +41,7 @@ const Marionnette = (() => {
     const seen = new Uint8Array(n), stack = [];
     for (let x = 0; x < w; x++) stack.push(x, (h - 1) * w + x);
     for (let y = 0; y < h; y++) stack.push(y * w, y * w + w - 1);
+    if (Math.max(...ref) - Math.min(...ref) > 180) for (let i = 0; i < n; i++) stack.push(i);   // magenta ou vert franc : même enfermé
     while (stack.length) {
       const i = stack.pop(); if (seen[i] || !near(i)) continue; seen[i] = 1; a[i * 4 + 3] = 0;
       const x = i % w; if (x > 0) stack.push(i - 1); if (x < w - 1) stack.push(i + 1); if (i >= w) stack.push(i - w); if (i < w * (h - 1)) stack.push(i + w);
@@ -655,30 +656,35 @@ const Marionnette = (() => {
     } catch (e) { toast(e.message, true); } finally { if (q("#mgo")) q("#mgo").disabled = false; }
   }
 
-  // Découpe une planche : les cases sont dans l'ordre annoncé par les prompts.
-  async function importSheet(kind, url) {
-    const g = RIG_SHEETS[kind], sheet = await image(url), cw = Math.floor(sheet.naturalWidth / g.cols), ch = Math.floor(sheet.naturalHeight / g.rows);
-    const pieces = Array.from({ length: g.cols * g.rows }, (_, i) => { const c = cv(cw, ch); c.getContext("2d").drawImage(sheet, i % g.cols * cw, Math.floor(i / g.cols) * ch, cw, ch, 0, 0, cw, ch); return c.toDataURL("image/png"); });
-    const cell = async (i, v, like) => { try { return await fromFile(pieces[i], v, like); } catch (e) { return null; } };   // case vide : ignorée
-    let n = 0;
-    if (kind === "views") {
-      if (Object.values(data).some(d => d.parts && Object.keys(d.parts).length) && !confirm("Remplacer les vues ? Les découpes déjà faites seront effacées.")) return;
-      for (const [i, v] of g.cells.entries()) { const c = await cell(i, v); if (!c) continue; srcs[v] = c; data[v] = { parts: {}, framing: c.framing }; variants[v] = {}; n++; }
-      view = "face"; part = "head";
-    } else if (kind === "faces") {
-      if (!srcs.face) { srcs.face = await cell(0, "face"); if (!srcs.face) throw new Error("la première case (visage neutre) est vide"); }
-      const first = await cell(0, "ref"); if (!first) throw new Error("la première case (visage neutre) est vide");
-      variants.face = variants.face || {};
-      for (const [i, e] of g.cells.entries()) if (i) { const c = await cell(i, "ref", first.framing); if (c) { variants.face[e] = c; n++; } }
-    } else {
-      for (const i of [0, 2]) {
-        const v = g.cells[i], base = await cell(i, "ref"); if (!base) continue;
-        if (!srcs[v]) { srcs[v] = base; n++; }
-        const blinked = await cell(i + 1, "ref", base.framing); if (blinked) { (variants[v] = variants[v] || {}).clignement = blinked; n++; }
+  // Planches : les cases sont dans l'ordre annoncé par les prompts (écran d'import dans marionnette-outils.js).
+  async function placeSheets(list) {
+    if (list.some(s => s.kind === "views") && Object.values(data).some(d => d.parts && Object.keys(d.parts).length) && !confirm("Remplacer les vues ? Les découpes déjà faites seront effacées.")) throw new Error("Import annulé");
+    let n = 0; const fresh = new Set();
+    for (const { kind, pieces } of list) {
+      const g = RIG_SHEETS[kind];
+      const cell = async (i, v, like) => { if (!pieces[i]) return null; try { return await fromFile(pieces[i], v, like); } catch (e) { return null; } };   // case vide : ignorée
+      if (kind === "views") {
+        for (const [i, v] of g.cells.entries()) { const c = await cell(i, v); if (!c) continue; srcs[v] = c; data[v] = { parts: {}, framing: c.framing }; variants[v] = {}; fresh.add(v); n++; }
+      } else if (kind === "faces") {
+        const first = await cell(0, srcs.face ? "ref" : "face"); if (!first) throw new Error("la première case (visage neutre) est vide");
+        if (!srcs.face) { srcs.face = first; data.face = { parts: {}, framing: first.framing }; fresh.add("face"); }
+        const base = await cell(0, "ref");
+        variants.face = variants.face || {};
+        for (const [i, e] of g.cells.entries()) if (i) { const c = await cell(i, "ref", base.framing); if (c) { variants.face[e] = c; n++; } }
+      } else {
+        for (const i of [0, 2]) {
+          const v = g.cells[i], base = await cell(i, "ref"); if (!base) continue;
+          if (!srcs[v]) { srcs[v] = base; fresh.add(v); n++; }
+          const blinked = await cell(i + 1, "ref", base.framing); if (blinked) { (variants[v] = variants[v] || {}).clignement = blinked; n++; }
+        }
       }
     }
-    changed(); toast(`${n} image(s) reprises de la planche`);
+    // on passe au rig : contours proposés sur les vues nouvelles, à ajuster
+    for (const v of fresh) if (canCut(v)) { view = v; autoCut(); }
+    view = "face"; part = data.face.marks ? "marks" : "head"; changed(); toast(`${n} image(s) reprises de la planche`);
   }
+  const sheetsPanel = () => ouvrirPlanches({ image, cut: cutBackground, place: placeSheets,
+    tol: v => { if (v !== undefined) { tol = v; q("#mtol").value = v; q("#mtv").textContent = v; } return tol; } });
 
   // La barre a bougé : on refait le détourage des images importées de cette vue, au même cadrage (les contours restent bons).
   async function recut(v) {
@@ -714,7 +720,7 @@ const Marionnette = (() => {
           <div class="row"><button class="b sec s" id="mundo" title="Ctrl+Z" disabled>↶ Annuler</button></div>
           <div class="row"><button class="b s" id="mautocut">✨ Découpe assistée</button><button class="b sec s" id="mmarks">Ajuster les repères</button></div>
           <div class="row"><select id="msrc"><option value="">Prendre une image du compagnon…</option>${sprites.map(n => `<option>${esc(n)}</option>`).join("")}</select><button class="b sec s" id="mfile">Importer une image</button></div>
-          <div class="row"><span class="hint">Planches (prompts dans l'onglet IA) :</span><button class="b sec s" data-sheet="views">Importer les 6 vues</button><button class="b sec s" data-sheet="faces">Importer les expressions</button><button class="b sec s" data-sheet="sides">Importer les clignements de profil</button></div>
+          <div class="row"><button class="b s" id="msheets">📥 Importer des planches</button><span class="hint">Prompts dans l'onglet IA</span></div>
           <div class="row"><label>Tolérance du fond <input type="range" id="mtol" min="0" max="140" value="${tol}"> <b id="mtv">${tol}</b></label></div><p class="hint">Plus haut : on enlève plus de fond. Plus bas : on garde mieux le personnage.</p>
           <div class="row" id="mmirror"><button class="b sec s" id="mflip">⇆ Retourner l'image</button></div>
           <span id="mnone" hidden>Aucune image</span>
@@ -735,7 +741,7 @@ const Marionnette = (() => {
       else if (b.dataset.face) { const e_ = b.dataset.face, v = view; pickFile(async f => { try { (variants[v] = variants[v] || {})[e_] = await fromFile(await readFile(f), v, data[v].framing); changed(v); } catch (err) { toast(err.message, true); } }); }
       else if (b.dataset.unface) { delete variants[view][b.dataset.unface]; changed(view); }
       else if (b.id === "mauto") autoFaces();
-      else if (b.dataset.sheet) pickFile(async f => { try { await importSheet(b.dataset.sheet, await readFile(f)); } catch (err) { toast(err.message, true); } });
+      else if (b.id === "msheets") sheetsPanel();
       else if (b.dataset.mp) { part = b.dataset.mp; panel(); }
       else if (b.dataset.see) { move = b.dataset.see; panel(); }
       else if (b.id === "mundo") undo();
@@ -765,7 +771,7 @@ const Marionnette = (() => {
     window.addEventListener("keydown", keys); last = null; past = [];
     rebuild(); if (fresh && !sheets) await autoFaces(); else panel();
     past = []; q("#mundo").disabled = true;             // ce qui est là à l'ouverture ne s'annule pas
-    if (sheets) toast("Choisis la planche à importer : 6 vues, expressions ou clignements"); clearInterval(timerId); timerId = setInterval(animate, 50);
+    if (sheets) sheetsPanel(); clearInterval(timerId); timerId = setInterval(animate, 50);
   }
   return { open };
 })();
