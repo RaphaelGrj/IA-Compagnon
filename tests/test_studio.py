@@ -85,6 +85,17 @@ def main():
         real, server.valid_port = server.valid_port, lambda p: p            # pas de carte pendant les tests
         steps = server.task_steps("data", "COM3", pid, [other, pid])          # plusieurs cochés : un seul envoi, sur la microSD
         assert len(steps) == 1 and steps[0][-3:] == ["COM3", other, pid] and steps[0][1].endswith("send_usb.py")
+        import card as cardtool
+        for task, action in (("card_save", "save"), ("card_delete", "delete"), ("card_save_delete", "save-delete"), ("card_restore", "restore")):
+            what = "lumo-20261230-120000.cpk" if action == "restore" else "lumo"
+            assert server.task_steps(task, "COM3", pid, None, what)[0][-3:] == ["COM3", action, what]
+        for bad in ("", "../x", "lumo x", "a.cpk"):
+            try:
+                server.task_steps("card_delete", "COM3", pid, None, bad)
+                raise AssertionError("cible acceptée : " + bad)
+            except ValueError:
+                pass
+        assert cardtool.NAME_RE.match("lumo-20261230-120000.cpk") and not cardtool.NAME_RE.match("../lumo-20261230-120000.cpk")
         server.valid_port = real
         assert (build_device.build(other, server.COMP.parent, tmp / "other", sd=True) / "c.txt").is_file()
         card = Card()

@@ -584,7 +584,28 @@ def api_ports(b):
     return {"ports": list_ports()}
 
 
-def task_steps(task, port, pid, ids=None):
+def api_card(b):
+    """Les personnages rangés sur la carte, et les sauvegardes faites sur ce PC."""
+    if busy():
+        raise ValueError("une tâche est en cours : attends sa fin")
+    found = None
+    if b.get("port"):
+        r = subprocess.run([sys.executable, str(ROOT / "tools/card.py"), valid_port(b["port"]), "list"], capture_output=True, encoding="utf-8",
+                           errors="replace", env=dict(os.environ, PYTHONUTF8="1", PYTHONIOENCODING="utf-8"), timeout=90)
+        if r.returncode:
+            raise ValueError((r.stderr.strip().splitlines() or ["la carte ne répond pas"])[-1])
+        found = json.loads(r.stdout.strip().splitlines()[-1])
+    return {"characters": found, "backups": sorted((p.name for p in (ROOT / "sauvegardes_carte").glob("*.cpk")), reverse=True)}
+
+
+def task_steps(task, port, pid, ids=None, target=None):
+    if task.startswith("card_"):     # personnages déjà sur la carte
+        action = {"card_save": "save", "card_delete": "delete", "card_save_delete": "save-delete", "card_restore": "restore"}.get(task)
+        if not action:
+            raise ValueError("tâche inconnue")
+        if not re.match(r"^[a-z0-9_]{1,16}(-\d{8}-\d{6}\.cpk)?$", str(target or "")):
+            raise ValueError("personnage ou sauvegarde inconnu")
+        return [[sys.executable, str(ROOT / "tools/card.py"), valid_port(port), action, target]]
     ids = list(dict.fromkeys(ids or []))
     for i in ids:
         pdir(i)                      # chaque personnage coché doit exister
@@ -632,7 +653,7 @@ def run_job(job, steps):
 def api_job(b):
     if busy():
         raise ValueError("une tâche est déjà en cours")
-    steps = task_steps(b["task"], b.get("port"), pdir(b.get("id") or active()).name, b.get("ids"))
+    steps = task_steps(b["task"], b.get("port"), pdir(b.get("id") or active()).name, b.get("ids"), b.get("target"))
     jid = secrets.token_hex(4)
     JOBS[jid] = {"lines": [], "done": False, "code": None}
     threading.Thread(target=run_job, args=(JOBS[jid], steps), daemon=True).start()
@@ -688,7 +709,7 @@ def state():
 POST = {"/api/new": api_new, "/api/select": api_select, "/api/delete": api_delete, "/api/save": api_save, "/api/export": api_export, "/api/import": api_import,
         "/api/public": api_public, "/api/sprites": api_sprite_save, "/api/sprite/preview": api_sprite_preview, "/api/sprite/delete": api_sprite_delete,
         "/api/slice": api_slice, "/api/grid": images.grid_sheet, "/api/backup": lambda b: {"name": backup("manuel")}, "/api/restore": api_restore, "/api/ports": api_ports,
-        "/api/board": api_board_cmd, "/api/job": api_job, "/api/assistant": api_assistant,
+        "/api/board": api_board_cmd, "/api/card": api_card, "/api/job": api_job, "/api/assistant": api_assistant,
         "/api/seq/import": api_seq_import, "/api/seq/delete": api_seq_delete,
         "/api/seq/save": api_seq_save, "/api/puppet/get": api_puppet_get, "/api/puppet/save": api_puppet_save}
 

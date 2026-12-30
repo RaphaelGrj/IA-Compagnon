@@ -7,6 +7,7 @@
 // Les jauges et les réglages de la carte (NVS) ne sont pas touchés.
 #include <WiFi.h>
 #include <LittleFS.h>
+#include <Preferences.h>
 #include "app.h"
 #include "storage.h"
 
@@ -165,7 +166,73 @@ void attachSync(WebServer &web, void (*status)(const char *)) {
 }
 
 // Envoi par le câble USB (tools/send_usb.py) : « X <taille> », puis des blocs de 4096 octets, chacun acquitté.
+// ---------- personnages de la carte (câble USB) : liste, sauvegarde, suppression ----------
+// Envoi d'un morceau ; le PC répond « k » avant la suite.
+static bool putChunk(const uint8_t *d, size_t n) {
+  for (uint32_t last = millis(); n;) {
+    size_t w = Serial.write(d, n);
+    if (w) { d += w; n -= w; last = millis(); } else if (millis() - last > 8000) return false; else delay(1);
+  }
+  Serial.flush();
+  for (uint32_t last = millis(); millis() - last < 8000; delay(1))
+    if (Serial.available() && Serial.read() == 'k') return true;
+  return false;
+}
+static void listCharacters() {
+  std::vector<Persona> all = storeList();
+  String title, memory = LittleFS.exists("/sd.txt") ? String() : slotOf(storeIdentity(false, "/c.txt", &title));
+  bool seen = false;
+  for (const Persona &p : all)
+    if (p.id == memory) seen = true;
+  if (memory.length() && !seen) all.push_back({memory, title});
+  for (const Persona &p : all)
+    Serial.printf("PERSO %s\t%d\t%s\t%s\n", p.id.c_str(), p.id == storeShown(), p.id == memory ? "carte" : "microsd", p.name.c_str());
+  Serial.println("FINI ok");
+}
+static void dumpCharacter(const String &who, void (*status)(const char *)) {
+  bool sd = LittleFS.exists("/sd.txt") || who != slotOf(storeIdentity(false, "/c.txt"));
+  if ((sd && !sdReady()) || !storeFs(sd).exists(storePath(sd, "/c.txt", who))) { Serial.println("FINI absent"); return; }
+  status(TR("Sauvegarde...", "Backing up..."));
+  std::vector<String> files = storeImages(sd, who);
+  for (const char *n : {"/h.txt", "/c.txt"})
+    if (storeFs(sd).exists(storePath(sd, n, who))) files.push_back(storePath(sd, n, who));
+  static uint8_t buf[1024];
+  size_t base = storePath(sd, "", who).length();
+  bool ok = true;
+  for (const String &path : files) {
+    File f = storeFs(sd).open(path, "r");
+    if (!f) { ok = false; break; }
+    Serial.printf("F %s\t%u\n", path.c_str() + base, (unsigned)f.size());
+    uint32_t crc = 0;
+    for (int n; ok && (n = f.read(buf, sizeof buf)) > 0;) { crc = crc32(buf, n, crc); ok = putChunk(buf, n); }
+    f.close();
+    if (!ok) break;
+    Serial.printf("C %08lx\n", (unsigned long)crc);
+  }
+  Serial.println(ok ? "FINI ok" : "FINI sauvegarde interrompue");
+  status(ok ? TR("Sauvegardé !", "Backed up!") : TR("Sauvegarde ratée", "Backup failed"));
+}
+// Ses jauges, sa complicité et ses souvenirs ; les réglages de la carte restent.
+static void forgetCharacter(const String &who) {
+  Preferences p; p.begin(who.substring(0, 15).c_str(), false);
+  for (const char *k : {"mood", "needs", "lien", "souv", "jour", "costume", "costStu", "talk"})
+    if (p.isKey(k)) p.remove(k);
+  p.end();
+}
+
 bool usbCommand(const std::string &l, void (*status)(const char *)) {
+  if (l == "L") { listCharacters(); return true; }
+  if (l.rfind("G ", 0) == 0) { dumpCharacter(l.substr(2).c_str(), status); return true; }
+  if (l.rfind("D ", 0) == 0) {                    // « D <identifiant> » ; « g » à la fin : efface aussi ses jauges
+    bool gauges = l.size() > 4 && l.compare(l.size() - 2, 2, " g") == 0;
+    String who = l.substr(2, l.size() - (gauges ? 4 : 2)).c_str();
+    bool shown = who == storeShown(), ok = storeDelete(who);
+    if (ok && gauges) forgetCharacter(who);
+    Serial.println(ok ? "FINI ok" : "FINI absent");
+    Serial.flush();
+    if (ok && shown) { status(TR("Effacé", "Deleted")); delay(1500); ESP.restart(); }
+    return true;
+  }
   if (l.rfind("X ", 0) != 0) return false;
   long left = strtol(l.c_str() + 2, nullptr, 10);
   if (left <= 0 || left > 256L * 1024 * 1024) return true;

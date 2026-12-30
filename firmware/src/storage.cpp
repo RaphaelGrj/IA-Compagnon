@@ -39,7 +39,12 @@ static bool identity(bool sd, const String &path, String &id, String &name) {
   f.close();
   return found;
 }
-String storeIdentity(bool sd, const String &path) { String id, name; return identity(sd, path, id, name) ? id : String(); }
+String storeIdentity(bool sd, const String &path, String *title) {
+  String id, name;
+  if (!identity(sd, path, id, name)) return String();
+  if (title) *title = name;
+  return id;
+}
 
 bool storeCopy(bool fromSd, const String &from, bool toSd, const String &to) {
   File in = storeFs(fromSd).open(from, "r");
@@ -51,13 +56,17 @@ bool storeCopy(bool fromSd, const String &from, bool toSd, const String &to) {
   return true;
 }
 
-void storeRemoveImages(bool sd, const String &who) {
-  std::vector<String> gone;                       // la liste d'abord : plus rapide avec des centaines d'images
+std::vector<String> storeImages(bool sd, const String &who) {
+  std::vector<String> all;
   File dir = storeFs(sd).open(storePath(sd, "/s", who));
-  if (!dir) return;
-  for (File e = dir.openNextFile(); e; e = dir.openNextFile()) gone.push_back(e.path());
+  if (!dir) return all;
+  for (File e = dir.openNextFile(); e; e = dir.openNextFile()) all.push_back(e.path());
   dir.close();
-  for (const String &p : gone) storeFs(sd).remove(p);
+  return all;
+}
+
+void storeRemoveImages(bool sd, const String &who) {
+  for (const String &p : storeImages(sd, who)) storeFs(sd).remove(p);   // la liste d'abord : plus rapide avec des centaines d'images
 }
 
 void storeMark(const String &who) {
@@ -128,5 +137,31 @@ bool storeSelect(const String &who) {
   if (!storeCopy(true, storePath(true, "/c.txt", who), false, "/c.txt")) return false;
   storeMark(who);
   slot = who; active = true;
+  return true;
+}
+
+String storeShown() { return slot.length() ? slot : slotOf(storeIdentity(false, "/c.txt")); }
+
+bool storeDelete(const String &who) {
+  if (!who.length() || (LittleFS.exists("/sd.txt") && !sdReady())) return false;   // sans la microSD, il ne serait effacé qu'à moitié
+  bool shown = who == storeShown();
+  bool inMemory = who == slotOf(storeIdentity(false, "/c.txt"));
+  bool onSd = sdReady() && SD_MMC.exists(storePath(true, "/c.txt", who));
+  if (!inMemory && !onSd) return false;
+  if (onSd) {
+    for (const char *n : {"/c.txt", "/h.txt", "/c.txt.tmp", "/h.txt.tmp"}) SD_MMC.remove(storePath(true, n, who));   // c.txt d'abord : il disparaît de la liste
+    storeRemoveImages(true, who);
+    SD_MMC.rmdir(storePath(true, "/s", who));
+    SD_MMC.rmdir("/porthole/" + who);
+  }
+  if (inMemory) {
+    for (const char *n : {"/c.txt", "/h.txt", "/sd.txt"}) LittleFS.remove(n);
+    storeRemoveImages(false, "");
+  }
+  if (shown) {                                    // le premier qui reste prend sa place ; sinon la carte attend un envoi
+    slot = ""; active = false;
+    std::vector<Persona> rest = storeList();
+    if (!rest.empty()) storeSelect(rest[0].id);
+  }
   return true;
 }

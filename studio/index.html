@@ -1819,7 +1819,8 @@ function vCarte() {
     + step(2, "Brancher la carte en USB-C", `<div class="row"><select id="bp" style="min-width:280px"></select><button class="b sec" id="bpr">Chercher les ports</button></div><p class="hint">Elle n'apparaît pas ? Câble de données (pas de charge seule) ; sinon maintiens BOOT, appuie sur RESET, relâche RESET puis BOOT.</p>`)
     + step(3, "Envoyer sur la carte", `<p class="hint">Coche les personnages à envoyer. À partir de deux, ils vont tous sur la microSD ; on en change ensuite sur la carte (Réglages → Personnage). Ceux qui y sont déjà restent. Celui qui est ouvert en haut part en dernier : c'est lui que la carte affiche.</p>
       <div class="row">${S.profiles.map(p => `<label><input type="checkbox" data-send="${p.id}" ${sendList().includes(p.id) ? "checked" : ""}> ${esc(p.name)}${p.private ? " 🔒" : ""}</label>`).join("")}</div><div class="row"><button class="b" data-j="upload" ${pio ? "" : "disabled"}>Envoyer programme + compagnon</button><button class="b sec" data-j="data" ${pio ? "" : "disabled"}>Seulement le compagnon (rapide)</button><button class="b sec" data-j="compile" ${pio ? "" : "disabled"}>Seulement compiler</button><button class="b sec" data-j="bringup" ${pio ? "" : "disabled"}>Test matériel</button></div><p class="hint">La première fois : « programme + compagnon ». Un envoi dans la mémoire de la carte remplace ce qu'il y a dedans (y compris un tamagotchi, et ses images ; sa sauvegarde de partie reste dans la mémoire des réglages).</p>`)
-    + step(4, "Sur la carte", `<div class="row"><button class="b sec" data-c="i">Qui est sur la carte ?</button><button class="b sec" data-c="t">Mettre à l'heure</button><button class="b sec" data-c="c" title="Pose la carte à plat, écran vers le haut, puis clique">Calibrer (à plat)</button><button class="b sec" data-c="r">Remettre les jauges</button></div>
+    + step(4, "Personnages sur la carte", `<div class="row"><button class="b sec" id="cl" ${pio ? "" : "disabled"}>Voir les personnages</button></div><div id="cards"></div><p class="hint">« Supprimer » efface le personnage et ses jauges, pour de bon. « Sauvegarder et supprimer » le copie d'abord sur ce PC (dossier sauvegardes_carte) et garde ses jauges sur la carte pour son retour.</p>`)
+    + step(5, "Sur la carte", `<div class="row"><button class="b sec" data-c="i">Qui est sur la carte ?</button><button class="b sec" data-c="t">Mettre à l'heure</button><button class="b sec" data-c="c" title="Pose la carte à plat, écran vers le haut, puis clique">Calibrer (à plat)</button><button class="b sec" data-c="r">Remettre les jauges</button></div>
       <div class="row"><label>Déclencher <select id="ev">${opts(S.model.events.map(e => [e[0], e[1]]), "tape_douce")}</select></label><button class="b sec" id="evgo">Envoyer</button></div><div id="rep"></div><p class="hint">Calibrer apprend au compagnon où est le haut : utile pour « face contre table » et « posé à 45° ».</p>`)
     + `<div class="card"><h2>Journal</h2><div class="row"><button class="b sec s" data-j="serial" ${pio ? "" : "disabled"}>Lire le journal de la carte (15 s)</button><button class="b sec s" id="lc">Copier</button></div><div class="log" id="log">En attente…</div></div>`;
   const sel = $("#bp");
@@ -1829,6 +1830,25 @@ function vCarte() {
   const cmd = async c => { if (!port) return toast("Branche la carte puis « Chercher les ports »", true); try { const r = await api("/api/board", { port, cmd: c }); $("#rep").innerHTML = r.reply ? `<div class="msg ok">${esc(r.reply)}</div>` : `<div class="msg warn">Pas de réponse : compagnon pas encore envoyé, ou port occupé.</div>`; } catch (e) { toast(e.message, true); } };
   $("#evgo").onclick = () => cmd("e " + $("#ev").value);
   $("#lc").onclick = () => navigator.clipboard.writeText($("#log").textContent).then(() => toast("Copié"), () => toast("Copie impossible", true));
+  const showCards = async live => {
+    if (live && !port) return toast("Branche la carte puis « Chercher les ports »", true);
+    if (live) $("#cards").innerHTML = `<p class="hint">Lecture de la carte...</p>`;
+    let r; try { r = await api("/api/card", { port: live ? port : undefined }); } catch (e) { toast(e.message, true); if (live) $("#cards").innerHTML = `<div class="msg warn">${esc(e.message)}</div>`; return; }
+    if (!$("#cards")) return;
+    const btn = (a, t, v, n) => `<button class="b sec s" data-a="${a}" data-t="${esc(t)}" data-n="${esc(n || t)}">${v}</button>`;
+    $("#cards").innerHTML = (r.characters ? r.characters.length ? `<table>${r.characters.map(c => `<tr><td>${esc(c.name)}${c.shown ? ` <span class="tag">affiché</span>` : ""}</td><td class="hint">${c.where === "carte" ? "mémoire de la carte" : "microSD"}</td><td style="text-align:right">${btn("card_save", c.id, "Sauvegarder", c.name)} ${btn("card_save_delete", c.id, "Sauvegarder et supprimer", c.name)} ${btn("card_delete", c.id, "Supprimer", c.name)}</td></tr>`).join("")}</table>` : `<p class="hint">Aucun personnage sur la carte.</p>` : "")
+      + (r.backups.length ? `<p><b>Sauvegardes sur ce PC</b></p><table>${r.backups.map(f => `<tr><td>${esc(f)}</td><td style="text-align:right">${btn("card_restore", f, "Renvoyer sur la carte")}</td></tr>`).join("")}</table>` : "");
+  };
+  $("#cl").onclick = () => showCards(true); showCards(false);
+  $("#cards").onclick = async e => {
+    const { a, t, n } = e.target.dataset; if (!a) return;
+    e.stopPropagation();
+    if (!port) return toast("Branche la carte puis « Chercher les ports »", true);
+    const ask = { card_delete: `Supprimer définitivement « ${n} » de la carte, avec ses jauges ?`, card_save_delete: `Sauvegarder « ${n} » sur ce PC puis le supprimer de la carte ?`, card_restore: `Renvoyer « ${n} » sur la carte ?` }[a];
+    if (ask && !confirm(ask)) return;
+    await runJob(a, port, undefined, t);
+    showCards(true);
+  };
   $("#main").querySelectorAll("[data-send]").forEach(b => b.onchange = () => sendIds = [...$("#main").querySelectorAll("[data-send]:checked")].map(x => x.dataset.send));
   $("#main").onclick = async e => { const { j, c } = e.target.dataset; if (c) return cmd(c); if (!j) return;
     if (["upload", "data", "bringup", "serial"].includes(j) && !port) return toast("Branche la carte puis « Chercher les ports »", true);
@@ -1839,11 +1859,11 @@ function vCarte() {
     const ok = await runJob(j, j === "compile" || j === "install_pio" ? undefined : port, ids);
     if (ok && (j === "upload" || j === "data")) setTimeout(() => cmd("t"), 6000); };
 }
-async function runJob(task, p, ids) {
+async function runJob(task, p, ids, target) {
   if (jobBusy) { toast("Une tâche est déjà en cours", true); return false; } jobBusy = true; let code = 1;
   const out = t => { const l = $("#log"); if (l) { l.textContent += t; l.scrollTop = l.scrollHeight; } };
   if ($("#log")) $("#log").textContent = "";
-  try { const { job } = await api("/api/job", { task, port: p, id: D.id, ids }); let n = 0;
+  try { const { job } = await api("/api/job", { task, port: p, id: D.id, ids, target }); let n = 0;
     for (;;) { const r = await api(`/api/job?job=${job}&from=${n}`); n = r.next; if (r.lines.length) out(r.lines.join("\n") + "\n"); if (r.done) { code = r.code; toast(code === 0 ? "Terminé" : "Échec : voir le journal", code !== 0); break; } await new Promise(k => setTimeout(k, 500)); }
   } catch (e) { toast(e.message, true); out("✖ " + e.message); }
   jobBusy = false; return code === 0;

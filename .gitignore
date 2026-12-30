@@ -10,4 +10,5 @@ firmware/data_sd/
 companions/*
 !companions/generic/
 mobile/dist/
+sauvegardes_carte/
 mobile/dist-pages/

@@ -18,8 +18,11 @@ void storageInit();                 // à appeler après LittleFS.begin()
 fs::FS &storeFs(bool sd);
 String storePath(bool sd, const char *path, const String &who = storeSlot());
 File storeOpen(const char *path, const char *mode = "r");   // dans le stockage actif
-String storeIdentity(bool sd, const String &path);          // identifiant écrit dans un c.txt, "" sinon
+String storeIdentity(bool sd, const String &path, String *title = nullptr);          // identifiant écrit dans un c.txt, "" sinon
 std::vector<Persona> storeList();                           // les personnages de la microSD, par nom
+String storeShown();                                        // dossier du personnage affiché
+std::vector<String> storeImages(bool sd, const String &who);  // chemins complets de ses images
+bool storeDelete(const String &who);                         // l'efface de la carte (redémarrer si c'était l'affiché)
 bool storeSelect(const String &who);                        // en changer (redémarrer ensuite)
 void storeRemoveImages(bool sd, const String &who);
 bool storeCopy(bool fromSd, const String &from, bool toSd, const String &to);
