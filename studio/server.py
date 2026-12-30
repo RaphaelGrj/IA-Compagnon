@@ -421,7 +421,7 @@ def api_import(b):
 # Liste blanche : seul ce qui fait partie du Studio est partagé (un fichier perso posé ailleurs ne part jamais).
 PUBLIC_FILES = ["README.md", "LICENSE.md", "CLAUDE.md", ".gitignore", "requirements.txt", "Lancer-Studio.bat", "DEMARRER-ICI.txt", "lancer-studio.command",
                 "lancer-studio.sh", "firmware/platformio.ini", "firmware/partitions.csv"]
-PUBLIC_DIRS = ["docs/*.md", "docs/images/*.png", "studio/*.py", "studio/*.html", "studio/i18n.js", "studio/marionnette.js", "studio/marionnette-outils.js", "studio/lang_en.json", "studio/icons/*.png", "tools/*.py", "firmware/src/*.cpp", "firmware/src/*.h", "tests/*.py", "tests/*.cpp", "tests/*.sh", "mobile/*.py", "mobile/*.js", "mobile/*.css"]
+PUBLIC_DIRS = ["docs/*.md", "docs/images/*.png", "studio/*.py", "studio/*.html", "studio/i18n.js", "studio/marionnette.js", "studio/marionnette-outils.js", "studio/prompt-personnage.js", "studio/lang_en.json", "studio/icons/*.png", "tools/*.py", "firmware/src/*.cpp", "firmware/src/*.h", "tests/*.py", "tests/*.cpp", "tests/*.sh", "mobile/*.py", "mobile/*.js", "mobile/*.css"]
 
 
 def api_public(b):
@@ -717,7 +717,7 @@ class H(BaseHTTPRequestHandler):
             return self._send(200, (HERE / "index.html").read_text(encoding="utf-8").replace("__TOKEN__", TOKEN), "text/html; charset=utf-8")
         if u.path == "/i18n.js":
             return self._send(200, (HERE / "i18n.js").read_text(encoding="utf-8"), "text/javascript; charset=utf-8")
-        if u.path in ("/marionnette.js", "/marionnette-outils.js"):
+        if u.path in ("/marionnette.js", "/marionnette-outils.js", "/prompt-personnage.js"):
             return self._send(200, (HERE / u.path[1:]).read_text(encoding="utf-8"), "text/javascript; charset=utf-8")
         m = re.fullmatch(r"/img/([a-z][a-z0-9_]{1,19})/([a-z][a-z0-9_]{0,30})\.png", u.path)
         if m:

@@ -115,6 +115,7 @@ def build(out=HERE / "dist"):
     shutil.copy(ROOT / "studio" / "i18n.js", out / "i18n.js")
     (out / "index.html").write_text(page(), encoding="utf-8")
     shutil.copy(HERE / "backend.js", out / "backend.js")
+    shutil.copy(ROOT / "studio" / "prompt-personnage.js", out / "prompt-personnage.js")
     shutil.copy(ROOT / "studio" / "marionnette.js", out / "marionnette.js")
     shutil.copy(ROOT / "studio" / "marionnette-outils.js", out / "marionnette-outils.js")
     public = []

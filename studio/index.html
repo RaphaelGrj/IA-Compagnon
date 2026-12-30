@@ -76,6 +76,7 @@ details{border:1px solid var(--line);border-radius:12px;padding:8px 12px;margin-
 <div id="modal"><div id="side"></div></div>
 <div id="toast"></div>
 <script src="i18n.js"></script>
+<script src="prompt-personnage.js"></script>
 <script>
 const TOKEN = "__TOKEN__";
 let S = null, D = null, dirty = false, tab = "compagnons", selExpr = "neutre", ports = null, port = "", aid = 0, timer = 0, jobBusy = false;
@@ -166,6 +167,56 @@ async function importZip(file, mode, data) {
   } catch (e) { toast(e.message, true); }
 }
 
+/* ---------- Fiche de personnage (JSON écrit par une IA) ---------- */
+function applyFiche(doc, f) {                       // ne touche qu'aux textes : les images et les réglages restent
+  const ok = v => typeof v === "string" && v.trim() && v.trim() !== "...", list = v => Array.isArray(v) ? v : [];
+  const texts = v => list(v).filter(ok), lines = v => list(v).filter(x => x && ok(x.text));
+  let n = 0;
+  if (!f || typeof f !== "object" || !(f.events || f.system_prompt || f.chatter)) throw new Error("Ce n'est pas une fiche de personnage");
+  for (const k of ["name", "description", "appearance", "system_prompt"]) if (ok(f[k])) doc[k] = f[k];
+  if (/^#[0-9a-f]{6}$/i.test(f.accent || "")) doc.accent = f.accent;
+  if (f.lang === "fr" || f.lang === "en") doc.lang = f.lang;
+  if (ok(f.chat?.persona)) doc.chat = { enabled: true, persona: f.chat.persona };
+  if (list(f.levels).some(l => ok(l?.note))) doc.levels = f.levels.filter(l => l && ok(l.note)).map(l => ({ from: +l.from || 0, note: l.note }));
+  for (const [id, r] of Object.entries(doc.events)) {
+    const x = f.events?.[id], ph = lines(x?.phrases); if (!ph.length) continue;
+    if (!r.phrases.length) {                        // événement encore vierge : on prend aussi la mine, le son et le geste
+      if (doc.expressions[x.expression]) r.expression = x.expression;
+      if (S.model.sounds.some(o => [].concat(o)[0] === x.sound)) r.sound = x.sound;
+      if (S.model.moves.some(o => [].concat(o)[0] === x.move)) r.move = x.move;
+    }
+    r.phrases = ph.map(q => ({ text: q.text, level: +q.level || 0 })); n += ph.length;
+  }
+  if (lines(f.chatter).length) { doc.chatter = lines(f.chatter).map(q => ({ text: q.text, level: +q.level || 0, when: q.when || "any" })); n += doc.chatter.length; }
+  list(f.bond).forEach((b, i) => { const t = texts(b?.phrases); if (doc.bond[i] && t.length) { doc.bond[i].phrases = t; n += t.length; } });
+  list(f.reminders).forEach((r, i) => { if (doc.reminders[i] && ok(r?.text)) { doc.reminders[i].text = r.text; n++; } });
+  if (texts(f.jokes).length) { doc.jokes = texts(f.jokes); n += doc.jokes.length; }
+  const rid = list(f.riddles).filter(x => x && ok(x.q) && ok(x.a)); if (rid.length) { doc.riddles = rid.map(x => ({ q: x.q, a: x.a })); n += rid.length; }
+  for (const x of list(f.care?.items)) {
+    if (!x || !ok(x.name)) continue;
+    const it = doc.care.items.find(i => i.id === x.id);
+    if (!it) doc.care.items.push({ ...x }); else { it.name = x.name; if (ok(x.text)) it.text = x.text; }
+    if (ok(x.text)) n++;
+  }
+  for (const k of ["drunk", "high"]) if (texts(f.care?.[k]).length) { doc.care[k] = texts(f.care[k]); n += doc.care[k].length; }
+  return n;
+}
+function ficheDialog() {
+  $("#side").innerHTML = `<div class="card"><h2>Importer une fiche</h2><p class="hint">Colle ici la réponse de l'IA (le texte JSON), ou choisis le fichier. Les textes sont remplacés, les images ne changent pas.</p>
+    <textarea id="fiche" rows="12" style="width:100%" placeholder='{ "format": 1, "name": "..." }'></textarea>
+    <div class="row"><button class="b sec" id="fi-file">Choisir un fichier</button></div>
+    <div class="row"><button class="b" id="fi-go">Remplir le Studio</button><button class="b sec" id="fi-x">Annuler</button></div></div>`;
+  modal(true);
+  $("#fi-x").onclick = () => modal(false);
+  $("#fi-file").onclick = () => pickFile(async f => { $("#fiche").value = await f.text(); }, false, ".json,.txt");
+  $("#fi-go").onclick = () => {
+    const raw = $("#fiche").value, a = raw.indexOf("{"), b = raw.lastIndexOf("}");
+    let f; try { f = JSON.parse(raw.slice(a, b + 1)); } catch (e) { return toast("Texte JSON incomplet ou abîmé : redemande la réponse entière à l'IA", true); }
+    if (!confirm("Remplacer les textes actuels par ceux de la fiche ?")) return;
+    const next = structuredClone(D);
+    try { const n = applyFiche(next, f); D = next; modal(false); setDirty(); vPerso(); toast(`${n} textes remplis : vérifie puis Enregistrer`); } catch (e) { toast(e.message, true); }
+  };
+}
 /* ---------- Personnalité ---------- */
 function bindFields() {
   $("#main").oninput = $("#main").onchange = e => { const p = e.target.dataset.p; if (!p) return; const ks = p.split("."), last = ks.pop(); let o = D; for (const k of ks) o = o[k] ??= {};
@@ -174,7 +225,8 @@ function bindFields() {
 const G = [["confiance", "Confiance"], ["humeur", "Humeur"], ["evasion", "Envie d'évasion"]];
 function vPerso() {
   while (D.levels.length < 3) D.levels.push({ from: [0, 50, 80][D.levels.length], note: "" });
-  $("#main").innerHTML = `<div class="split"><div><div class="card"><h2>Identité</h2>
+  $("#main").innerHTML = `<div class="split"><div><div class="card"><h2>Remplir avec une IA</h2><div class="row"><button class="b" id="fiche-btn">📥 Importer une fiche (JSON)</button></div><p class="hint">Demande la fiche du personnage à une IA avec le prompt de l'onglet IA, puis colle sa réponse : descriptions, caractère et répliques se remplissent.</p></div>
+    <div class="card"><h2>Identité</h2>
       <div class="row"><label>Nom <input data-p="name" value="${esc(D.name)}" maxlength="30"></label><label><input type="checkbox" data-p="private" ${D.private ? "checked" : ""}> privé (usage personnel)</label></div>
       <div class="row"><label>Langue du compagnon <select data-p="lang">${opts([["fr", "Français"], ["en", "English"]], D.lang)}</select></label></div>
       <p class="hint">La langue de la carte suit celle du compagnon : menus, jeux et phrases de départ. Ce que tu as écrit toi-même reste tel quel.</p>
@@ -211,6 +263,7 @@ function vPerso() {
       <div class="row"><span style="width:130px">Bavardage</span><select data-p="talk">${opts(S.model.talk, D.talk)}</select></div><p class="hint">Réglable aussi sur la carte (appui long).</p></div>
       <div class="card"><h2>Couleurs</h2><div class="row"><label>Visage de secours <input type="color" data-p="accent" value="${D.accent}"></label></div><div class="row"><label>Fond <input type="color" data-p="background" value="${D.background}"></label></div></div></div></div>`;
   bindFields();
+  $("#fiche-btn").onclick = ficheDialog;
   $("#adddate").onclick = () => { D.dates.push({ month: new Date().getMonth() + 1, day: new Date().getDate(), label: "" }); setDirty(); vPerso(); };
   $$("[data-date]").forEach(b => b.onclick = () => { D.dates.splice(+b.dataset.date, 1); setDirty(); vPerso(); });
   $$("[data-b]").forEach(b => b.onchange = () => { D.behave[b.dataset.b] = b.checked ? 1 : 0; setDirty(); });
@@ -388,12 +441,20 @@ async function openPuppet(sheets) {
   if (!window.marionnetteLoaded) await new Promise((ok, ko) => { const s = document.createElement("script"); s.src = S.model.phone ? "marionnette.js" : "/marionnette.js"; s.onload = () => ok(window.marionnetteLoaded = true); s.onerror = ko; document.body.append(s); });
   await Marionnette.open(sheets).catch(err => toast(err.message, true));
 }
+function fichePrompt() {                                         // la zone « À REMPLIR » reprend ce que le Studio sait déjà
+  const set = (s, k, v) => s.replace(new RegExp(`^(${k} +: ).*$`, "m"), (m, a) => a + v);
+  let s = window.FICHE_PROMPT || "";
+  s = set(s, "PERSONNAGE", D.name);
+  if (D.appearance.trim()) s = set(s, "APPARENCE", D.appearance.replace(/\s+/g, " ").trim());
+  return set(set(s, "LANGUE", D.lang === "en" ? "anglais" : "français"), "USAGE", D.private ? "privé" : "partagé");
+}
 function vIA() {
   const imp = S.model.views[D.view], list = Object.keys(D.expressions).filter(n => imp[n]).sort((a, b) => imp[a] - imp[b]);
   if (!list.includes(iaAnim)) iaAnim = list[0];
   const total = list.reduce((s, n) => s + D.expressions[n].frames.length, 0), ess = list.filter(n => imp[n] === 1).reduce((s, n) => s + D.expressions[n].frames.length, 0);
   const box = (title, text, rows = 8) => `<div class="card"><div class="row"><h2 style="margin:0;flex:1">${title}</h2><button class="b" data-copy>Copier</button></div><textarea rows="${rows}" readonly>${esc(text)}</textarea></div>`;
-  $("#main").innerHTML = `<div class="card"><h2>Générer les sprites avec une IA</h2>
+  $("#main").innerHTML = `<div class="card"><div class="row"><h2 style="margin:0;flex:1">Nouveau personnage : tous ses textes</h2><button class="b" data-copy>Copier</button></div><p class="hint">Complète la zone « À REMPLIR » au début, copie le tout dans ton IA, puis colle sa réponse dans l'onglet Personnalité → « Importer une fiche (JSON) ».</p><textarea rows="12">${esc(fichePrompt())}</textarea></div>
+    <div class="card"><h2>Générer les sprites avec une IA</h2>
       <div class="row"><label>Mode <select id="iv">${opts(VIEWS, D.view)}</select></label><label>Style <select id="is">${opts(Object.entries(STYLE).map(([k, v]) => [k, v.fr]), D.style)}</select></label>
       <label>Langue des prompts <select id="il">${opts([["en", "Anglais (conseillé)"], ["fr", "Français"]], iaLang)}</select></label><label>Fond <select id="ib">${opts([["#FF00FF", "Magenta"], ["#00FF00", "Vert"], ["#FFFFFF", "Blanc"]], iaBg)}</select></label></div>
       <textarea id="ap" rows="3" placeholder="Apparence du personnage (facultatif si tu joins une image de référence) : forme, couleurs, tenue…">${esc(D.appearance)}</textarea>
