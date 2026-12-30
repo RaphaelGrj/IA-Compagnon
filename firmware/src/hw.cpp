@@ -224,6 +224,14 @@ void powerInit() {
   int g = rd(0x18); if (g >= 0) pwr(0x18, g | 0x08);      // jauge de batterie
   powerPoll(true);
 }
+// Coupure par le PMU : on rallume avec le bouton PWR. Si la carte reste alimentée (câble, pas de PMU),
+// sommeil profond, dont le bouton BOOT la sort.
+void powerOff() {
+  digitalWrite(PIN_PA_EN, LOW);
+  if (hasPmu) { int v = rd(0x10); if (v >= 0) pwr(0x10, v | 0x01); delay(1500); }
+  esp_sleep_enable_ext0_wakeup(GPIO_NUM_0, 0);
+  esp_deep_sleep_start();
+}
 void powerPoll(bool force) {
   uint32_t now = millis();
   if (!hasPmu || (!force && now - lastPoll < 10000)) return;

@@ -206,6 +206,8 @@ Pour ajouter des entités ou changer le compagnon, le bouton « Seulement le com
 
 **Plusieurs personnages** (microSD) : coche-les à l'étape 3, puis change-en sur la carte (Réglages → Personnage). À l'étape 4, « Voir les personnages » permet de les sauvegarder sur le PC (dossier `sauvegardes_carte`), de les supprimer ou de les renvoyer.
 
+**Éteindre** : Réglages → Éteindre, puis un second appui pour confirmer. On rallume avec le bouton PWR.
+
 L'envoi remplace ce qu'il y a sur la carte.
 
 **Mettre à jour le programme** : sur la carte, Réglages → À propos → « Mettre à jour » (Wi-Fi). La langue de la carte (français ou anglais) suit celle du compagnon.

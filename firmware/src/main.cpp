@@ -690,6 +690,7 @@ static const char *volumeName(int i) {
   return (gEnglish ? EN_ : FR)[i];
 }
 static std::string sleepName() { return SLEEPS[sleepIdx] ? std::to_string(SLEEPS[sleepIdx]) + " min" : TR("jamais", "never"); }
+static uint32_t offAsked = 0;                              // « Éteindre » : un second appui confirme
 static std::vector<Persona> persos;                        // lus sur la microSD à l'ouverture des réglages
 // Celui qui est affiché ("" : sa carte microSD manque, on peut le recharger).
 static String shownSlot() { return storeSlot().length() ? (sdActive() ? storeSlot() : String()) : slotOf(comp.id.c_str()); }
@@ -733,6 +734,8 @@ static std::vector<Bubble> bubbles() {
     if (persos.size() > 8) r.push_back({TR("Suite ", "More ") + std::to_string(part + 1) + "/" + std::to_string((persos.size() + per - 1) / per), "", "suite", nullptr, nullptr, "»", false, -1});
   } else if (page == P_SETTINGS) {
     if (persos.size() > (shownSlot().length() ? 1u : 0u)) r.push_back({TR("Personnage", "Character"), "", "persos", nullptr, nullptr, "@", false, -1});
+    bool sure = offAsked && millis() - offAsked < 5000;
+    r.push_back({sure ? TR("Confirmer ?", "Sure?") : TR("Éteindre", "Power off"), "", "eteindre", nullptr, nullptr, "off", sure, -1});
     add(TR("Lumière ", "Light ") + std::to_string(bright), "m_lumiere", "lumiere");
     add(std::string(TR("Son ", "Sound ")) + volumeName(volume), "m_son", "son");
     add(TR("Veille ", "Sleep ") + sleepName(), "m_veille", "veille");
@@ -1105,7 +1108,18 @@ static void menuTap(int x, int y) {
   if (act == "objet") give(*b.care);
   else if (act == "suite") { part++; menuSince = millis(); }
   else if (act == "jauges") open(P_GAUGES);
-  else if (act == "reglages") { part = 0; open(P_SETTINGS); }
+  else if (act == "reglages") { part = 0; offAsked = 0; open(P_SETTINGS); }
+  else if (act == "eteindre") {
+    if (!offAsked || millis() - offAsked >= 5000) { offAsked = menuSince = millis(); soundPlay("bip", volume); }
+    else {
+      if (moodDirty) saveMood();
+      saveLog(); prefs.putInt("pas", steps); prefs.putInt("pasJ", stepDay);
+      netStop();
+      showStatus(TR("Au revoir !", "Bye!")); soundPlay("ronron", volume); delay(1500);
+      setScreen(false);
+      powerOff();
+    }
+  }
   else if (act == "dormir") { if (asleep) wakeUp(); else fallAsleep(); }
   else if (act == "parler") {
     menu = false;

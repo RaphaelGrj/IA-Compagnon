@@ -5,6 +5,7 @@
 Dans le Studio et le code source ; pas encore essayé sur la carte, ni dans l'installation depuis le navigateur.
 
 - **Plusieurs personnages sur la microSD** : chacun a son dossier, un envoi l'ajoute aux autres, et on en change sur la carte (Réglages → Personnage). Jauges et complicité restent propres à chacun ; les réglages de la carte suivent.
+- **Éteindre** : bouton dans les réglages de la carte, à confirmer d'un second appui.
 - **Personnages de la carte** : dans l'onglet Carte du Studio PC, voir ceux qui y sont, les sauvegarder sur le PC, les supprimer et les renvoyer.
 - **Envoi de plusieurs personnages** : dans l'onglet Carte du Studio PC, coche ceux à envoyer ; ils partent à la suite sur la microSD.
 - **Nouveau personnage avec une IA** : prompt à copier dans l'onglet IA, puis bouton « Importer une fiche (JSON) » dans Personnalité ; les textes se remplissent, les images ne changent pas.

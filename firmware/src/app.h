@@ -15,6 +15,7 @@ extern Arduino_Canvas *canvas;
 struct Power { bool present = false, battery = false, usb = false, charging = false; int pct = -1; };
 extern Power gPow;
 void powerInit();
+void powerOff();                                          // coupe l'appareil ; ne revient pas
 void powerPoll(bool force = false);
 void audioInit();
 void soundPlay(const std::string &name, int volume);   // volume 0 (muet) à 5 (très fort)

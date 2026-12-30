@@ -296,7 +296,11 @@ void drawBubble(const Spot &at, const std::string &icon, const char *mark, const
   int r = (int)(44 * (0.5f + 0.5f * grow));
   canvas->fillCircle(at.x, at.y, r, lit ? (uint16_t)((accent >> 1) & 0x7BEF) : RGB565(30, 30, 40));   // allumé : bulle teintée
   canvas->drawCircle(at.x, at.y, r, lit ? RGB565_WHITE : accent); canvas->drawCircle(at.x, at.y, r - 1, lit ? RGB565_WHITE : accent);
-  if (mark && *mark) { canvas->setFont(u8g2_font_logisoso32_tf); canvas->setTextColor(RGB565_WHITE); canvas->setCursor(at.x - width(mark) / 2, at.y + 16); canvas->print(mark); }
+  if (mark && !strcmp(mark, "off")) {                  // symbole marche / arrêt
+    canvas->fillArc(at.x, at.y, 19, 15, 300, 360, RGB565_WHITE); canvas->fillArc(at.x, at.y, 19, 15, 0, 240, RGB565_WHITE);
+    canvas->fillRoundRect(at.x - 2, at.y - 23, 5, 22, 2, RGB565_WHITE);
+  }
+  else if (mark && *mark) { canvas->setFont(u8g2_font_logisoso32_tf); canvas->setTextColor(RGB565_WHITE); canvas->setCursor(at.x - width(mark) / 2, at.y + 16); canvas->print(mark); }
   else if (icon.empty() || !drawIcon(icon, at.x, at.y, (int)(58 * grow) + 1)) {
     std::string first = label.substr(0, label.size() > 1 && (label[0] & 0x80) ? 2 : 1);
     drawCenteredAt(first.c_str(), at.x, at.y + 9, RGB565_WHITE);
