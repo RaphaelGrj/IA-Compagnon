@@ -1,6 +1,6 @@
 // Studio Compagnon — © 2026 RaphaelGrj - R-Bot. Tous droits réservés (voir LICENSE.md).
 // Réception de fichiers envoyés par le téléphone (Wi-Fi) ou par le Studio (câble USB).
-//   paquet complet : remplace le compagnon
+//   paquet complet : remplace le compagnon (sur la microSD : seulement celui du même nom)
 //   mise à jour    : commence par /sync.txt (identifiant puis fichiers à garder) ; seuls les changements arrivent
 //   réglages seuls : /h.txt
 //   microSD        : le paquet commence par /sd.txt ; les fichiers vont sur la carte microSD
@@ -13,80 +13,94 @@
 static CpkReader reader;
 static bool failed = false, started = false;
 
-// Efface un compagnon (texte et images) d'un des deux stockages.
-static void removeImages(bool sd) {
-  std::vector<String> gone;                       // la liste d'abord : plus rapide avec des centaines d'images
-  File dir = storeFs(sd).open(storePath(sd, "/s"));
-  if (!dir) return;
-  for (File e = dir.openNextFile(); e; e = dir.openNextFile()) gone.push_back(e.path());
-  dir.close();
-  for (const String &p : gone) storeFs(sd).remove(p);
-}
-static bool copyFile(bool fromSd, const char *path) {       // de la microSD vers la mémoire de la carte
-  File in = storeFs(fromSd).open(storePath(fromSd, path), "r");
-  if (!in) return false;
-  File out = LittleFS.open(path, "w");
-  if (!out) return false;
-  static uint8_t buf[1024];
-  for (int n; (n = in.read(buf, sizeof buf)) > 0;) if (out.write(buf, n) != (size_t)n) return false;
-  return true;
-}
-
 struct FsSink : CpkSink {
   File f;
-  std::string name, keep;
+  std::string name, keep, mark;
+  String who;                                     // dossier visé sur la microSD
   bool wiped = false, sync = false, inKeep = false, inMark = false, first = true, sd = false, noCard = false, content = false;
-  void reset() { if (f) f.close(); keep.clear(); wiped = sync = inKeep = inMark = sd = noCard = content = false; first = true; }
-  void folders() { if (sd) storeFs(true).mkdir("/porthole"); storeFs(sd).mkdir(storePath(sd, "/s")); }
-  void wipe() {                                   // l'ancien compagnon n'est effacé que si le paquet est valide
-    storeFs(sd).remove(storePath(sd, "/c.txt"));
-    removeImages(sd);
+  void reset() { if (f) f.close(); keep.clear(); mark.clear(); who = ""; wiped = sync = inKeep = inMark = sd = noCard = content = false; first = true; }
+  // Dossier : le nom envoyé avec /sd.txt ; un ancien envoi (« 1 ») le donne dans /sync.txt, sinon celui qui est installé.
+  void aim() {
+    if (!sd || who.length()) return;
+    if (mark.size() >= 2 && mark.size() <= 16 && mark.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789_") == std::string::npos) who = mark.c_str();
+    else if (sync) who = slotOf(keep.substr(0, keep.find('\n')).c_str());
+    else who = "_nouveau";
+  }
+  void folders() {
+    if (sd) { storeFs(true).mkdir("/porthole"); storeFs(true).mkdir("/porthole/" + who); }
+    storeFs(sd).mkdir(storePath(sd, "/s", who));
+  }
+  void wipe() {                                   // son ancienne version n'est effacée que si le paquet est valide
+    storeFs(sd).remove(storePath(sd, "/c.txt", who));
+    storeRemoveImages(sd, who);
     folders();
     wiped = true;
   }
   bool open(const std::string &n, uint32_t size) override {
     name = n; inKeep = n == "/sync.txt"; inMark = n == "/sd.txt";
-    if (inMark) {                                   // toujours en premier : les fichiers vont sur la microSD
-      if (!first || sync || size > 16) return false;
+    if (inMark) {                                   // avant les fichiers : ils vont sur la microSD
+      if (content || size > 32) return false;
       if (!sdReady()) { noCard = true; return false; }
-      sd = true; return true;
+      mark.clear(); sd = true; return true;
     }
     if (inKeep) { if (!first || size > 8000) return false; sync = true; first = false; return true; }
-    if (first && n == "/h.txt") sd = sdActive();    // réglages seuls : là où est le compagnon
+    if (first && n == "/h.txt" && !sd) { sd = sdActive(); who = storeSlot(); }   // réglages seuls : là où est le personnage
     first = false;
+    aim();
     if (n != "/h.txt") content = true;
     if (!sync && !wiped && n != "/h.txt") wipe();
     if (!sd && LittleFS.totalBytes() - LittleFS.usedBytes() < size + 8192) return false;
     folders();
-    f = storeFs(sd).open(storePath(sd, n.c_str()) + ".tmp", "w");   // l'ancien fichier reste entier tant que le nouveau n'est pas arrivé
+    f = storeFs(sd).open(storePath(sd, n.c_str(), who) + ".tmp", "w");   // l'ancien fichier reste entier tant que le nouveau n'est pas arrivé
     return (bool)f;
   }
   bool write(const uint8_t *d, size_t n) override {
-    if (inMark) return true;
+    if (inMark) { mark.append((const char *)d, n); return true; }
     if (inKeep) { keep.append((const char *)d, n); return true; }
     return f.write(d, n) == n;
   }
   bool close() override {
     if (inMark || inKeep) return true;
     f.close();
-    String path = storePath(sd, name.c_str());
+    String path = storePath(sd, name.c_str(), who);
     storeFs(sd).remove(path);
     return storeFs(sd).rename(path + ".tmp", path);
   }
-  // Envoi réussi : la mémoire de la carte note où est le compagnon.
+  // Envoi réussi : la mémoire de la carte note quel personnage afficher.
   bool commit() {
+    aim();
+    if (sync && !complete()) {                    // il manque des images : un autre personnage n'apparaît pas à moitié
+      if (sd && who != storeSlot()) storeFs(true).remove(storePath(true, "/c.txt", who));
+      return false;
+    }
     if (sync) prune();
-    if (!sd) { if (content) LittleFS.remove("/sd.txt"); return true; }
-    if (!content) { copyFile(true, "/h.txt"); return true; }
-    File m = LittleFS.open("/sd.txt", "w"); if (!m) return false; m.print("1"); m.close();
-    removeImages(false);                            // libère la mémoire de la carte
+    if (!sd) { if (content) storeMark(""); return true; }
+    if (!content) { storeCopy(true, storePath(true, "/h.txt", who), false, "/h.txt"); return true; }
+    String right = slotOf(storeIdentity(true, storePath(true, "/c.txt", who)));   // ancien envoi : le dossier prend son vrai nom
+    if (right.length() && right != who) {
+      storeFs(true).remove(storePath(true, "/c.txt", right)); storeFs(true).remove(storePath(true, "/h.txt", right));
+      storeRemoveImages(true, right);
+      storeFs(true).rmdir(storePath(true, "/s", right)); storeFs(true).rmdir("/porthole/" + right);
+      if (storeFs(true).rename("/porthole/" + who, "/porthole/" + right)) who = right;
+    }
+    if (!storeKeepInternal(who)) return false;
+    storeMark(who);
+    storeRemoveImages(false, "");                   // libère la mémoire de la carte
     LittleFS.remove("/h.txt");
-    copyFile(true, "/h.txt");
-    return copyFile(true, "/c.txt");                // garde sa personnalité si la microSD est retirée
+    storeCopy(true, storePath(true, "/h.txt", who), false, "/h.txt");
+    return storeCopy(true, storePath(true, "/c.txt", who), false, "/c.txt");   // garde sa personnalité si la microSD est retirée
+  }
+  bool complete() {                               // mise à jour : tout ce qui est annoncé doit être là
+    for (size_t a = 0, b; a < keep.size(); a = b + 1) {
+      b = keep.find('\n', a); if (b == std::string::npos) b = keep.size();
+      std::string line = keep.substr(a, b - a);
+      if (line.rfind("/s/", 0) == 0 && !storeFs(sd).exists(storePath(sd, line.c_str(), who))) return false;
+    }
+    return true;
   }
   void prune() {                                  // mise à jour réussie : on retire les images qui n'existent plus
     std::vector<String> gone;
-    File dir = storeFs(sd).open(storePath(sd, "/s"));
+    File dir = storeFs(sd).open(storePath(sd, "/s", who));
     for (File e = dir.openNextFile(); e; e = dir.openNextFile())
       if (!keptBy(keep, std::string("/s/") + e.name())) gone.push_back(e.path());
     for (const String &p : gone) storeFs(sd).remove(p);

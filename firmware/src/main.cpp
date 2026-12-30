@@ -668,7 +668,7 @@ static bool longPress() {
 }
 
 // ---------- menu caché (appui long) : bulles rondes, comme sur une montre ----------
-enum { P_ROOT, P_LIST, P_GAUGES, P_SETTINGS, P_ADJUST, P_HOME, P_TIMER, P_PLACES, P_DIAG, P_ABOUT, P_TOOLS, P_ALARM, P_PHONE, P_MUSIC, P_PHACT, P_REPLY };
+enum { P_ROOT, P_LIST, P_GAUGES, P_SETTINGS, P_ADJUST, P_HOME, P_TIMER, P_PLACES, P_DIAG, P_ABOUT, P_TOOLS, P_ALARM, P_PHONE, P_MUSIC, P_PHACT, P_REPLY, P_PERSOS };
 enum { A_LIGHT, A_SOUND, A_SLEEP };
 static int page = P_ROOT, part = 0, adjusting = A_LIGHT;
 static uint32_t menuSince = 0;                              // les bulles grossissent à l'ouverture de chaque page
@@ -690,7 +690,18 @@ static const char *volumeName(int i) {
   return (gEnglish ? EN_ : FR)[i];
 }
 static std::string sleepName() { return SLEEPS[sleepIdx] ? std::to_string(SLEEPS[sleepIdx]) + " min" : TR("jamais", "never"); }
-static void open(int p) { page = p; menuSince = millis(); }
+static std::vector<Persona> persos;                        // lus sur la microSD à l'ouverture des réglages
+// Celui qui est affiché ("" : sa carte microSD manque, on peut le recharger).
+static String shownSlot() { return storeSlot().length() ? (sdActive() ? storeSlot() : String()) : slotOf(comp.id.c_str()); }
+static void open(int p) {
+  page = p; menuSince = millis();
+  if (p != P_SETTINGS && p != P_PERSOS) return;
+  persos = storeList();
+  if (persos.empty() || storeSlot().length()) return;       // celui de la mémoire de la carte figure aussi dans la liste
+  String mine = slotOf(comp.id.c_str());
+  for (const Persona &q : persos) if (q.id == mine) return;
+  persos.insert(persos.begin(), {mine, comp.name.c_str()});
+}
 
 static std::vector<Bubble> bubbles() {
   std::vector<Bubble> r;
@@ -711,7 +722,17 @@ static std::vector<Bubble> bubbles() {
     if (part * per >= list.size()) part = 0;
     for (size_t i = part * per; i < list.size() && i < (part + 1) * per; i++) r.push_back({list[i]->name, "i_" + list[i]->id, "objet", list[i], nullptr, "", false, -1});
     if (list.size() > 8) r.push_back({TR("Suite ", "More ") + std::to_string(part + 1) + "/" + std::to_string((list.size() + per - 1) / per), "", "suite", nullptr, nullptr, "»", false, -1});
+  } else if (page == P_PERSOS) {                           // huit personnages par page ; au-delà, sept et « Suite »
+    size_t per = persos.size() > 8 ? 7 : 8;
+    if (part * per >= persos.size()) part = 0;
+    for (size_t i = part * per; i < persos.size() && i < (part + 1) * per; i++) {
+      std::string n = persos[i].name.c_str();
+      size_t len = 1; while (len < n.size() && (n[len] & 0xC0) == 0x80) len++;       // première lettre, accent compris
+      r.push_back({n, "", "perso", nullptr, nullptr, n.substr(0, len), persos[i].id == shownSlot(), (int)i});
+    }
+    if (persos.size() > 8) r.push_back({TR("Suite ", "More ") + std::to_string(part + 1) + "/" + std::to_string((persos.size() + per - 1) / per), "", "suite", nullptr, nullptr, "»", false, -1});
   } else if (page == P_SETTINGS) {
+    if (persos.size() > (shownSlot().length() ? 1u : 0u)) r.push_back({TR("Personnage", "Character"), "", "persos", nullptr, nullptr, "@", false, -1});
     add(TR("Lumière ", "Light ") + std::to_string(bright), "m_lumiere", "lumiere");
     add(std::string(TR("Son ", "Sound ")) + volumeName(volume), "m_son", "son");
     add(TR("Veille ", "Sleep ") + sleepName(), "m_veille", "veille");
@@ -1062,7 +1083,7 @@ static void adjust(int way) {
 static void menuTap(int x, int y) {
   if (page == P_GAUGES) { open(P_ROOT); return; }
   if (y > 408 && abs(x - 233) < 75) {                     // la pastille du bas : Fermer ou Retour
-    if (page == P_ROOT || page == P_REPLY) menu = false; else open(page == P_MUSIC || page == P_PHACT ? P_PHONE : page == P_ADJUST || page == P_PLACES || page == P_DIAG || page == P_ABOUT ? P_SETTINGS : page == P_TIMER || page == P_ALARM || page == P_PHONE ? P_TOOLS : P_ROOT);
+    if (page == P_ROOT || page == P_REPLY) menu = false; else open(page == P_MUSIC || page == P_PHACT ? P_PHONE : page == P_ADJUST || page == P_PERSOS || page == P_PLACES || page == P_DIAG || page == P_ABOUT ? P_SETTINGS : page == P_TIMER || page == P_ALARM || page == P_PHONE ? P_TOOLS : P_ROOT);
     return;
   }
   if (page == P_TIMER && !timer.running && !focus.running && abs(y - 96) < 26 && abs(x - 233) < 100) {
@@ -1134,6 +1155,15 @@ static void menuTap(int x, int y) {
   else if (act == "entite") { if (*haService(comp.entities[b.entity].id)) { netHomeCall(b.entity); soundPlay("bip", volume); } }
   else if (act == "wifi") netToggle();
   else if (act == "costume") { int next = (costumeChoice() + 1) % 4; prefs.putInt("costume", next); prefs.putInt("costStu", comp.behave.costume); soundPlay("bip", volume); menuSince = millis(); }
+  else if (act == "persos") { part = 0; open(P_PERSOS); }
+  else if (act == "perso") {
+    if (b.entity < 0 || b.entity >= (int)persos.size() || aiBusy()) return;
+    if (persos[b.entity].id == shownSlot()) { menu = false; return; }
+    if (moodDirty) saveMood();
+    netStop();
+    if (storeSelect(persos[b.entity].id)) { showStatus(TR("J'arrive !", "Coming!")); delay(1200); ESP.restart(); }
+    menu = false; say(TR("Je n'arrive pas à changer.", "I can't switch."), "tristes", millis()); screenUntil = millis() + 8000;
+  }
   else if (act == "lieux") open(P_PLACES);
   else if (act == "diag") open(P_DIAG);
   else if (act == "apropos") open(P_ABOUT);
@@ -1378,6 +1408,26 @@ static void splash() {
   while (t < SPLASH_MS) { t = millis() - start; splashDraw(canvas->getFramebuffer(), W, t); canvas->flush(); delay(1); }
 }
 
+// Les réglages de la carte (son, lumière, téléphone, maison, voiture...) suivent d'un personnage à l'autre ;
+// les jauges, la complicité et les souvenirs restent propres à chacun.
+static void followSettings(const std::string &now) {
+  Preferences card; card.begin("_carte", false);
+  String last = card.getString("dernier", "");
+  if (last.length() && last != now.c_str()) {
+    Preferences old; old.begin(last.c_str(), true);
+    static uint8_t buf[512];
+    for (const char *k : {"up", "maison", "auto"}) { size_t n = old.getBytesLength(k); if (n && n <= sizeof buf && old.getBytes(k, buf, n) == n) prefs.putBytes(k, buf, n); }
+    for (const char *k : {"vol2", "bright2", "veille", "minut"}) if (old.isKey(k)) prefs.putUChar(k, old.getUChar(k));
+    for (const char *k : {"tel", "telTxt", "telOubli", "telGps", "buste"}) if (old.isKey(k)) prefs.putBool(k, old.getBool(k));
+    if (old.isKey("telPin")) prefs.putUInt("telPin", old.getUInt("telPin"));
+    if (old.isKey("telZone")) prefs.putInt("telZone", old.getInt("telZone"));
+    if (old.isKey("mots")) prefs.putString("mots", old.getString("mots"));
+    old.end();
+  }
+  card.putString("dernier", now.c_str());
+  card.end();
+}
+
 void setup() {
   Serial.setRxBufferSize(8192);
   Serial.begin(115200);
@@ -1404,6 +1454,7 @@ void setup() {
   if (text.empty() || !companionParse(text, comp)) { setScreen(true); splash(); receiveMode(false, longPress, setClock); }   // pas encore de compagnon
 
   prefs.begin(comp.id.substr(0, 15).c_str(), false);
+  followSettings(comp.id.substr(0, 15));
   for (int i = 0; i < 3; i++) mood.g[i] = comp.start[i];
   Mood saved;
   if (prefs.getBytes("mood", &saved, sizeof saved) == sizeof saved) mood = saved;

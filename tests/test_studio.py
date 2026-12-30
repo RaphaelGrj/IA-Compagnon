@@ -81,6 +81,12 @@ def main():
                 self.got += b; self.out.append(b"OK\n")
                 if len(self.got) == self.total: self.out.append(b"FINI ok\n")
             def readline(self): return self.out.pop(0) if self.out else b""
+        other = next(d.name for d in server.COMP.iterdir() if (d / "companion.json").is_file() and d.name != pid)
+        real, server.valid_port = server.valid_port, lambda p: p            # pas de carte pendant les tests
+        steps = server.task_steps("data", "COM3", pid, [other, pid])          # plusieurs cochés : un seul envoi, sur la microSD
+        assert len(steps) == 1 and steps[0][-3:] == ["COM3", other, pid] and steps[0][1].endswith("send_usb.py")
+        server.valid_port = real
+        assert (build_device.build(other, server.COMP.parent, tmp / "other", sd=True) / "c.txt").is_file()
         card = Card()
         assert send_usb.send(card, data) == "FINI ok" and card.got == data
         (server.pdir(pid) / "companion.json").write_text(json.dumps(doc), encoding="utf-8")

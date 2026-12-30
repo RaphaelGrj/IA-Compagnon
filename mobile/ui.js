@@ -22,9 +22,9 @@ function vCarte() {
     try {
       msg("#ur", false, "Lecture de la carte…");
       const got = await (await board("/fichiers")).json();
-      const p = await api("/api/pack", { id: D.id, have: got.fichiers });
-      if (got.id && got.id !== D.id && !confirm(`La carte a « ${got.id} ». La remplacer par « ${D.id} » ?`)) return $("#ur").innerHTML = "";
-      msg("#ur", false, `Envoi de ${p.changed} fichier(s)…`);
+      const p = await api("/api/pack", { id: D.id, have: got.id === D.id ? got.fichiers : undefined });   // un autre : tout part
+      if (got.id && got.id !== D.id && !confirm(D.sd ? `La carte affiche « ${got.id} ». Envoyer « ${D.id} » ? Sur la microSD, il s'ajoute aux autres.` : `La carte a « ${got.id} ». La remplacer par « ${D.id} » ?`)) return $("#ur").innerHTML = "";
+      msg("#ur", false, `Envoi de ${p.changed ?? p.images} fichier(s)…`);
       const form = new FormData(); form.append("cpk", await (await fetch(p.data)).blob(), "maj.cpk");
       msg("#ur", true, await (await board("/sync", { method: "POST", body: form })).text());
     } catch (e) { msg("#ur", false, e.message); }

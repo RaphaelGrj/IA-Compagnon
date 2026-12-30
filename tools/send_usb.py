@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # Studio Compagnon — © 2026 RaphaelGrj - R-Bot. Tous droits réservés (voir LICENSE.md).
-"""Envoie un compagnon sur la carte microSD de la carte, par le câble USB. Usage : send_usb.py PORT IDENTIFIANT
+"""Envoie un compagnon sur la carte microSD de la carte, par le câble USB. Usage : send_usb.py PORT IDENTIFIANT [IDENTIFIANT...]
 La microSD reste dans la carte : le programme de la carte reçoit les fichiers et les y écrit."""
 import struct, sys, time
 from pathlib import Path
@@ -14,7 +14,8 @@ BLOCK = 4096
 
 def pack(folder):
     """Paquet CPK1. /sd.txt en premier (destination), /c.txt en dernier : un envoi coupé ne laisse pas un compagnon à moitié."""
-    files = [("/sd.txt", b"1")]
+    line = next((l for l in (folder / "c.txt").read_text(encoding="utf-8").split("\n") if l.startswith("I\t")), "I\t1")
+    files = [("/sd.txt", line.split("\t")[1][:16].encode())]           # son dossier sur la microSD
     files += [("/s/" + f.name, f.read_bytes()) for f in sorted((folder / "s").glob("*.spr"))]
     files += [("/" + n, (folder / n).read_bytes()) for n in ("h.txt", "c.txt") if (folder / n).stat().st_size]
     return b"CPK1" + b"".join(bytes([len(n)]) + n.encode() + struct.pack("<I", len(d)) + d for n, d in files) + b"\0"
@@ -51,15 +52,10 @@ def send(s, data):
     return line
 
 
-def main():
-    try:
-        import serial
-    except ImportError:
-        sys.exit("pyserial est introuvable : il s'installe avec PlatformIO (python -m pip install platformio)")
-    port, pid = sys.argv[1], sys.argv[2]
-    data = pack(build_device.build(pid))
-    s, ready, end = None, False, time.time() + 45          # la carte redémarre peut-être : on patiente
-    while time.time() < end and not ready:
+def wait_card(port, serial):
+    """Ouvre le port et attend que la carte réponde (elle redémarre peut-être : on patiente)."""
+    s, end = None, time.time() + 45
+    while time.time() < end:
         try:
             if s is None:
                 s = serial.Serial()
@@ -67,17 +63,32 @@ def main():
                 s.dtr = s.rts = False
                 s.open()
             s.write(b"i\n")
-            ready = expect(s, "COMPAGNON ", 1.5).startswith("COMPAGNON ")
+            if expect(s, "COMPAGNON ", 1.5).startswith("COMPAGNON "):
+                return s
         except OSError:
             s = None
             time.sleep(0.5)
-    if not ready:
-        sys.exit("La carte ne répond pas sur %s (câble, port occupé, ou programme pas encore envoyé)." % port)
-    print("Envoi de %.2f Mo sur la microSD..." % (len(data) / 1048576), flush=True)
-    line = send(s, data)
-    s.close()
-    if line != "FINI ok":
-        sys.exit("Échec : " + (line[5:] or "la carte n'a pas confirmé") + ". Vérifie que la microSD est en place (format FAT32).")
+    sys.exit("La carte ne répond pas sur %s (câble, port occupé, ou programme pas encore envoyé)." % port)
+
+
+def main():
+    try:
+        import serial
+    except ImportError:
+        sys.exit("pyserial est introuvable : il s'installe avec PlatformIO (python -m pip install platformio)")
+    port, pids = sys.argv[1], sys.argv[2:]
+    # Tout est préparé avant d'envoyer : une erreur dans un personnage n'arrête pas l'envoi à moitié.
+    # À plusieurs, ils vont forcément sur la microSD (la mémoire de la carte n'en garde qu'un).
+    packs = [(pid, pack(build_device.build(pid, sd=len(pids) > 1 or None))) for pid in pids]
+    for i, (pid, data) in enumerate(packs):
+        if i:
+            time.sleep(5)          # la carte redémarre après chaque personnage
+        s = wait_card(port, serial)
+        print("Envoi de %s (%d/%d) : %.2f Mo sur la microSD..." % (pid, i + 1, len(packs), len(data) / 1048576), flush=True)
+        line = send(s, data)
+        s.close()
+        if line != "FINI ok":
+            sys.exit("Échec pour %s : %s. Vérifie que la microSD est en place (format FAT32)." % (pid, line[5:] or "la carte n'a pas confirmé"))
     print("Reçu : la carte redémarre.")
 
 

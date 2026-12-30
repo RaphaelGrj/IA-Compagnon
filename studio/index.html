@@ -296,7 +296,7 @@ function vImages() {
       ${!animated() ? "" : `<p class="hint">${Object.keys(S.seq || {}).length} animation(s) fluides · ${Object.values(S.seq || {}).reduce((t, f) => t + f.length, 0)} images</p><div>${Object.entries(S.seq || {}).map(([n, f]) => `<span class="tag">${esc(L(n))} ${f.length}</span> `).join("")}</div>
       <div class="row">${D.render === "rig" ? `<button class="b" id="puppet">🎭 Atelier marionnette</button><button class="b sec" id="sheets">Importer les planches</button>` : `<button class="b" id="seqimp">Importer les séquences 3D (.zip)</button>`}<button class="b sec" id="seqdel" ${Object.keys(S.seq || {}).length ? "" : "disabled"}>Effacer les séquences</button></div>`}</div>
     <div class="card"><h2>Où ranger les images</h2><div class="row"><button class="b ${D.sd ? "sec" : ""}" data-store="0" ${animated() ? "disabled" : ""}>Mémoire de la carte</button><button class="b ${D.sd ? "" : "sec"}" data-store="1">Carte microSD</button></div>
-      <p class="hint">${D.sd ? S.model.phone ? "Les images partent sur la microSD, sans être réduites. La carte doit d'abord avoir reçu le nouveau programme depuis le Studio PC, avec une microSD (format FAT32) en place. Ensuite, envoie en Wi-Fi depuis l'onglet Carte." : "Les images partent sur la microSD, sans être réduites. Glisse une microSD (format FAT32) dans la carte, puis onglet Carte : « Envoyer programme + compagnon » la première fois. La microSD reste dans la carte pendant l'envoi." : "Les images sont dans la mémoire de la carte : rien à ajouter, mais la place est limitée."}</p></div>
+      <p class="hint">${D.sd ? S.model.phone ? "Les images partent sur la microSD, sans être réduites. La carte doit d'abord avoir reçu le nouveau programme depuis le Studio PC, avec une microSD (format FAT32) en place. Ensuite, envoie en Wi-Fi depuis l'onglet Carte." : "Les images partent sur la microSD, sans être réduites. Glisse une microSD (format FAT32) dans la carte, puis onglet Carte : « Envoyer programme + compagnon » la première fois. La microSD reste dans la carte pendant l'envoi." : "Les images sont dans la mémoire de la carte : rien à ajouter, mais la place est limitée."}</p>${D.sd ? `<p class="hint">Sur la microSD, chaque personnage envoyé s'ajoute aux autres : on en change sur la carte, menu Réglages → Personnage.</p>` : ""}</div>
     <div class="card"><h2>Images à fournir</h2><div class="bar"><i style="width:${Math.round(100 * done / ess.length)}%"></i></div>
       <p class="hint">${done}/${ess.length} animations indispensables · ${all.reduce((t, n) => t + D.expressions[n].frames.filter(has).length, 0)}/${all.reduce((t, n) => t + D.expressions[n].frames.length, 0)} images au total · ${S.budget.sd ? "microSD" : "carte"} : ${(S.budget.used / 1048576).toFixed(1)} Mo${S.budget.sd ? "" : ` sur ${(S.budget.total / 1048576).toFixed(1)} Mo`}${!S.budget.sd && S.budget.used > S.budget.total ? " (ça dépasse : les images du personnage seront un peu réduites à l'envoi, tes fichiers ne changent pas)" : ""}.<br>
       ${{ visage: "Même taille et même cadrage pour toutes.", portrait: "Toutes dans un cadre de même taille (ex. 1000 × 1000), buste coupé au bord du bas.", corps: "Toutes dans un cadre de même taille (ex. 1000 × 1000), les pieds au bord du bas, le personnage au centre." }[D.view]} Fond transparent ou uni. Une seule image suffit pour commencer une animation ; la série complète la rend fluide.</p>
@@ -1810,11 +1810,15 @@ function vEssai() {
 }
 
 /* ---------- Carte ---------- */
+let sendIds = null;                       // personnages cochés pour l'envoi (null : celui qui est ouvert)
+// Les cochés qui existent encore ; celui qui est ouvert part en dernier : c'est lui que la carte affiche.
+const sendList = () => S.profiles.map(p => p.id).filter(id => (sendIds || [D.id]).includes(id)).sort((a, b) => (a === D.id) - (b === D.id));
 function vCarte() {
   const pio = !!S.tools.pio, step = (n, t, b) => `<div class="card"><h2><span class="tag">${n}</span> ${t}</h2>${b}</div>`;
   $("#main").innerHTML = step(1, "Outil d'envoi (PlatformIO)", pio ? `<div class="msg ok">PlatformIO est installé.</div><p class="hint">La première compilation télécharge la chaîne ESP32 (quelques centaines de Mo, 5 à 10 minutes).</p>` : `<div class="msg warn">PlatformIO n'est pas installé.</div><button class="b" data-j="install_pio">Installer PlatformIO</button><p class="hint">Puis relance le Studio.</p>`)
     + step(2, "Brancher la carte en USB-C", `<div class="row"><select id="bp" style="min-width:280px"></select><button class="b sec" id="bpr">Chercher les ports</button></div><p class="hint">Elle n'apparaît pas ? Câble de données (pas de charge seule) ; sinon maintiens BOOT, appuie sur RESET, relâche RESET puis BOOT.</p>`)
-    + step(3, `Envoyer « ${esc(D.name)} »`, `<div class="row"><button class="b" data-j="upload" ${pio ? "" : "disabled"}>Envoyer programme + compagnon</button><button class="b sec" data-j="data" ${pio ? "" : "disabled"}>Seulement le compagnon (rapide)</button><button class="b sec" data-j="compile" ${pio ? "" : "disabled"}>Seulement compiler</button><button class="b sec" data-j="bringup" ${pio ? "" : "disabled"}>Test matériel</button></div><p class="hint">La première fois : « programme + compagnon ». L'envoi remplace ce qu'il y a sur la carte (y compris un tamagotchi, et ses images ; sa sauvegarde de partie reste dans la mémoire des réglages).</p>`)
+    + step(3, "Envoyer sur la carte", `<p class="hint">Coche les personnages à envoyer. À partir de deux, ils vont tous sur la microSD ; on en change ensuite sur la carte (Réglages → Personnage). Ceux qui y sont déjà restent. Celui qui est ouvert en haut part en dernier : c'est lui que la carte affiche.</p>
+      <div class="row">${S.profiles.map(p => `<label><input type="checkbox" data-send="${p.id}" ${sendList().includes(p.id) ? "checked" : ""}> ${esc(p.name)}${p.private ? " 🔒" : ""}</label>`).join("")}</div><div class="row"><button class="b" data-j="upload" ${pio ? "" : "disabled"}>Envoyer programme + compagnon</button><button class="b sec" data-j="data" ${pio ? "" : "disabled"}>Seulement le compagnon (rapide)</button><button class="b sec" data-j="compile" ${pio ? "" : "disabled"}>Seulement compiler</button><button class="b sec" data-j="bringup" ${pio ? "" : "disabled"}>Test matériel</button></div><p class="hint">La première fois : « programme + compagnon ». Un envoi dans la mémoire de la carte remplace ce qu'il y a dedans (y compris un tamagotchi, et ses images ; sa sauvegarde de partie reste dans la mémoire des réglages).</p>`)
     + step(4, "Sur la carte", `<div class="row"><button class="b sec" data-c="i">Qui est sur la carte ?</button><button class="b sec" data-c="t">Mettre à l'heure</button><button class="b sec" data-c="c" title="Pose la carte à plat, écran vers le haut, puis clique">Calibrer (à plat)</button><button class="b sec" data-c="r">Remettre les jauges</button></div>
       <div class="row"><label>Déclencher <select id="ev">${opts(S.model.events.map(e => [e[0], e[1]]), "tape_douce")}</select></label><button class="b sec" id="evgo">Envoyer</button></div><div id="rep"></div><p class="hint">Calibrer apprend au compagnon où est le haut : utile pour « face contre table » et « posé à 45° ».</p>`)
     + `<div class="card"><h2>Journal</h2><div class="row"><button class="b sec s" data-j="serial" ${pio ? "" : "disabled"}>Lire le journal de la carte (15 s)</button><button class="b sec s" id="lc">Copier</button></div><div class="log" id="log">En attente…</div></div>`;
@@ -1825,18 +1829,21 @@ function vCarte() {
   const cmd = async c => { if (!port) return toast("Branche la carte puis « Chercher les ports »", true); try { const r = await api("/api/board", { port, cmd: c }); $("#rep").innerHTML = r.reply ? `<div class="msg ok">${esc(r.reply)}</div>` : `<div class="msg warn">Pas de réponse : compagnon pas encore envoyé, ou port occupé.</div>`; } catch (e) { toast(e.message, true); } };
   $("#evgo").onclick = () => cmd("e " + $("#ev").value);
   $("#lc").onclick = () => navigator.clipboard.writeText($("#log").textContent).then(() => toast("Copié"), () => toast("Copie impossible", true));
+  $("#main").querySelectorAll("[data-send]").forEach(b => b.onchange = () => sendIds = [...$("#main").querySelectorAll("[data-send]:checked")].map(x => x.dataset.send));
   $("#main").onclick = async e => { const { j, c } = e.target.dataset; if (c) return cmd(c); if (!j) return;
     if (["upload", "data", "bringup", "serial"].includes(j) && !port) return toast("Branche la carte puis « Chercher les ports »", true);
     if (["upload", "data", "compile"].includes(j) && !await save()) return;
+    const ids = ["upload", "data"].includes(j) ? sendList() : undefined;
+    if (ids && !ids.length) return toast("Coche au moins un personnage", true);
     if (["upload", "data", "bringup"].includes(j) && !confirm("Envoyer sur la carte ?\nNe débranche pas pendant l'envoi.")) return;
-    const ok = await runJob(j, j === "compile" || j === "install_pio" ? undefined : port);
+    const ok = await runJob(j, j === "compile" || j === "install_pio" ? undefined : port, ids);
     if (ok && (j === "upload" || j === "data")) setTimeout(() => cmd("t"), 6000); };
 }
-async function runJob(task, p) {
+async function runJob(task, p, ids) {
   if (jobBusy) { toast("Une tâche est déjà en cours", true); return false; } jobBusy = true; let code = 1;
   const out = t => { const l = $("#log"); if (l) { l.textContent += t; l.scrollTop = l.scrollHeight; } };
   if ($("#log")) $("#log").textContent = "";
-  try { const { job } = await api("/api/job", { task, port: p, id: D.id }); let n = 0;
+  try { const { job } = await api("/api/job", { task, port: p, id: D.id, ids }); let n = 0;
     for (;;) { const r = await api(`/api/job?job=${job}&from=${n}`); n = r.next; if (r.lines.length) out(r.lines.join("\n") + "\n"); if (r.done) { code = r.code; toast(code === 0 ? "Terminé" : "Échec : voir le journal", code !== 0); break; } await new Promise(k => setTimeout(k, 500)); }
   } catch (e) { toast(e.message, true); out("✖ " + e.message); }
   jobBusy = false; return code === 0;

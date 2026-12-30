@@ -4,6 +4,8 @@
 
 Dans le Studio et le code source ; pas encore essayé sur la carte, ni dans l'installation depuis le navigateur.
 
+- **Plusieurs personnages sur la microSD** : chacun a son dossier, un envoi l'ajoute aux autres, et on en change sur la carte (Réglages → Personnage). Jauges et complicité restent propres à chacun ; les réglages de la carte suivent.
+- **Envoi de plusieurs personnages** : dans l'onglet Carte du Studio PC, coche ceux à envoyer ; ils partent à la suite sur la microSD.
 - **Nouveau personnage avec une IA** : prompt à copier dans l'onglet IA, puis bouton « Importer une fiche (JSON) » dans Personnalité ; les textes se remplissent, les images ne changent pas.
 - **Import des planches** : un seul écran dans l'atelier marionnette, pour plusieurs planches à la fois, avec aperçu nommé case par case, colonnes et lignes préremplies et tolérance du fond.
 - **Portrait à la demande** : avec un compagnon en corps entier, Réglages → Portrait sur la carte zoome sur la tête et les épaules, sans repasser par le Studio.

@@ -498,13 +498,13 @@ async function devicePack(id, settings, have) {
   }
   files.push(["/h.txt", enc(homeFile(c))]);
   files.push(["/c.txt", enc(deviceFile(c, new Set(used), zoom * side / base))]);    // en dernier : un envoi coupé ne laisse pas un compagnon à moitié
-  if (c.sd) files.unshift(["/sd.txt", enc("1")]);        // en premier : la carte range tout sur la microSD
+  if (c.sd) files.unshift(["/sd.txt", enc(c.id.slice(0, 16))]);   // en premier : la carte range tout dans son dossier de la microSD
   if (have && ("/sd.txt" in have) !== c.sd) have = null;   // le rangement change : tout repart
   const total = files.reduce((t, f) => t + f[1].length, 0);
   if (have) {                          // mise à jour : seulement ce que la carte n'a pas, et la liste de ce qu'il faut garder
-    const changed = files.filter(([n, d]) => n === "/sd.txt" || have[n] !== crc32(d));
+    const head = files.filter(([n]) => n === "/sd.txt"), changed = files.filter(([n, d]) => n !== "/sd.txt" && have[n] !== crc32(d));
     const keep = enc(c.id + "\n" + files.map(f => f[0]).join("\n"));
-    return { name: `maj-${c.id}.cpk`, blob: cpk([["/sync.txt", keep], ...changed]), images: changed.filter(f => f[0].startsWith("/s/")).length, size: changed.reduce((t, f) => t + f[1].length, 0), changed: changed.length };
+    return { name: `maj-${c.id}.cpk`, blob: cpk([...head, ["/sync.txt", keep], ...changed]), images: changed.filter(f => f[0].startsWith("/s/")).length, size: changed.reduce((t, f) => t + f[1].length, 0), changed: head.length + changed.length };
   }
   return { name: `compagnon-${c.id}.cpk`, blob: cpk(files), images: used.length + extra, size: total };
 }

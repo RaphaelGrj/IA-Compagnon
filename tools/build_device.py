@@ -36,11 +36,13 @@ def pack(im):
     return struct.pack("<6H", cw, ch, x, y, *part.size) + rgb.astype("<u2").tobytes() + np.array(q, dtype=np.uint8).tobytes() + nib.tobytes()
 
 
-def build(pid, root=ROOT, out=None, lang=None):
+def build(pid, root=ROOT, out=None, lang=None, sd=None):
     if not model.ID_RE.match(pid):
         raise SystemExit("identifiant invalide")
     src = root / "companions" / pid
     d = json.loads((src / "companion.json").read_text(encoding="utf-8"))
+    if sd:                                              # envoi à plusieurs : tout va sur la microSD
+        d = dict(d, sd=True)
     c = model.normalize(dict(d, lang=lang) if lang else d)
     out = out or root / "firmware" / ("data_sd" if c["sd"] else "data")
     shutil.rmtree(out, ignore_errors=True)

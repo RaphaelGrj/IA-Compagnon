@@ -584,7 +584,12 @@ def api_ports(b):
     return {"ports": list_ports()}
 
 
-def task_steps(task, port, pid):
+def task_steps(task, port, pid, ids=None):
+    ids = list(dict.fromkeys(ids or []))
+    for i in ids:
+        pdir(i)                      # chaque personnage coché doit exister
+    if len(ids) == 1:
+        pid = ids[0]
     build = [sys.executable, str(ROOT / "tools/build_device.py"), pid]
     pt = ["--upload-port", valid_port(port)] if port else []
     if task == "install_pio":
@@ -593,8 +598,8 @@ def task_steps(task, port, pid):
         return [build, pio_cmd("run", "-e", "compagnon")]
     if task in ("upload", "data"):
         program = [pio_cmd("run", "-e", "compagnon", "-t", "upload", *pt)] if task == "upload" else []
-        if load(pid).get("sd"):          # microSD : le programme de la carte reçoit les fichiers par le câble
-            return [*program, [sys.executable, str(ROOT / "tools/send_usb.py"), valid_port(port), pid]]
+        if len(ids) > 1 or load(pid).get("sd"):          # microSD : le programme de la carte reçoit les fichiers par le câble
+            return [*program, [sys.executable, str(ROOT / "tools/send_usb.py"), valid_port(port), *(ids if len(ids) > 1 else [pid])]]
         return [build, *program, pio_cmd("run", "-e", "compagnon", "-t", "uploadfs", *pt)]
     if task == "bringup":
         return [pio_cmd("run", "-e", "bringup", "-t", "upload", *pt)]
@@ -627,7 +632,7 @@ def run_job(job, steps):
 def api_job(b):
     if busy():
         raise ValueError("une tâche est déjà en cours")
-    steps = task_steps(b["task"], b.get("port"), pdir(b.get("id") or active()).name)
+    steps = task_steps(b["task"], b.get("port"), pdir(b.get("id") or active()).name, b.get("ids"))
     jid = secrets.token_hex(4)
     JOBS[jid] = {"lines": [], "done": False, "code": None}
     threading.Thread(target=run_job, args=(JOBS[jid], steps), daemon=True).start()
