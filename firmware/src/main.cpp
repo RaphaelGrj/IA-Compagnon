@@ -39,6 +39,13 @@ static uint32_t napUntil = 0;          // somme : on l'a bercé
 static bool sulking = false;           // il boude : on l'a oublié trop longtemps
 static uint32_t lastCare = 0;          // dernier geste envers lui
 static uint32_t danceUntil = 0;        // il entend de la musique
+static bool zen = false;               // mode zen : il bouge et parle beaucoup moins
+static bool wantDance(uint32_t now) {  // une petite danse de 6 s, puis pas avant cinq minutes
+  static uint32_t last = 0;
+  if (zen || (last && now - last < 300000u)) return false;
+  last = now; danceUntil = now + 6000;
+  return true;
+}
 static uint32_t sleptAt = 0;           // début du « Dormir », pour les rêves
 static struct { int index = -1, count = 0; uint32_t at = 0; } nag;   // rappel en attente de deux tapes
 static ReminderState remindState[8];
@@ -134,6 +141,9 @@ static const int SLEEPS[] = {0, 1, 2, 3, 5, 10, 15, 30, 60};      // veille apr�
 static const int SLEEP_COUNT = sizeof SLEEPS / sizeof *SLEEPS;
 static bool asleep = false;                                       // « Dormir » : ne pas déranger
 static const char *const TALKS[] = {"discret", "normal", "bavard"};
+static Routine vie;                       // son occupation du moment
+static int offer = 0;                  // ce qu'il propose : deux tapes pour dire oui
+static uint32_t offerUntil = 0;
 
 static std::string shownExpr = "neutre", shownText;
 static std::string shownMove = "immobile";
@@ -537,7 +547,7 @@ static void handlePhone(uint32_t now) {
     return;
   }
   if (asleep) { inbox.clear(); return; }
-  if (playing && comp.behave.dance && screenOn && !sulking && !(focus.running && !focus.rest)) danceUntil = now + 1000;
+  if (playing && comp.behave.dance && screenOn && !sulking && !(focus.running && !focus.rest)) wantDance(now);
   if (phoneBusy(now)) return;
   if (const PhoneEvent *e = agenda.due(localNow())) {
     long long left = (e->at - localNow() + 59) / 60;
@@ -739,6 +749,7 @@ static std::vector<Bubble> bubbles() {
     add(TR("Lumière ", "Light ") + std::to_string(bright), "m_lumiere", "lumiere");
     add(std::string(TR("Son ", "Sound ")) + volumeName(volume), "m_son", "son");
     add(TR("Veille ", "Sleep ") + sleepName(), "m_veille", "veille");
+    r.push_back({"Zen", "", "zen", nullptr, nullptr, "Z", zen, -1});                   // allumé : il se fait discret
     add(TALKS[talk], "m_bavardage", "bavardage");
     if (comp.view == "corps") r.push_back({"Portrait", "", "cadrage", nullptr, nullptr, "P", bustOn, -1});     // allumé : tête et épaules
     add("Wi-Fi", "m_wifi", "wifi");
@@ -1164,6 +1175,7 @@ static void menuTap(int x, int y) {
   else if (act == "lancer") { startTimer(timer.minutes); menu = false; say((TR("C'est parti : ", "Here we go: ") + durationText(timer.minutes) + " !").c_str(), "concentres", millis()); soundPlay("chirp", volume); screenUntil = millis() + 8000; }
   else if (act == "arreter") { timer.stop(); menuSince = millis(); soundPlay("bip", volume); }
   else if (act == "cadrage") { bustOn = !bustOn; prefs.putBool("buste", bustOn); soundPlay("bip", volume); menuSince = millis(); }
+  else if (act == "zen") { zen = !zen; prefs.putBool("zen", zen); vie = Routine(); offer = 0; nextChatter = millis() + chatterDelayMs("discret"); soundPlay("bip", volume); menuSince = millis(); }
   else if (act == "bavardage") { talk = (talk + 1) % 3; prefs.putUChar("talk", talk); }
   else if (act == "maison") { part = 0; open(P_HOME); }
   else if (act == "entite") { if (*haService(comp.entities[b.entity].id)) { netHomeCall(b.entity); soundPlay("bip", volume); } }
@@ -1201,6 +1213,20 @@ static bool reunion(uint32_t now) {
   shownMove = "approche"; shownUntil = now + 6000; screenUntil = now + 12000;
   soundPlay("chirp", volume);
   return true;
+}
+
+// Il a proposé quelque chose et on a tapé deux fois : c'est oui.
+static void acceptOffer(uint32_t now) {
+  int k = offer;
+  offer = 0; shownUntil = 0; lastCare = now; closer(1);
+  if (k == 2) telling(joke(), "content", now);
+  else if (k == 3) telling(riddle(now), "concentres", now);
+  else if (k == 4 || k == 5) { listCat = k == 4 ? "manger" : "boire"; part = 0; menu = true; open(P_LIST); }
+  else {
+    std::vector<const Care *> games;
+    for (const Care &c : comp.care) if (c.cat == "jeu") { int g = gameByName(c.game); if (g && g != GAME_PARROT && g != GAME_SEEK) games.push_back(&c); }
+    if (!games.empty()) give(*games[esp_random() % games.size()]);
+  }
 }
 
 // ---------- tactile : double tape, tapes répétées, caresse, appui long ----------
@@ -1265,6 +1291,7 @@ static void handleTouch(uint32_t now) {
       else if ((int32_t)(replyUntil - now) > 0 && !asleep && phoneLinked()) { replyUntil = 0; shownUntil = 0; menu = true; open(P_REPLY); }
       else if (sulking && !asleep) { say("Hmpf.", "fronces", now); soundPlay("grogne", volume); }
       else if (nag.index >= 0) { nag.index = -1; say(TR("C'est noté, bravo !", "Noted, well done!"), "content", now); shownMove = "saute"; soundPlay("chirp", volume); closer(1); }
+      else if (offer && (int32_t)(offerUntil - now) > 0 && !asleep) acceptOffer(now);
       else if (!asleep && playMessage(now)) {}
       else if (!asleep && giveNote(now)) {}
       else if (tellNow(now)) {}
@@ -1357,8 +1384,10 @@ static void handleSound(uint32_t now) {
   if (level >= 0) micNow = level;
   beat.level = comp.behave.dance;
   if (beat.feed(level, now) && comp.behave.dance && screenOn && !asleep && !sulking && (int32_t)(napUntil - now) <= 0 && !(focus.running && !focus.rest)) {
-    if ((int32_t)(danceUntil - now) <= 0 && (int32_t)(now - shownUntil) > 0) say(TR("Oh, de la musique !", "Oh, music!"), "content", now);
-    danceUntil = now + 4000; screenUntil = now + 8000;
+    if (wantDance(now)) {
+      if ((int32_t)(now - shownUntil) > 0) say(TR("Oh, de la musique !", "Oh, music!"), "content", now);
+      screenUntil = now + 8000;
+    }
   }
   int ev = ears.feed(level, now);
   if ((int32_t)(danceUntil - now) > 0) return;             // il danse : la musique n'est pas un « bruit fort »
@@ -1494,6 +1523,7 @@ void setup() {
   netNotes(noteKeep);
   voiceWaiting = LittleFS.exists(VOICE_FILE);
   if (prefs.getBytes("souv", &old, sizeof old) == sizeof old) { memo = old; memo.meal[23] = memo.game[23] = 0; }
+  zen = prefs.getBool("zen", false);
   talk = prefs.getUChar("talk", comp.talk == "bavard" ? 2 : comp.talk == "discret" ? 0 : 1) % 3;
   bustOn = prefs.getBool("buste", false);
 
@@ -1678,8 +1708,8 @@ void loop() {
     int sky = weatherEvent(weatherNow());
     if (sky >= 0 && !asleep && screenOn && !menu && now - lastEventAt > 20000 && (sky != skyEvent || now - skyAt > 10800000u)) { skyEvent = sky; skyAt = now; trigger(sky, false); }
     uint32_t wait = ignoreDelayMs(TALKS[talk]);
-    if (now - lastActivity > wait && now - lastIgnore > wait) { lastIgnore = now; trigger(EV_ignore_longtemps, false); }
-    if (screenOn && now - lastEscape > 120000) {          // une envie de s'évader de temps en temps
+    if (!zen && now - lastActivity > wait && now - lastIgnore > wait) { lastIgnore = now; trigger(EV_ignore_longtemps, false); }
+    if (screenOn && !zen && now - lastEscape > 600000) {          // une envie de s'évader de temps en temps
       lastEscape = now;
       if ((int)(esp_random() % 400) < mood.g[2]) trigger(EV_tentative_evasion, false);
     }
@@ -1717,16 +1747,14 @@ void loop() {
       nextChatter = now + 6000 + esp_random() % 6000;
       tipsy = stateLine(); say(tipsy.c_str(), restExpr(needs, now), now);
     } else {
-      nextChatter = now + chatterDelayMs(TALKS[talk]);
-      const char *need = needs.faim >= 80 ? TR("J'ai une de ces faims...", "I'm so hungry...") : needs.soif >= 80 ? TR("J'ai soif !", "I'm thirsty!") : nullptr;
+      const char *need = needLine(needs);
+      int chat = zen ? 0 : talk;
+      nextChatter = now + (need && chat ? min<uint32_t>(chatterDelayMs(TALKS[chat]), 360000u) : chatterDelayMs(TALKS[chat]));
       int tier = bond.level() - 1;                      // 0 à 4 : niveaux débloqués
       if (!need && season && esp_random() % 4 == 0) say(seasonLine(season, esp_random()), "content", now);
       else if (!need && !comp.jokes.empty() && esp_random() % 10 == 0) { say(joke().c_str(), "content", now); shownUntil = now + 8000; }
       else if (!need && !comp.riddles.empty() && esp_random() % 14 == 0) { say(riddle(now).c_str(), "concentres", now); shownUntil = riddleAt + 500; }
-      else if (!need && comp.behave.routine && esp_random() % 3 == 0) {   // une petite occupation, selon l'heure
-        Activity a = activityFor(hourNow, esp_random());
-        say(a.line, a.expression, now); shownMove = a.move; shownUntil = now + 6000;
-      } else if (!need && tier > 0 && esp_random() % 3 == 0) {  // une habitude de complice : phrase et geste
+      else if (!need && !zen && tier > 0 && esp_random() % 3 == 0) {  // une habitude de complice : phrase et geste
         const Companion::Tier &h = comp.bond[esp_random() % tier];
         if (!h.lines.empty()) { say(h.lines[esp_random() % h.lines.size()].c_str(), h.expression, now); shownMove = h.move; }
       } else {
@@ -1745,12 +1773,27 @@ void loop() {
       say(game.text.c_str(), "content", now); soundPlay("melodie", volume); game = Game();
     }
   }
+  // sa vie derrière l'écran : quand rien d'autre ne l'occupe
+  static Living living;
+  bool libre = !zen && comp.behave.routine && !asleep && !napping && !working && !dancing && !sulking && !aiBusy() && !game.kind && !alarmSince && !recording && !findUntil && !needs.drunk && !needs.high;
+  if (libre) {
+    int have = 2 * !comp.jokes.empty() + 4 * !comp.riddles.empty();
+    for (const Care &c : comp.care) if (c.cat == "jeu") { int k = gameByName(c.game); if (k && k != GAME_PARROT && k != GAME_SEEK) have |= 1; }
+    living = lifeStep(vie, now, hourNow, restLevel(hourNow, needs), needKind(needs), talk, have, esp_random());
+    if (living.arrive && (int32_t)(now - shownUntil) > 0 && !riddleAt) {
+      say(living.line, living.expression, now); shownMove = living.move;
+      if (living.offer) { offer = living.offer; offerUntil = now + 20000; shownUntil = now + 12000; }
+    }
+  }
   bool reacting = (int32_t)(shownUntil - now) > 0;
   const char *state = restExpr(needs, now);
-  std::string e = asleep ? "endormi" : reacting ? shownExpr : state ? state : "neutre";
+  std::string e = asleep ? "endormi" : reacting ? shownExpr : state ? state : libre && living.expression ? living.expression : "neutre";
   bool late = hourNow >= 23 || (hourNow >= 0 && hourNow < 6);
-  if (e == "neutre" && !reacting && late && now / 7000 % 3 == 0) e = "mi_clos";      // tard : les paupières tombent
+  if (e == "neutre" && !reacting && late && now % 40000 < 2000) e = "mi_clos";      // tard : un bâillement de temps en temps
+  if (e == "neutre" && !reacting && needLine(needs) && now % 45000 < 3000) e = "tristes";   // il réclame : ça se voit
   stage = Stage();
+  stage.rest = asleep ? 0 : restLevel(hourNow, needs);
+  if (libre) { stage.alive = true; stage.w = {comp.view == "portrait" ? living.x * 0.15f : comp.view == "visage" ? 0 : living.x, living.walking && comp.view == "corps", living.left, living.pose}; }
   int dress = costumeFor(costumeChoice(), season);
   if (!asleep && !game.kind && e == "neutre" && dress) {     // déguisement, si le compagnon en a un
     const char *costume = dress == SEASON_XMAS ? "noel" : "halloween";
@@ -1793,10 +1836,10 @@ void loop() {
   }
   canvas->fillScreen(comp.bg);
   if (!asleep && !game.kind) { Weather w = weatherNow(); if (w.known) drawSky(w.sky, now); }
-  bool hop = !asleep && !reacting && !game.kind && needs.boost == BOOST_ENERGIE && now % 3000 < 900;    // surexcité : il sautille
+  bool hop = !asleep && !reacting && !game.kind && needs.boost == BOOST_ENERGIE && now % 10000 < 900;    // surexcité : il sautille
   static const char *const STEPS[] = {"saute", "tourne", "salut", "secoue"};
   if (dancing && !napping && !asleep && !game.kind) drawFace(comp, e, now, STEPS[now / 2000 % 4], now % 2000, true);
-  else drawFace(comp, e, now, hop ? "saute" : shownMove, hop ? now % 3000 : now - shownFrom, hop || (reacting && !(shownExpr == "neutre" && shownMove == "immobile")));
+  else drawFace(comp, e, now, hop ? "saute" : shownMove, hop ? now % 10000 : now - shownFrom, hop || (reacting && !(shownExpr == "neutre" && shownMove == "immobile")));
   if (!game.kind && !asleep) drawAmbiance(comp, e, now);
   if (!game.kind && !asleep) drawSeason(season, now);
   if ((int32_t)(partyUntil - now) > 0) drawConfetti(now);

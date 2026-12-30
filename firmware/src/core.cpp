@@ -288,7 +288,7 @@ const char *pickChatter(Companion &c, int hour, int trust, uint32_t rnd) {
   for (size_t i = 0; i < c.chatter.size(); i++) { const Line &l = c.chatter[i]; if (l.level <= trust && (l.when == "any" || l.when == now)) ok.push_back((int)i); }
   return pick(c.chatter, ok, c.lastChatter, rnd);
 }
-uint32_t chatterDelayMs(const std::string &talk) { return talk == "bavard" ? 90000u : talk == "discret" ? 900000u : 300000u; }
+uint32_t chatterDelayMs(const std::string &talk) { return talk == "bavard" ? 240000u : talk == "discret" ? 1800000u : 600000u; }
 uint32_t ignoreDelayMs(const std::string &talk) { return talk == "bavard" ? 600000u : talk == "discret" ? 3600000u : 1500000u; }
 
 static float dot(const float *a, const float *b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
@@ -525,18 +525,17 @@ const char *weatherName(int sky) {
 
 static uint32_t mix(uint32_t k) { uint32_t h = k * 2654435761u; h ^= h >> 15; h *= 2246822519u; return h ^ (h >> 13); }
 
+// Au repos il est calme : il respire, cligne, jette parfois un coup d'œil. Rien d'autre.
 Life lifeAt(uint32_t now) {
-  float t = now / 1000.0f, breath = sinf(t * 1.8f);
+  float t = now / 1000.0f, breath = sinf(t * 1.4f);
   Life l;
-  l.sy = 1 + 0.028f * breath; l.sx = 1 - 0.012f * breath;
-  l.dx = (int)lroundf(6 * sinf(t * 0.43f) + 2 * sinf(t * 1.7f));
-  l.dy = (int)lroundf(-2 * breath + 2 * sinf(t * 0.9f));
-  uint32_t h = mix(now / 4000), p = now % 4000, o = 400 + h % 3200;
-  l.blink = (p >= o && p < o + 140) || (h % 5 == 0 && p >= o + 260 && p < o + 400);
-  uint32_t r = mix(now / 7000 + 1000), q = now % 7000, from = 1500 + r % 3500;
-  l.glance = (q >= from && q < from + 900 + (r >> 8) % 600) ? ((r >> 20) & 1 ? 1 : -1) : 0;
-  int j = (int)(now % 17000) - (int)(3000 + mix(now / 17000 + 2000) % 10000);
-  if (j >= 0 && j < 420) { float k = sinf(3.14159265f * j / 420); l.dy -= (int)lroundf(16 * k); l.sy += 0.04f * k; l.sx -= 0.02f * k; }
+  l.sy = 1 + 0.022f * breath; l.sx = 1 - 0.01f * breath;
+  l.dx = (int)lroundf(2 * sinf(t * 0.21f));
+  l.dy = (int)lroundf(-2 * breath);
+  uint32_t h = mix(now / 5000), p = now % 5000, o = 500 + h % 4000;
+  l.blink = (p >= o && p < o + 140) || (h % 6 == 0 && p >= o + 260 && p < o + 400);
+  uint32_t r = mix(now / 18000 + 1000), q = now % 18000, from = 3000 + r % 9000;
+  l.glance = (r % 3 && q >= from && q < from + 1500 + (r >> 8) % 1000) ? ((r >> 20) & 1 ? 1 : -1) : 0;
   return l;
 }
 
@@ -546,24 +545,107 @@ float fadeAt(uint32_t since, uint32_t ms) {
   return p > ms - win ? (p - (ms - win)) / win : 0;
 }
 
-static float wanderPos(uint32_t k) { return (float)(int)(mix(k + 5000) % 201) - 100; }
+// Sa vie au fil de la journée, par « moments » de deux minutes et demie : il reste là où il est, parfois assis,
+// et change de place une fois sur deux au début d'un moment. rest : 0 en forme, 1 il s'assoit, 2 il se couche.
+static float wanderPos(uint32_t k) { return (float)(int)(mix(k / 2 + 5000) % 181) - 90; }
 
-Wander wanderAt(const std::string &view, uint32_t now) {
+Wander wanderAt(const std::string &view, uint32_t now, int rest) {
   Wander w = {0, false, false, ""};
   if (view == "visage") return w;
-  uint32_t k = now / 9000, p = now % 9000, r = mix(k + 6000) % 8;
-  if (view == "portrait") {                 // le buste se balance ; de temps en temps un geste
-    float t = now / 1000.0f;
-    w.x = 16 * sinf(t * 0.31f) + 6 * sinf(t * 0.83f);
-    if (p > 5000 && p < 7200) w.act = r == 5 ? "salut" : r == 7 ? "toque" : r == 4 ? "approche" : "";
-    return w;
-  }
-  float from = wanderPos(k - 1), to = wanderPos(k), d = to - from, dur = fabsf(d) * 1000 / 55;
+  if (view == "portrait") { w.x = 5 * sinf(now / 1000.0f * 0.2f); return w; }   // le buste bouge à peine
+  uint32_t k = now / MOMENT_MS, p = now % MOMENT_MS;
+  float from = wanderPos(k ? k - 1 : 0), to = wanderPos(k), d = to - from, dur = fabsf(d) * 1000 / 55;
   if (p < dur) { w.x = from + d * p / dur; w.walking = true; w.left = d < 0; return w; }
   w.x = to;
-  w.act = r == 4 ? "assis" : r == 5 ? "salut" : r == 6 ? "saute" : r == 7 ? "toque" : "";
-  if ((w.act == "saute" || w.act == "salut") && p > dur + 1800) w.act = "";
+  w.act = rest >= 2 ? "couche" : rest == 1 || mix(k + 6000) % 4 == 0 ? "assis" : "";
   return w;
+}
+const char *needLine(const Needs &n) {
+  return n.faim >= 75 ? TR("J'ai faim... tu me donnes à manger ?", "I'm hungry... will you feed me?")
+       : n.soif >= 75 ? TR("J'ai soif. Tu m'offres à boire ?", "I'm thirsty. A drink, please?")
+       : n.bonheur <= 30 ? TR("Je m'ennuie. Tu joues avec moi ?", "I'm bored. Play with me?") : nullptr;
+}
+int restLevel(int hour, const Needs &n) { return hour >= 23 || (hour >= 0 && hour < 6) ? 2 : needLine(n) || hour >= 21 ? 1 : 0; }
+
+struct Scene { int x, seconds, when; const char *expression, *move, *pose, *start, *end; };
+static const Scene SCENES[] = {
+  {88, 20, 7, "content", "immobile", "", TR("Je fais le tour de mon écran.", "Touring my screen."), TR("Voilà. C'est vite fait.", "Done. That was quick.")},
+  {0, 25, 7, "content", "toque", "", TR("Toc toc... elle est épaisse, cette vitre.", "Knock knock... thick glass, this."), TR("Rien à faire, elle tient.", "No luck, it holds.")},
+  {90, 25, 7, "cherchent", "immobile", "", TR("Qu'est-ce qu'il y a, après le bord ?", "What's past the edge?"), TR("Du noir. Beaucoup de noir.", "Black. Lots of black.")},
+  {-90, 25, 7, "regard_gauche", "immobile", "", TR("Il doit bien y avoir une sortie par là.", "There must be a way out here."), TR("Non. Toujours pas.", "Nope. Still not.")},
+  {-50, 75, 7, "concentres", "immobile", "assis", TR("Je lis le mode d'emploi de mon écran.", "Reading my screen's manual."), TR("Fini. Je n'ai rien compris.", "Done. Didn't get a thing.")},
+  {40, 60, 6, "cherchent", "immobile", "assis", TR("Je compte les pixels. Un, deux, trois...", "Counting pixels. One, two, three..."), TR("Zut, j'ai perdu le compte.", "Bother, I lost count.")},
+  {0, 20, 3, "content", "saute", "", TR("Un peu d'exercice, ça détend.", "A bit of exercise."), TR("Ouf !", "Phew!")},
+  {-60, 80, 6, "fermes", "immobile", "couche", TR("Petite pause, je m'allonge.", "Short break, lying down."), TR("J'ai rêvé que je sortais d'ici.", "I dreamt I got out of here.")},
+  {30, 70, 7, "fermes_souriants", "immobile", "assis", TR("C'est calme, de ce côté de l'écran.", "It's quiet on this side of the glass."), TR("", "")},
+  {0, 20, 6, "content", "tourne", "", TR("J'ai une chanson dans la tête.", "There's a song in my head."), TR("", "")},
+  {60, 45, 3, "concentres", "immobile", "", TR("Je range mon coin.", "Tidying my corner."), TR("Voilà. Enfin... c'est vide.", "There. Well... it's empty.")},
+  {-70, 40, 7, "regard_droite", "immobile", "", TR("Je te vois, tu sais.", "I can see you, you know."), TR("Fais comme si je n'étais pas là.", "Act like I'm not here.")},
+  {0, 20, 1, "mi_clos", "immobile", "", TR("Haaa... bien dormi, et toi ?", "Haaa... slept well, you?"), TR("", "")},
+  {0, 60, 4, "concentres", "immobile", "assis", TR("Je repense à la journée.", "Thinking about the day."), TR("", "")},
+  {-40, 90, 8, "mi_clos", "immobile", "couche", TR("Il est tard...", "It's late..."), TR("", "")},
+  {-40, 150, 8, "endormi", "immobile", "couche", TR("", ""), TR("", "")},
+  {0, 60, 8, "fermes_souriants", "immobile", "assis", TR("La nuit, l'écran est tout à moi.", "At night the screen is all mine."), TR("", "")}
+};
+static const char *const OFFERS[] = {
+  TR("On joue ? Tape deux fois si tu veux.", "Fancy a game? Tap twice."),
+  TR("J'ai une blague. Tape deux fois pour l'entendre.", "I've got a joke. Tap twice to hear it."),
+  TR("Une devinette ? Tape deux fois.", "A riddle? Tap twice."),
+  TR("J'ai faim... tape deux fois pour me servir.", "I'm hungry... tap twice to feed me."),
+  TR("J'ai soif. Tape deux fois, s'il te plaît.", "I'm thirsty. Tap twice, please."),
+  TR("Je m'ennuie. Tape deux fois et on joue.", "I'm bored. Tap twice and we play.")
+};
+int needKind(const Needs &n) { return n.faim >= 75 ? 4 : n.soif >= 75 ? 5 : n.bonheur <= 30 ? 6 : 0; }
+
+Living lifeStep(Routine &l, uint32_t now, int hour, int rest, int need, int talk, int have, uint32_t rnd) {
+  const int count = sizeof SCENES / sizeof *SCENES;
+  const int when = hour >= 23 || (hour >= 0 && hour < 6) ? 8 : hour >= 18 ? 4 : hour >= 11 || hour < 0 ? 2 : 1;
+  Living v;
+  uint32_t total = l.walkMs + l.busyMs + l.pauseMs;
+  if (l.scene < 0 || now - l.at >= total) {                 // occupation suivante
+    float here = l.scene < 0 ? 0 : l.to;
+    int before = l.scene;
+    l.count++;
+    l.offer = 0;
+    int every = talk >= 2 ? 3 : talk == 1 ? 5 : 10;         // une proposition toutes les N occupations
+    if (when != 8 && need && l.count % 3 == 0) l.offer = need;
+    else if (when != 8 && !need && have && l.count % every == 0) {
+      int k = 1 + rnd % 3;
+      while (!(have & (1 << (k - 1)))) k = k % 3 + 1;
+      l.offer = k;
+    }
+    int pick = (rnd >> 3) % count;
+    for (int i = 0; i < count; i++, pick = (pick + 1) % count)
+      if ((SCENES[pick].when & when) && pick != before && pick != l.prev) break;
+    l.prev = before; l.scene = pick; l.at = now; l.from = here;
+    l.to = l.offer ? 0 : SCENES[pick].x;
+    l.walkMs = (uint32_t)(fabsf(l.to - l.from) * 1000 / 45);
+    l.busyMs = l.offer ? 20000 : SCENES[pick].seconds * 1000u;
+    l.pauseMs = talk >= 2 ? 6000 + (rnd >> 9) % 10000 : talk == 1 ? 10000 + (rnd >> 9) % 25000 : 40000 + (rnd >> 9) % 50000;
+    l.arrived = l.ended = false;
+  }
+  const Scene &s = SCENES[l.scene];
+  uint32_t p = now - l.at;
+  v.x = l.to;
+  if (p < l.walkMs) { v.x = l.from + (l.to - l.from) * p / l.walkMs; v.walking = true; v.left = l.to < l.from; return v; }
+  if (p < l.walkMs + l.busyMs) {
+    v.expression = l.offer ? "content" : s.expression;
+    v.pose = l.offer ? (l.offer >= 4 ? "assis" : "") : s.pose;
+    if (!l.arrived) {
+      l.arrived = v.arrive = true;
+      v.offer = l.offer;
+      v.move = l.offer ? (l.offer >= 4 ? "assis" : "approche") : *s.pose ? s.pose : s.move;
+      v.line = l.offer ? OFFERS[l.offer - 1] : talk == 0 && rnd % 3 ? "" : s.start;
+    }
+    return v;
+  }
+  v.pose = rest >= 2 ? "couche" : rest == 1 ? "assis" : "";
+  if (!l.ended) {                                           // il conclut
+    l.ended = true;
+    const char *end = l.offer && l.offer < 4 ? TR("Bon... je m'occupe tout seul.", "Alright... I'll keep myself busy.") : l.offer ? "" : s.end;
+    if (*end && (talk >= 2 || (talk == 1 && rnd % 2))) { v.arrive = true; v.line = end; v.move = *v.pose ? v.pose : "immobile"; v.expression = "content"; }
+  }
+  return v;
 }
 
 static float ramp(float u, float over) { float k = u / over; if (k > 1) k = 1; return k * k * (3 - 2 * k); }
@@ -1174,9 +1256,9 @@ bool Beat::feed(float rms, uint32_t now) {
 }
 // ---------- petites occupations ----------
 Activity activityFor(int hour, uint32_t rnd) {
-  static const Activity MORNING[] = {{"mi_clos", "immobile", TR("Haaa... *bâille*", "Haaa... *yawns*")}, {"fermes", "saute", TR("Un, deux... je m'étire.", "One, two... stretching.")}, {"content", "marche", ""}, {"boit", "immobile", TR("Petit café imaginaire.", "A little imaginary coffee.")}};
-  static const Activity DAY[] = {{"concentres", "assis", TR("Je lis un truc passionnant.", "Reading something thrilling.")}, {"content", "marche", ""}, {"cherchent", "toque", TR("Toc toc. Il y a quelqu'un ?", "Knock knock. Anyone there?")}, {"fermes_souriants", "tourne", TR("La la la...", "La la la...")}};
-  static const Activity EVENING[] = {{"fermes", "assis", TR("Je repense à ma journée.", "Thinking about my day.")}, {"mi_clos", "couche", TR("Je m'installe...", "Getting comfy...")}, {"content", "salut", ""}, {"concentres", "assis", TR("Encore une page.", "One more page.")}};
+  static const Activity MORNING[] = {{"mi_clos", "immobile", TR("Haaa... *bâille*", "Haaa... *yawns*")}, {"fermes", "immobile", TR("Je m'étire doucement.", "A slow stretch.")}, {"content", "immobile", ""}, {"boit", "immobile", TR("Petit café imaginaire.", "A little imaginary coffee.")}};
+  static const Activity DAY[] = {{"concentres", "assis", TR("Je lis un truc passionnant.", "Reading something thrilling.")}, {"content", "immobile", ""}, {"cherchent", "immobile", TR("Tu es toujours là ?", "Still there?")}, {"fermes_souriants", "immobile", TR("La la la...", "La la la...")}};
+  static const Activity EVENING[] = {{"fermes", "assis", TR("Je repense à ma journée.", "Thinking about my day.")}, {"mi_clos", "couche", TR("Je m'installe...", "Getting comfy...")}, {"content", "immobile", ""}, {"concentres", "assis", TR("Encore une page.", "One more page.")}};
   static const Activity NIGHT[] = {{"mi_clos", "couche", TR("Il est tard...", "It's late...")}, {"endormi", "couche", ""}, {"mi_clos", "immobile", TR("*bâille*", "*yawns*")}};
   if (hour >= 6 && hour < 11) return MORNING[rnd % 4];
   if (hour >= 22 || (hour >= 0 && hour < 6)) return NIGHT[rnd % 3];

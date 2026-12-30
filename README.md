@@ -132,7 +132,9 @@ Il n'est jamais immobile : il respire, cligne, regarde sur les côtés et sautil
 Un **appui long** ouvre le menu caché en bulles rondes, comme sur une montre : activités, manger, boire, fumer (compagnons privés seulement), jauges de bonheur, humeur, faim et soif, maison, outils, dormir, réglages. La place, le nom et le logo de chaque bulle se changent dans « Menu et soins ».
 
 ### Un personnage vivant
-- **Vivant** : bercé doucement, il s'endort (une secousse le réveille, ronchon) ; il danse quand il entend un rythme ; il glisse quand on penche la carte ; il a de petites occupations selon l'heure ; au réveil, il raconte un rêve fait de la veille ; oublié six heures en journée, il boude jusqu'à une caresse.
+- **Vivant** : bercé doucement, il s'endort (une secousse le réveille, ronchon) ; il danse quand il entend un rythme ; il glisse quand on penche la carte ; il vit sa vie derrière son écran (il en fait le tour, toque à la vitre, cherche une sortie, lit, fait la sieste) ; au réveil, il raconte un rêve fait de la veille ; oublié six heures en journée, il boude jusqu'à une caresse.
+- **Il te sollicite** : de temps en temps il propose un jeu, une blague ou une devinette, et demande à manger ou à boire quand il en a besoin. Deux tapes pour dire oui.
+- **Mode zen** (Réglages → Zen) : il bouge et parle beaucoup moins, et ne propose plus de jeux.
 - **Toucher** : une tape seule ne l'interrompt pas. Deux tapes rapides le font réagir, la caresse (glisser) marche comme avant. Menus, jeux, compteur et sonneries réagissent à la première tape.
 - **Dormir** : « ne pas déranger ». Plus de répliques, de sons ni de réactions, écran très faible, jusqu'à « Réveiller » (l'état est gardé après extinction).
 - **Heure et météo** : il salue le matin, à midi et le soir, somnole la nuit, et réagit au soleil, à la pluie, à l'orage, à la neige, au froid et au chaud. La météo vient d'[Open-Meteo](https://open-meteo.com) : il faut le Wi-Fi, et une ville saisie sur la page Wi-Fi de la carte (ou une position GPS). La ville, ou la position arrondie à environ 1 km, est envoyée à ce service.

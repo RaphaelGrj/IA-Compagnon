@@ -81,15 +81,34 @@ int main(int argc, char **argv) {
   assert(fabsf(nmeaSpeedKmh(nmea("GNRMC,120000.00,A,0000.0,N,00000.0,E,10.0,0,010126,,")) - 18.52f) < 0.01f);
   assert(nmeaSpeedKmh(nmea("GNRMC,120000.00,V,,,,,,,010126,,")) == -1 && nmeaSpeedKmh("$GNRMC,1,A,,,,,10*00") == -1);
   { int blink = 0, left = 0, right = 0; float lo = 2, hi = 0;      // jamais immobile
-    for (uint32_t t = 0; t < 120000; t += 40) { Life l = lifeAt(t), n = lifeAt(t + 1000);
+    for (uint32_t t = 0; t < 600000; t += 40) { Life l = lifeAt(t), n = lifeAt(t + 1000);
       blink += l.blink; left += l.glance < 0; right += l.glance > 0; lo = fminf(lo, l.sy); hi = fmaxf(hi, l.sy);
       assert(l.sy != n.sy || l.dx != n.dx); }
-    assert(blink > 20 && left > 0 && right > 0 && hi - lo > 0.04f); }
+    assert(blink > 100 && left > 0 && right > 0 && left + right < 2000 && hi - lo > 0.04f); }
   { float minx = 0, maxx = 0, px = 0; int walk = 0;                // il se promène sans se téléporter
-    for (uint32_t t = 9000; t < 400000; t += 40) { Wander w = wanderAt("corps", t); assert(t == 9000 || fabsf(w.x - px) < 4); px = w.x;
+    for (uint32_t t = 0; t < 3000000; t += 40) { Wander w = wanderAt("corps", t); assert(t == 0 || fabsf(w.x - px) < 4); px = w.x;
       minx = fminf(minx, w.x); maxx = fmaxf(maxx, w.x); walk += w.walking; }
-    assert(minx < -60 && maxx > 60 && walk > 100);
+    assert(minx < -40 && maxx > 40 && walk > 100 && walk < 3000000 / 40 / 20);   // il marche moins de 5 % du temps
+    assert(wanderAt("corps", MOMENT_MS - 1, 2).act == "couche" && wanderAt("corps", MOMENT_MS - 1, 1).act == "assis");
+    Needs ok, hungry; hungry.faim = 80;
+    assert(restLevel(14, ok) == 0 && restLevel(14, hungry) == 1 && restLevel(2, ok) == 2 && needLine(hungry) && !needLine(ok));
     assert(wanderAt("visage", 1234).x == 0);
+  }
+  {                                                        // sa vie : des occupations qui s'enchaînent
+    Routine l; int lines = 0, offers = 0, walks = 0, ask = 0; float px = 0; uint32_t seed = 1;
+    for (uint32_t t = 0; t < 3600000; t += 50) {
+      seed = seed * 1664525u + 1013904223u;
+      Living v = lifeStep(l, t, 14, 0, 0, 1, 7, seed);
+      assert(t == 0 || fabsf(v.x - px) < 4); px = v.x;       // jamais de saut d'un bout à l'autre
+      assert(v.x >= -90 && v.x <= 90);
+      if (v.walking) walks++;
+      if (v.arrive && *v.line) lines++;
+      if (v.offer) offers++;
+    }
+    assert(lines > 25 && lines < 130 && offers >= 5 && offers <= 20 && walks > 1000);   // il vit, sans s'agiter
+    Routine h; for (uint32_t t = 0; t < 900000; t += 50) { seed = seed * 1664525u + 1013904223u; Living v = lifeStep(h, t, 14, 1, 4, 1, 7, seed); if (v.offer) { assert(v.offer == 4); ask++; } }
+    assert(ask >= 1);                                       // affamé, il demande à manger
+    Routine n; for (uint32_t t = 0; t < 900000; t += 50) { seed = seed * 1664525u + 1013904223u; assert(!lifeStep(n, t, 2, 2, 4, 2, 7, seed).offer); }   // la nuit, il ne sollicite pas
     assert(moveAt("saute", 120).y < -20 && moveAt("approche", 2000).zoom > 1.2f && moveAt("tombe", 10).y < -250 && moveAt("assis", 0).pose == "assis"); }
   { Needs n; Mood m;                                             // besoins : faim, soif, bière
     needsTick(n, m, 4 * 3600); assert(n.faim > 60 && n.soif > 90 && m.g[1] < 60);

@@ -543,28 +543,27 @@ function eyes(c, e, cx, cy, col, bg, ms) {
 // Vie au repos : même calcul que lifeAt() dans firmware/src/core.cpp.
 const mix = k => { let h = Math.imul(k, 2654435761) >>> 0; h = (h ^ (h >>> 15)) >>> 0; h = Math.imul(h, 2246822519) >>> 0; return (h ^ (h >>> 13)) >>> 0; };
 function life(now) {
-  now = Math.floor(now); const t = now / 1000, breath = Math.sin(t * 1.8);
-  const l = { sy: 1 + .028 * breath, sx: 1 - .012 * breath, dx: Math.round(6 * Math.sin(t * .43) + 2 * Math.sin(t * 1.7)), dy: Math.round(-2 * breath + 2 * Math.sin(t * .9)) };
-  const h = mix(Math.floor(now / 4000)), p = now % 4000, o = 400 + h % 3200;
-  l.blink = (p >= o && p < o + 140) || (h % 5 === 0 && p >= o + 260 && p < o + 400);
-  const r = mix(Math.floor(now / 7000) + 1000), q = now % 7000, from = 1500 + r % 3500;
-  l.glance = q >= from && q < from + 900 + (r >>> 8) % 600 ? ((r >>> 20) & 1 ? 1 : -1) : 0;
-  const j = now % 17000 - (3000 + mix(Math.floor(now / 17000) + 2000) % 10000);
-  if (j >= 0 && j < 420) { const k = Math.sin(Math.PI * j / 420); l.dy -= Math.round(16 * k); l.sy += .04 * k; l.sx -= .02 * k; }
+  now = Math.floor(now); const t = now / 1000, breath = Math.sin(t * 1.4);
+  const l = { sy: 1 + .022 * breath, sx: 1 - .01 * breath, dx: Math.round(2 * Math.sin(t * .21)), dy: Math.round(-2 * breath) };
+  const h = mix(Math.floor(now / 5000)), p = now % 5000, o = 500 + h % 4000;
+  l.blink = (p >= o && p < o + 140) || (h % 6 === 0 && p >= o + 260 && p < o + 400);
+  const r = mix(Math.floor(now / 18000) + 1000), q = now % 18000, from = 3000 + r % 9000;
+  l.glance = r % 3 && q >= from && q < from + 1500 + (r >>> 8) % 1000 ? ((r >>> 20) & 1 ? 1 : -1) : 0;
   return l;
 }
 // Positions et déplacements : mêmes calculs que wanderAt() et moveAt() dans firmware/src/core.cpp.
-const wanderPos = k => mix(k + 5000) % 201 - 100;
-function wander(view, now) {
+const MOMENT_MS = 150000, wanderPos = k => mix(Math.floor(k / 2) + 5000) % 181 - 90;
+function wander(view, now, rest = 0) {
   const w = { x: 0, walking: false, left: false, act: "" }; if (view === "visage") return w;
-  now = Math.floor(now); const k = Math.floor(now / 9000), p = now % 9000, r = mix(k + 6000) % 8;
-  if (view === "portrait") { const t = now / 1000; w.x = 16 * Math.sin(t * .31) + 6 * Math.sin(t * .83); if (p > 5000 && p < 7200) w.act = r === 5 ? "salut" : r === 7 ? "toque" : r === 4 ? "approche" : ""; return w; }
-  const from = wanderPos(k - 1), to = wanderPos(k), d = to - from, dur = Math.abs(d) * 1000 / 55;
+  now = Math.floor(now); if (view === "portrait") { w.x = 5 * Math.sin(now / 1000 * .2); return w; }
+  const k = Math.floor(now / MOMENT_MS), p = now % MOMENT_MS;
+  const from = wanderPos(k ? k - 1 : 0), to = wanderPos(k), d = to - from, dur = Math.abs(d) * 1000 / 55;
   if (p < dur) { w.x = from + d * p / dur; w.walking = true; w.left = d < 0; return w; }
-  w.x = to; w.act = r === 4 ? "assis" : r === 5 ? "salut" : r === 6 ? "saute" : r === 7 ? "toque" : "";
-  if ((w.act === "saute" || w.act === "salut") && p > dur + 1800) w.act = "";
+  w.x = to; w.act = rest >= 2 ? "couche" : rest === 1 || mix(k + 6000) % 4 === 0 ? "assis" : "";
   return w;
 }
+const needy = n => n.faim >= 75 || n.soif >= 75 || n.bonheur <= 30;
+const restLevel = (hour, n) => hour >= 23 || (hour >= 0 && hour < 6) ? 2 : needy(n) || hour >= 21 ? 1 : 0;
 const ramp = (u, over) => { const k = Math.min(1, u / over); return k * k * (3 - 2 * k); };
 function moveAt(move, ms) {
   const m = { x: 0, y: 0, zoom: 1, left: false, walking: false, pose: "" }, u = ms / 1000;
@@ -606,8 +605,65 @@ function drawAmbiance(c, e, ms) {
   if ((e === "rire" || e === "plane") && (!x || !x.frames.some(has))) { const p = Math.floor(ms / 20) % 60; c.font = "bold 22px Helvetica,Arial"; c.textAlign = "left"; c.fillStyle = "#ff5a50";
     c.fillText(e === "rire" ? "HA HA !" : "hé hé...", 96, 130 - p / 3); if (e === "rire") c.fillText("hi hi", 300, 170 - p / 3); }
 }
+// Sa vie derrière l'écran (identique à lifeStep dans firmware/src/core.cpp) :
+// [x, secondes, moments (1 matin, 2 journée, 4 soir, 8 nuit), expression, geste, posture, début, fin]
+const SCENES = [
+  [88, 20, 7, "content", "immobile", "", "Je fais le tour de mon écran.", "Voilà. C'est vite fait."],
+  [0, 25, 7, "content", "toque", "", "Toc toc... elle est épaisse, cette vitre.", "Rien à faire, elle tient."],
+  [90, 25, 7, "cherchent", "immobile", "", "Qu'est-ce qu'il y a, après le bord ?", "Du noir. Beaucoup de noir."],
+  [-90, 25, 7, "regard_gauche", "immobile", "", "Il doit bien y avoir une sortie par là.", "Non. Toujours pas."],
+  [-50, 75, 7, "concentres", "immobile", "assis", "Je lis le mode d'emploi de mon écran.", "Fini. Je n'ai rien compris."],
+  [40, 60, 6, "cherchent", "immobile", "assis", "Je compte les pixels. Un, deux, trois...", "Zut, j'ai perdu le compte."],
+  [0, 20, 3, "content", "saute", "", "Un peu d'exercice, ça détend.", "Ouf !"],
+  [-60, 80, 6, "fermes", "immobile", "couche", "Petite pause, je m'allonge.", "J'ai rêvé que je sortais d'ici."],
+  [30, 70, 7, "fermes_souriants", "immobile", "assis", "C'est calme, de ce côté de l'écran.", ""],
+  [0, 20, 6, "content", "tourne", "", "J'ai une chanson dans la tête.", ""],
+  [60, 45, 3, "concentres", "immobile", "", "Je range mon coin.", "Voilà. Enfin... c'est vide."],
+  [-70, 40, 7, "regard_droite", "immobile", "", "Je te vois, tu sais.", "Fais comme si je n'étais pas là."],
+  [0, 20, 1, "mi_clos", "immobile", "", "Haaa... bien dormi, et toi ?", ""],
+  [0, 60, 4, "concentres", "immobile", "assis", "Je repense à la journée.", ""],
+  [-40, 90, 8, "mi_clos", "immobile", "couche", "Il est tard...", ""],
+  [-40, 150, 8, "endormi", "immobile", "couche", "", ""],
+  [0, 60, 8, "fermes_souriants", "immobile", "assis", "La nuit, l'écran est tout à moi.", ""]
+];
+const OFFERS = ["On joue ? Tape deux fois si tu veux.", "J'ai une blague. Tape deux fois pour l'entendre.", "Une devinette ? Tape deux fois.", "J'ai faim... tape deux fois pour me servir.", "J'ai soif. Tape deux fois, s'il te plaît.", "Je m'ennuie. Tape deux fois et on joue."];
+const needKind = n => n.faim >= 75 ? 4 : n.soif >= 75 ? 5 : n.bonheur <= 30 ? 6 : 0;
+const newLife = () => ({ scene: -1, prev: -1, count: 0, offer: 0, at: 0, walkMs: 0, busyMs: 0, pauseMs: 0, from: 0, to: 0, arrived: false, ended: false });
+function lifeStep(l, now, hour, rest, need, talk, have, rnd) {
+  const count = SCENES.length, when = hour >= 23 || (hour >= 0 && hour < 6) ? 8 : hour >= 18 ? 4 : hour >= 11 || hour < 0 ? 2 : 1;
+  const v = { x: 0, walking: false, left: false, expression: null, pose: "", arrive: false, line: "", move: "immobile", offer: 0 };
+  if (l.scene < 0 || now - l.at >= l.walkMs + l.busyMs + l.pauseMs) {
+    const here = l.scene < 0 ? 0 : l.to, before = l.scene, every = talk >= 2 ? 3 : talk === 1 ? 5 : 10;
+    l.count++; l.offer = 0;
+    if (when !== 8 && need && l.count % 3 === 0) l.offer = need;
+    else if (when !== 8 && !need && have && l.count % every === 0) { let k = 1 + rnd % 3; while (!(have & (1 << (k - 1)))) k = k % 3 + 1; l.offer = k; }
+    let pick = (rnd >>> 3) % count;
+    for (let i = 0; i < count; i++, pick = (pick + 1) % count) if ((SCENES[pick][2] & when) && pick !== before && pick !== l.prev) break;
+    l.prev = before; l.scene = pick; l.at = now; l.from = here; l.to = l.offer ? 0 : SCENES[pick][0];
+    l.walkMs = Math.floor(Math.abs(l.to - l.from) * 1000 / 45);
+    l.busyMs = l.offer ? 20000 : SCENES[pick][1] * 1000;
+    l.pauseMs = talk >= 2 ? 6000 + (rnd >>> 9) % 10000 : talk === 1 ? 10000 + (rnd >>> 9) % 25000 : 40000 + (rnd >>> 9) % 50000;
+    l.arrived = l.ended = false;
+  }
+  const [, , , expression, move, pose, start, end] = SCENES[l.scene], p = now - l.at;
+  v.x = l.to;
+  if (p < l.walkMs) { v.x = l.from + (l.to - l.from) * p / l.walkMs; v.walking = true; v.left = l.to < l.from; return v; }
+  if (p < l.walkMs + l.busyMs) {
+    v.expression = l.offer ? "content" : expression;
+    v.pose = l.offer ? (l.offer >= 4 ? "assis" : "") : pose;
+    if (!l.arrived) { l.arrived = v.arrive = true; v.offer = l.offer;
+      v.move = l.offer ? (l.offer >= 4 ? "assis" : "approche") : pose || move;
+      v.line = l.offer ? OFFERS[l.offer - 1] : talk === 0 && rnd % 3 ? "" : start; }
+    return v;
+  }
+  v.pose = rest >= 2 ? "couche" : rest === 1 ? "assis" : "";
+  if (!l.ended) { l.ended = true;
+    const last = l.offer && l.offer < 4 ? "Bon... je m'occupe tout seul." : l.offer ? "" : end;
+    if (last && (talk >= 2 || (talk === 1 && rnd % 2))) Object.assign(v, { arrive: true, line: last, move: v.pose || "immobile", expression: "content" }); }
+  return v;
+}
 function drawFace(c, expr, ms, move, since, reacting) {
-  const face = D.view === "visage", body = D.view === "corps", lf = life(ms), w = stage && (stage.on || stage.woozy) ? { x: 0, walking: false, left: false, act: "" } : wander(D.view, ms);
+  const face = D.view === "visage", body = D.view === "corps", lf = life(ms), w = stage && (stage.on || stage.woozy) ? { x: 0, walking: false, left: false, act: "" } : stage?.w ? stage.w : wander(D.view, ms, stage?.rest || 0);
   const m = moveAt(reacting ? move : (["approche", "toque", "saute"].includes(w.act) ? w.act : "immobile"), reacting ? since : Math.floor(ms) % 9000);
   const st = pos.get(c) || { x: 0, last: ms }; pos.set(c, st);
   const target = reacting ? st.x : w.x, step = Math.min(ms - st.last, 100) * .09, gap = target - st.x; st.last = ms;
@@ -631,7 +687,7 @@ function drawFace(c, expr, ms, move, since, reacting) {
   const zoom = m.zoom * (stage && stage.on ? stage.zoom : 1);
   const look = name === "regard_gauche" ? -1 : name === "regard_droite" ? 1 : 0, pose = m.pose || w.act;
   if (st.name !== name) { st.name = name; st.from = ms; }
-  const rest = D.expressions.neutre; if (framesOf("neutre").length >= 3) sx = sy = 1;
+  const rest = D.expressions.neutre; if (framesOf("neutre").length >= 3 && name !== "assis" && name !== "couche") sx = sy = 1;
   const pickF = (e, t0 = st.from, key = name) => { const real = D.expressions[key] === e ? key : "neutre", f = e ? framesOf(real) : []; if (!f.length) return null; const step = seqOf(real) ? 50 : e.ms, i = Math.floor((ms - t0) / step), loop = S.model.anims[key] ? S.model.anims[key].loop : true; const at = k => f[loop ? k % f.length : Math.min(k, f.length - 1)]; return [at(i), at(i + 1), fadeAt(ms - t0, step)]; };
   let [n, nx, mix] = pickF(x) || [];
   if (!n) { [n, nx, mix] = pickF(rest, 0, "neutre") || []; if (n) { if (name === "clignement") sy *= .93; if (name === "parle") sy *= 1.04; dx += look * 18; } }
@@ -1521,7 +1577,7 @@ function morning() {
 }
 const fakeValue = id => /temp/.test(id) ? "21.5°" : /humid|batt|progress/.test(id) ? "47%" : "12";     // valeurs d'exemple
 const VOLUMES = ["muet", "très bas", "bas", "moyen", "fort", "très fort"], SLEEPS = [0, 1, 2, 3, 5, 10, 15, 30, 60], TALKS = ["discret", "normal", "bavard"];
-const opt = { bright: 6, volume: 3, sleep: 3, talk: 1, costume: null, alarm: null };      // réglages de la carte, simulés ici
+const opt = { bright: 6, volume: 3, sleep: 3, talk: 1, zen: false, costume: null, alarm: null };      // réglages de la carte, simulés ici
 const costumeChoice = () => opt.costume ?? +D.behave.costume, DRESS = ["Au naturel", "De saison", "Noël", "Halloween"];
 const sleepName = () => SLEEPS[opt.sleep] ? SLEEPS[opt.sleep] + " min" : "jamais";
 /* ---------- Menu caché ---------- */
@@ -1538,7 +1594,7 @@ function bubbles() {                                           // [nom, image, a
   if (sim.page === "lieux") return [["Garer ici", "", "garer", null, "P"], ["Chez moi", "m_maison", "chezmoi"]];
   if (sim.page === "diag" || sim.page === "apropos") return [];
   if (sim.page === "minuteur") return sim.timer.running ? [["Arrêter", "m_minuteur", "arreter"]] : sim.focus.running ? [["Arrêter", "m_minuteur", "finir"]] : [["", "", "moins", null, "−"], ["Lancer", "m_minuteur", "lancer"], ["", "", "plus", null, "+"]];
-  if (sim.page === "reglages") return [["Lumière " + opt.bright, "m_lumiere", "lumiere"], ["Son " + VOLUMES[opt.volume], "m_son", "son"], ["Veille " + sleepName(), "m_veille", "veille"], [TALKS[opt.talk], "m_bavardage", "bavardage"], ["Wi-Fi", "m_wifi", "info"], ["Recevoir", "m_recevoir", "info"], [DRESS[costumeChoice()], "m_costume", "costume"], ["Lieux", "m_lieux", "lieux"], ["Capteurs", "m_capteurs", "diag"], ["À propos", "m_apropos", "apropos"]];
+  if (sim.page === "reglages") return [["Lumière " + opt.bright, "m_lumiere", "lumiere"], ["Son " + VOLUMES[opt.volume], "m_son", "son"], ["Veille " + sleepName(), "m_veille", "veille"], ["Zen " + (opt.zen ? "oui" : "non"), "m_dormir", "zen"], [TALKS[opt.talk], "m_bavardage", "bavardage"], ["Wi-Fi", "m_wifi", "info"], ["Recevoir", "m_recevoir", "info"], [DRESS[costumeChoice()], "m_costume", "costume"], ["Lieux", "m_lieux", "lieux"], ["Capteurs", "m_capteurs", "diag"], ["À propos", "m_apropos", "apropos"]];
   if (sim.page === "maison") {
     const all = panel().map((e, i) => e.webhook ? [e.label || e.webhook, "m_maison", "action"] : [e.name || e.id.split(".")[1], domain(e.id) === "light" ? "m_lumiere" : domain(e.id) === "media_player" ? "m_son" : "m_maison", "entite", e, commands(e.id) ? "" : fakeValue(e.id), commands(e.id) && !!sim.lit[e.id]]);
     const per = all.length > 8 ? 7 : 8; if (sim.part * per >= all.length) sim.part = 0;
@@ -1650,6 +1706,7 @@ function menuTap(x, y) {
   else if (sim.page === "minuteur" && (act === "moins" || act === "plus")) timerAdd(act === "plus" ? 1 : -1);
   else if (act === "moins" || act === "plus") { const d = act === "plus" ? 1 : -1, w = sim.adjust;
     opt[w] = w === "bright" ? Math.max(1, Math.min(10, opt[w] + d)) : Math.max(0, Math.min(w === "volume" ? 5 : SLEEPS.length - 1, opt[w] + d)); if (w === "volume") beep("bip"); }
+  else if (act === "zen") { opt.zen = !opt.zen; sim.life = null; sim.offer = 0; }
   else if (act === "bavardage") opt.talk = (opt.talk + 1) % 3;
   else if (act === "info") toast("Sur la carte uniquement");
   else if (act === "parler") { sim.menu = false; show("alertes", "J'écoute..."); $("#dit")?.focus(); }
@@ -1679,6 +1736,14 @@ function drawRing(c, percent, label, color) {
 function drawSleep(c, ms) { c.fillStyle = D.accent; c.font = "bold 30px Helvetica,Arial"; c.textAlign = "left";
   for (let i = 0; i < 3; i++) { const p = Math.floor(ms / 25 + i * 33) % 100; c.fillText(i === 2 ? "Z" : "z", 300 + i * 22 + p / 6, 150 - i * 26 - p / 5); } }
 function say(list, key) { const ok = list.map((p, i) => i).filter(i => list[i].text && list[i].level <= sim.g.confiance); if (!ok.length) return ""; let i = ok[Math.floor(Math.random() * ok.length)]; if (ok.length > 1 && i === sim.last[key]) i = ok[(ok.indexOf(i) + 1) % ok.length]; sim.last[key] = i; return list[i].text; }
+// Il a proposé quelque chose et on a tapé deux fois : c'est oui (comme acceptOffer dans main.cpp).
+function acceptOffer() {
+  const k = sim.offer; sim.offer = 0; sim.until = 0;
+  if (k === 2) telling(joke(), "content");
+  else if (k === 3) telling(riddle(), "concentres");
+  else if (k === 4 || k === 5) { sim.part = 0; sim.menu = true; openPage(k === 4 ? "manger" : "boire"); }
+  else { const games = careList("jeu").filter(x => !["perroquet", "cherche"].includes(x.game)); if (games.length) give(games[rnd(games.length)]); }
+}
 function show(expr, text, move = "immobile") { sim.item = ""; sim.expr = expr; sim.text = text; sim.move = move; sim.from = performance.now(); sim.until = performance.now() + 2500 + text.length * 60; }
 function fire(id) {
   const r = D.events[id], v = D.evolution[id] || {};
@@ -1747,6 +1812,7 @@ function vEssai() {
     if (tel.replyUntil > performance.now() && !sim.asleep && tel.on) { tel.replyUntil = 0; sim.until = 0; sim.menu = true; openPage("repondre"); return; }
     if (sim.napUntil > performance.now()) return wakeNap();
     if (sim.sulking && !sim.asleep) { show("fronces", "Hmpf."); if ($("#snd")?.checked) beep("grogne"); return; }
+    if (sim.offer && sim.offerUntil > performance.now() && !sim.asleep) return acceptOffer();
     if (sim.nag) { sim.nag = false; show("content", "C'est noté, bravo !", "saute"); if ($("#snd")?.checked) beep("chirp"); return; }
     if (!sim.asleep && sim.voice) { sim.voice = false; show("content", "Un message pour toi !", "approche"); if ($("#snd")?.checked) beep("melodie"); return; }
     if (!sim.asleep && sim.notes.length) { show("content", "Un mot pour toi : " + sim.notes.shift(), "approche"); if ($("#snd")?.checked) beep("chirp"); return; }
@@ -1768,12 +1834,23 @@ function vEssai() {
     gameUpdate(ms);
     const talking = ms < sim.until, g = sim.game;
     const n = sim.n;
-    const napping = sim.napUntil > ms, dancing = sim.danceUntil > ms, working = sim.focus.running && !sim.focus.rest;
+    const napping = sim.napUntil > ms, dancing = sim.danceUntil > ms && !opt.zen, working = sim.focus.running && !sim.focus.rest;
     if ((n.drunk || n.high) && !sim.asleep && !napping && !sim.sulking && !working && !g && !talking && ms > sim.next) { sim.next = ms + 6000 + Math.random() * 6000; show(restExpr(ms), stateLine()); return; }
-    let e = sim.asleep ? "endormi" : talking ? sim.expr : restExpr(ms) || "neutre";
-    if (e === "neutre" && !talking && (sim.hour >= 23 || sim.hour < 6) && Math.floor(ms / 7000) % 3 === 0) e = "mi_clos";
+    const free = !opt.zen && D.behave.routine && !sim.asleep && !napping && !working && !dancing && !sim.sulking && !g && !n.drunk && !n.high;
+    let living = null;
+    if (free) {
+      const games = careList("jeu").filter(x => !["perroquet", "cherche"].includes(x.game));
+      const have = (games.length ? 1 : 0) + (D.jokes?.length ? 2 : 0) + (D.riddles?.length ? 4 : 0);
+      living = lifeStep(sim.life ||= newLife(), Math.floor(ms), sim.hour, restLevel(sim.hour, n), needKind(n), opt.talk, have, Math.floor(Math.random() * 4294967296));
+      if (living.arrive && !talking) { show(living.expression, living.line, living.move);
+        if (living.offer) { sim.offer = living.offer; sim.offerUntil = ms + 20000; sim.until = ms + 12000; } }
+    }
+    let e = sim.asleep ? "endormi" : ms < sim.until ? sim.expr : restExpr(ms) || living?.expression || "neutre";
+    if (e === "neutre" && !talking && (sim.hour >= 23 || sim.hour < 6) && ms % 40000 < 2000) e = "mi_clos";
+    if (e === "neutre" && !talking && needy(n) && ms % 45000 < 3000) e = "tristes";
     const maze = g?.kind === "labyrinthe" && !g.over;
-    stage = sim.asleep ? null : { on: !!g, x: maze ? g.bx - 233 : g ? g.x : 0, y: maze ? g.by - 233 : g ? g.y : 0, zoom: maze ? .22 : g && g.kind === "attrape" ? .55 : .85, woozy: g ? 0 : e === "rire" ? 3 : n.high && n.herbe >= n.alcool ? 2 : n.drunk ? 1 : n.high ? 2 : 0 };
+    stage = sim.asleep ? null : { on: !!g, x: maze ? g.bx - 233 : g ? g.x : 0, y: maze ? g.by - 233 : g ? g.y : 0, zoom: maze ? .22 : g && g.kind === "attrape" ? .55 : .85, rest: restLevel(sim.hour, n), woozy: g ? 0 : e === "rire" ? 3 : n.high && n.herbe >= n.alcool ? 2 : n.drunk ? 1 : n.high ? 2 : 0 };
+    if (living && stage) stage.w = { x: D.view === "portrait" ? living.x * .15 : D.view === "visage" ? 0 : living.x, walking: living.walking && D.view === "corps", left: living.left, act: living.pose };
     sim.slidePx += ((ms < sim.slide.until ? sim.slide.x : 0) - sim.slidePx) * .12;
     if (!sim.asleep && !g) {
       if (napping) e = "endormi";
@@ -1787,11 +1864,11 @@ function vEssai() {
     if (g?.kind === "chifumi" && stage) { stage.y = -38; stage.zoom = .66; }
     if (g?.kind === "simon" && stage) { stage.y = -20; stage.zoom = .42; }
     if (!sim.asleep && !g && (sim.finger.held || ms - sim.finger.at < 700) && (e === "neutre" || (talking && !sim.text && !sim.item && sim.move === "immobile")) && Math.abs(sim.finger.x - 233) > 55) e = sim.finger.x < 233 ? "regard_gauche" : "regard_droite";
-    const hop = !sim.asleep && !talking && !g && n.boost === "energie" && ms % 3000 < 900;
+    const hop = !sim.asleep && !talking && !g && n.boost === "energie" && ms % 10000 < 900;
     const step = dancing && !napping && !sim.asleep && !g ? ["saute", "tourne", "salut", "secoue"][Math.floor(ms / 2000) % 4] : "";
     const choice = costumeChoice(), dress = choice === 1 ? (D.behave.season ? sim.season : 0) : choice ? choice - 1 : 0, costume = dress === 1 ? "noel" : "halloween";
     if (e === "neutre" && !g && !sim.asleep && dress && D.expressions[costume]?.frames.some(has)) e = costume;
-    screenFrame(c, e, maze || ["chifumi", "simon"].includes(g?.kind) ? "" : g ? g.text : talking ? sim.text : "", ms, step || (hop ? "saute" : talking ? sim.move : "immobile"), step ? ms % 2000 : hop ? ms % 3000 : ms - (sim.from || 0), !!step || hop || !!g || (talking && !(sim.expr === "neutre" && sim.move === "immobile")));
+    screenFrame(c, e, maze || ["chifumi", "simon"].includes(g?.kind) ? "" : g ? g.text : talking ? sim.text : "", ms, step || (hop ? "saute" : talking ? sim.move : "immobile"), step ? ms % 2000 : hop ? ms % 10000 : ms - (sim.from || 0), !!step || hop || !!g || (talking && !(sim.expr === "neutre" && sim.move === "immobile")));
     if (!sim.asleep && !g && D.behave.season) drawSeason(c, sim.season, ms);
     if (sim.party > ms) drawConfetti(c, ms);
     if (maze) drawMaze(c);

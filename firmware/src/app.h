@@ -90,7 +90,7 @@ const char *otaRun(void (*status)(const char *));
 void receiveMode(bool hasCompanion, bool (*held)(), void (*setTime)(time_t));
 
 // dessin (draw.cpp)
-struct Stage { bool on = false; float x = 0, y = 0, zoom = 1; int woozy = 0; float px = 0, py = 0; };   // px, py : il glisse quand on penche la carte   // place imposée (jeux) ; 1 ivre, 2 planant, 3 fou rire
+struct Stage { bool on = false; float x = 0, y = 0, zoom = 1; int woozy = 0; float px = 0, py = 0; int rest = 0; bool alive = false; Wander w = {0, false, false, ""}; };   // px, py : il glisse quand on penche la carte   // place imposée (jeux) ; 1 ivre, 2 planant, 3 fou rire
 extern Stage stage;
 bool drawIcon(const std::string &name, int cx, int cy, int size);   // image d'objet, de menu ou de jauge
 void drawAmbiance(const Companion &c, const std::string &expression, uint32_t now);   // fumée, rires

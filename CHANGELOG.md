@@ -5,6 +5,9 @@
 Dans le Studio et le code source ; pas encore essayé sur la carte, ni dans l'installation depuis le navigateur.
 
 - **Plusieurs personnages sur la microSD** : chacun a son dossier, un envoi l'ajoute aux autres, et on en change sur la carte (Réglages → Personnage). Jauges et complicité restent propres à chacun ; les réglages de la carte suivent.
+- **Sa vie derrière l'écran** : des occupations qui s'enchaînent (il fait le tour de son écran, toque à la vitre, cherche le bord, lit, fait la sieste...), la nuit il se couche.
+- **Il te sollicite** : un jeu, une blague, une devinette, ou à manger et à boire quand il en a besoin. Deux tapes pour dire oui.
+- **Mode zen** (réglages) : il bouge et parle beaucoup moins.
 - **Éteindre** : bouton dans les réglages de la carte, à confirmer d'un second appui.
 - **Personnages de la carte** : dans l'onglet Carte du Studio PC, voir ceux qui y sont, les sauvegarder sur le PC, les supprimer et les renvoyer.
 - **Envoi de plusieurs personnages** : dans l'onglet Carte du Studio PC, coche ceux à envoyer ; ils partent à la suite sur la microSD.

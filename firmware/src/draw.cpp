@@ -207,7 +207,8 @@ void drawFace(const Companion &c, const std::string &expression, uint32_t now, c
     if (r) { bust = bustFrame(r->cw, r->x, r->y, r->w, r->h); bustCell = r->cw; body = false; }
   }
   Life life = lifeAt(now);
-  Wander w = wanderAt(bust.k > 0 ? "portrait" : c.view, now);      // en portrait : il se balance, sans marcher
+  Wander w = stage.alive ? stage.w : wanderAt(bust.k > 0 ? "portrait" : c.view, now, stage.rest);   // sa vie du moment, ou le repos (zen)
+  if (stage.alive && bust.k > 0) { w.x *= 0.15f; w.walking = false; }          // en portrait : sans marcher
   if (stage.on || stage.woozy) w = {0, false, false, ""};
   Move m = moveAt(reacting ? move : (w.act == "approche" || w.act == "toque" || w.act == "saute" ? w.act : "immobile"), reacting ? since : now % 9000);
   // position : on rejoint la cible en marchant, pour ne jamais « sauter » d'un endroit à l'autre
@@ -247,7 +248,7 @@ void drawFace(const Companion &c, const std::string &expression, uint32_t now, c
   dx += (int)lroundf(stage.px); dy += (int)lroundf(stage.py);
   float sx = life.sx, sy = life.sy;
   const Expr *rest = c.expr("neutre");
-  if (rest && rest->frames.size() >= 3) sx = sy = 1;       // la respiration est déjà dessinée
+  if (rest && rest->frames.size() >= 3 && name != "assis" && name != "couche") sx = sy = 1;   // la respiration est déjà dessinée
   int look = name == "regard_gauche" ? -1 : name == "regard_droite" ? 1 : 0;
   const std::string pose = !m.pose.empty() ? m.pose : w.act;
 

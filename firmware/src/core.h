@@ -90,6 +90,8 @@ void needsTick(Needs &n, Mood &m, uint32_t seconds);
 bool needsGive(Needs &n, Mood &m, const Care &c);        // false : il n'en veut pas (plus faim, plus soif)
 const char *drunkExpr(uint32_t now);                     // expression au repos quand il a trop bu
 const char *highExpr(uint32_t now);                      // ... quand il plane
+const char *needLine(const Needs &n);                     // ce qu'il réclame (faim, soif, ennui), ou nullptr
+int restLevel(int hour, const Needs &n);                  // posture au repos : 0 debout, 1 assis, 2 couché
 const char *restExpr(const Needs &n, uint32_t now);      // expression au repos selon son état, ou nullptr
 
 // Jeux. Même calcul dans studio/index.html.
@@ -127,7 +129,8 @@ Life lifeAt(uint32_t now);
 
 // Positions et déplacements à l'écran (portrait et corps entier). Même calcul dans studio/index.html (wander, moveAt).
 struct Wander { float x; bool walking, left; std::string act; };
-Wander wanderAt(const std::string &view, uint32_t now);
+const uint32_t MOMENT_MS = 150000;       // un « moment » de sa vie : même place, même posture
+Wander wanderAt(const std::string &view, uint32_t now, int rest = 0);
 struct Move { float x, y, zoom; bool left, walking; std::string pose; };
 Move moveAt(const std::string &move, uint32_t ms);      // ms depuis le début de la réaction
 
@@ -235,6 +238,19 @@ Command parseCommand(const std::string &said, const std::vector<HomeEntity> &ent
 std::string haSetService(const std::string &id, bool on);   // « domaine/service » pour allumer ou éteindre, "" = impossible
 
 // ---------- souvenirs ----------
+// Sa vie derrière l'écran : des occupations qui s'enchaînent (il y va, il la fait, il conclut, il souffle).
+// Même calcul dans studio/index.html (lifeStep).
+struct Routine { int scene = -1, prev = -1, count = 0, offer = 0; uint32_t at = 0, walkMs = 0, busyMs = 0, pauseMs = 0; float from = 0, to = 0; bool arrived = false, ended = false; };
+struct Living {
+  float x = 0; bool walking = false, left = false;
+  const char *expression = nullptr, *pose = "";      // ce qu'il montre pendant l'occupation
+  bool arrive = false;                               // il vient d'arriver : dire `line` et faire `move`
+  const char *line = "", *move = "immobile";
+  int offer = 0;                                     // avec arrive : 1 jeu, 2 blague, 3 devinette, 4 manger, 5 boire, 6 jouer
+};
+// talk : 0 discret, 1 normal, 2 bavard. have : 1 jeux, 2 blagues, 4 devinettes. need : 0, ou 4 faim, 5 soif, 6 ennui.
+Living lifeStep(Routine &l, uint32_t now, int hour, int rest, int need, int talk, int have, uint32_t rnd);
+int needKind(const Needs &n);
 struct Memory { int seen = -1, mealDay = -1, playDay = -1; char meal[24] = "", game[24] = ""; };
 int civilDay(int year, int month, int day);        // jours depuis 1970 : deux dates se soustraient
 void memoryNote(Memory &m, const Care &c, int today);
