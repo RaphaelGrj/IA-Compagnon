@@ -655,7 +655,7 @@ const POST = {
 };
 // Première ouverture : on installe le compagnon public livré avec l'appli.
 let ready;
-const init = () => ready || (ready = (async () => { navigator.storage?.persist?.(); if (!(await ids()).length) await importZip(new Uint8Array(await (await fetch("https://raphaelgrj.github.io/IA-Compagnon/site/appli/generic.zip?v=68f52f3bae")).arrayBuffer()), "replace"); })().catch(e => { ready = null; throw e; }));
+const init = () => ready || (ready = (async () => { navigator.storage?.persist?.(); if (!(await ids()).length) await importZip(new Uint8Array(await (await fetch("https://raphaelgrj.github.io/IA-Compagnon/site/appli/generic.zip?v=8886027a13")).arrayBuffer()), "replace"); })().catch(e => { ready = null; throw e; }));
 let queue = Promise.resolve();          // une opération à la fois, comme le verrou du serveur
 function api(path, body) {
   const run = async () => { await init(); if (body === undefined) return path === "/api/state" ? state() : fail("indisponible sur le téléphone");

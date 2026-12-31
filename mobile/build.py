@@ -96,7 +96,7 @@ def pages(out, base):
     ext += [lang] + list(icons.values())
     html = (out / "index.html").read_text(encoding="utf-8")   # le code et le style aussi : seules la page et sa mise en cache restent hébergées
     for p in sorted(out.iterdir()):
-        if p.suffix not in (".js", ".css") or p.name == "sw.js":
+        if p.suffix not in (".js", ".css") or '"%s"' % p.name not in html:               # chargés à la demande (atelier marionnette) : restent à côté de la page
             continue
         data = p.read_bytes()
         (pub / p.name).write_bytes(data)
