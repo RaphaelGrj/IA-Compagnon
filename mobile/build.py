@@ -113,7 +113,8 @@ def pages(out, base):
     sw = sw[:a] + 'const V = "compagnon-%s", F = %s;\n' % (version, json.dumps(["./"] + files + ext)) + sw[b:]
     origin = "/".join(base.split("/")[:3])
     sw = sub(sw, "new URL(e.request.url).origin === location.origin", '[location.origin, "%s"].includes(new URL(e.request.url).origin)' % origin)
-    (out / "sw.js").write_text(sw, encoding="utf-8")
+    (pub / "sw-liste.js").write_text(sw, encoding="utf-8")        # la page hébergée n'a qu'une ligne à changer à chaque version
+    (out / "sw.js").write_text('importScripts("%s");\n' % url("site/appli/sw-liste.js", sw.encode()), encoding="utf-8")
 
 
 def build(out=HERE / "dist"):
