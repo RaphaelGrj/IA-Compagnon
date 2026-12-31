@@ -94,6 +94,18 @@ def pages(out, base):
     (out / "index.html").write_text(sub(t, '<script src="i18n.js"></script>', '<script src="%s"></script>' % lang), encoding="utf-8")
     (out / "i18n.js").unlink()
     ext += [lang] + list(icons.values())
+    html = (out / "index.html").read_text(encoding="utf-8")   # le code et le style aussi : seules la page et sa mise en cache restent hébergées
+    for p in sorted(out.iterdir()):
+        if p.suffix not in (".js", ".css") or p.name == "sw.js":
+            continue
+        data = p.read_bytes()
+        (pub / p.name).write_bytes(data)
+        u = url("site/appli/" + p.name, data)
+        attr = "href" if p.suffix == ".css" else "src"
+        html = sub(html, '%s="%s"' % (attr, p.name), '%s="%s"' % (attr, u))
+        ext.append(u)
+        p.unlink()
+    (out / "index.html").write_text(html, encoding="utf-8")
     files = sorted(p.name for p in out.iterdir() if p.name != "sw.js")
     version = hashlib.sha1(b"".join((out / f).read_bytes() for f in files) + "".join(ext).encode()).hexdigest()[:10]
     sw = (out / "sw.js").read_text(encoding="utf-8")
