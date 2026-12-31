@@ -30,7 +30,7 @@ struct HomeAction { std::string on, webhook, label; };   // on : « menu » ou u
 struct HomeEntity { std::string id, name; };               // entité Home Assistant du panneau « Maison »
 struct HomeRoom { std::string key, name; int first = 0, count = 0; };   // pièce : une diapo ; ses entités dans Companion::entities
 // Ce qu'on peut lui donner ou faire avec lui. cat : manger, boire, jeu. Les effets s'ajoutent aux jauges.
-struct Care { std::string id, cat, name, expression, game, text; int faim, soif, bonheur, humeur, alcool, herbe; std::string boost; };
+struct Care { std::string id, cat, name, expression, game, text; int faim, soif, bonheur, humeur, alcool, herbe; std::string boost; std::string sound; };
 struct Companion {
   std::string id = "vide", name = "Compagnon", talk = "normal", view = "visage";
   float scale = 1;               // agrandissement des images à l'écran

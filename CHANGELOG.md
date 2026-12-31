@@ -4,6 +4,7 @@
 
 Dans le Studio et le code source ; pas encore essayé sur la carte, ni dans l'installation depuis le navigateur.
 
+- Bruits d'action : croquer, mâcher, lécher, boire, aspirer, avec un choix « Bruit » par objet dans le Studio.
 - **Son du Porthole Pal** : volume de la puce audio et des bruitages fortement remonté (correctif à vérifier sur la carte).
 - **Wi-Fi et IA par le câble** : dans l'onglet Carte, Wi-Fi, jeton Home Assistant et clés de l'IA partent par USB ; le Studio ne les garde pas. Boutons « Tester la connexion » et « Essayer le son ».
 - **Pièces de la maison** : images et entités par pièce, import depuis Home Assistant, menu « Maison » en diapos sur la carte.

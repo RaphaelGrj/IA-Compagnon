@@ -126,9 +126,17 @@ int recordPoll(int16_t *&pcm, size_t &n) {
   return REC_DONE;
 }
 
-struct Note { uint8_t wave; float f0, f1; uint16_t at, dur; float vol; };   // 0 scie, 1 triangle, 2 ronron
-struct Sound { const char *name; uint8_t n; Note notes[3]; };
+struct Note { uint8_t wave; float f0, f1; uint16_t at, dur; float vol; };   // 0 scie, 1 triangle, 2 ronron, 3 bruit (croquer, mâcher, aspirer...)
+struct Sound { const char *name; uint8_t n; Note notes[7]; };
 static const Sound SOUNDS[] = {
+  {"croque", 6, {{3, 7000, 3000, 0, 80, .9f}, {3, 9000, 4000, 100, 50, .6f}, {3, 6000, 2500, 290, 90, .9f}, {3, 8000, 3000, 400, 50, .55f}, {3, 6500, 2800, 610, 100, .8f}, {3, 8000, 3500, 730, 40, .5f}}},
+  {"mache", 7, {{3, 1400, 600, 0, 140, .8f}, {1, 140, 90, 0, 140, .4f}, {3, 1100, 500, 270, 150, .8f}, {1, 130, 85, 270, 150, .4f}, {3, 1500, 650, 560, 140, .75f}, {1, 145, 90, 560, 140, .35f}, {3, 1200, 500, 840, 170, .7f}}},
+  {"leche", 7, {{3, 2500, 6000, 0, 230, .45f}, {1, 300, 750, 40, 180, .2f}, {3, 2500, 6000, 380, 230, .45f}, {1, 300, 750, 420, 180, .2f}, {3, 2200, 5500, 760, 260, .45f}, {1, 320, 800, 800, 200, .2f}, {1, 900, 350, 1100, 60, .45f}}},
+  {"glouglou", 4, {{1, 220, 540, 0, 120, .7f}, {1, 200, 500, 200, 120, .7f}, {1, 215, 520, 400, 120, .7f}, {3, 2200, 1200, 640, 300, .3f}}},
+  {"soda", 4, {{1, 240, 560, 0, 110, .65f}, {1, 220, 520, 180, 110, .65f}, {3, 13000, 9000, 300, 700, .3f}, {3, 2200, 1200, 720, 280, .3f}}},
+  {"biere", 6, {{3, 12000, 7000, 0, 230, .55f}, {1, 180, 420, 330, 140, .75f}, {1, 170, 400, 530, 140, .75f}, {1, 175, 410, 730, 140, .75f}, {0, 200, 120, 990, 420, .3f}, {3, 2000, 900, 990, 420, .2f}}},
+  {"sirote", 4, {{3, 3000, 7000, 0, 380, .4f}, {1, 500, 950, 60, 300, .18f}, {1, 240, 430, 470, 110, .5f}, {3, 1800, 900, 660, 330, .25f}}},
+  {"aspire", 4, {{3, 1500, 5000, 0, 850, .45f}, {3, 800, 600, 180, 60, .35f}, {3, 900, 700, 430, 50, .3f}, {3, 3500, 900, 1050, 750, .3f}}},
   {"bip", 1, {{1, 900, 900, 0, 90, .5f}}},
   {"chirp", 2, {{1, 900, 1500, 0, 120, .5f}, {1, 1300, 1800, 130, 100, .4f}}},
   {"grogne", 1, {{0, 180, 110, 0, 320, .5f}}},
@@ -145,15 +153,19 @@ struct Job { uint8_t sound, volume; int16_t *pcm; size_t n; int rate; };
 static void play(const Sound &s, int pct) {
   static int16_t buf[256];
   int total = 0; for (int i = 0; i < s.n; i++) total = max(total, (int)s.notes[i].at + s.notes[i].dur);
-  float ph[3] = {0, 0, 0}, lfo = 0, lp = 0;
+  float ph[7] = {0}, held[7] = {0}, lfo = 0, lp = 0;
+  uint32_t rnd = 1;
   for (int at = 0; at < total * FS / 1000; at += 256) {
     int len = min(256, total * FS / 1000 - at);
     for (int k = 0; k < len; k++) {
       float t = (float)(at + k) * 1000.f / FS, acc = 0;
       for (int i = 0; i < s.n; i++) {
         const Note &a = s.notes[i]; if (t < a.at || t >= a.at + a.dur) continue;
-        float u = (t - a.at) / a.dur; ph[i] += (a.f0 + (a.f1 - a.f0) * u) / FS; ph[i] -= (int)ph[i];
+        float u = (t - a.at) / a.dur; ph[i] += (a.f0 + (a.f1 - a.f0) * u) / FS;
+        if (a.wave == 3 && (ph[i] >= 1 || held[i] == 0)) { rnd = rnd * 1664525u + 1013904223u; held[i] = (int)(rnd >> 16) / 32768.f - 1.f; }
+        ph[i] -= (int)ph[i];
         float env = u < .2f ? u / .2f : (1 - u) / .8f, v = a.wave == 1 ? (ph[i] < .5f ? 4 * ph[i] - 1 : 3 - 4 * ph[i]) : 2 * ph[i] - 1;
+        if (a.wave == 3) v = held[i];
         if (a.wave == 2) { lfo += 22.f / FS; lfo -= (int)lfo; v *= lfo < .5f ? 2 * lfo : 2 - 2 * lfo; }
         acc += v * a.vol * env;
       }

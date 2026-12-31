@@ -116,7 +116,15 @@ def image_side(c):
     side, zoom = SIZES[c["style"]][c["view"]]
     return round(side * zoom) if c.get("sd") and c["style"] == "3d" else side
 FX = ["none", "respire", "rebond", "balance", "tremble", "tourne", "glisse"]
-SOUNDS = ["none", "bip", "chirp", "grogne", "ronron", "alarme", "melodie"]
+SOUNDS = ["none", "bip", "chirp", "grogne", "ronron", "alarme", "melodie", "croque", "mache", "leche", "glouglou", "soda", "biere", "sirote", "aspire"]
+# bruit joué avec un objet : propre à l'objet, sinon celui de sa rubrique
+ITEM_SOUNDS = {"hamburger": "mache", "gateau": "mache", "tacos": "croque", "pizza": "croque", "frites": "croque", "pomme": "croque", "glace": "leche",
+               "eau": "glouglou", "jus": "glouglou", "soda": "soda", "biere": "biere", "cafe": "sirote", "joint": "aspire"}
+CAT_SOUNDS = {"manger": "mache", "boire": "glouglou", "fumer": "aspire"}
+
+
+def item_sound(rid, cat):
+    return ITEM_SOUNDS.get(rid) or CAT_SOUNDS.get(cat, "none")
 WHEN = ["any", "matin", "apresmidi", "soir", "nuit"]
 TALK = ["discret", "normal", "bavard"]
 GAUGES = ["confiance", "humeur", "evasion"]
@@ -389,7 +397,7 @@ ICON_SIDE = 128                                                        # taille 
 
 
 def _care(i, cat, name, text="", expression="content", game="", boost="", **fx):
-    return {"id": i, "cat": cat, "name": name, "expression": expression, "game": game, "boost": boost, "text": text, **{k: fx.get(k, 0) for k in EFFECTS}}
+    return {"id": i, "cat": cat, "name": name, "expression": expression, "game": game, "boost": boost, "sound": item_sound(i, cat), "text": text, **{k: fx.get(k, 0) for k in EFFECTS}}
 
 
 DEFAULT_CARE = [
@@ -458,7 +466,8 @@ def normalize_care(k, ex, private=False):
         o = {"id": rid, "cat": cat, "name": _text(x.get("name"), 18) or rid,
              "expression": x.get("expression") if x.get("expression") in ex else "content",
              "game": x.get("game") if x.get("game") in dict(GAMES) else ("attrape" if cat == "jeu" else ""),
-             "boost": x.get("boost") if x.get("boost") in dict(BOOSTS) else "", "text": _text(x.get("text"), 90)}
+             "boost": x.get("boost") if x.get("boost") in dict(BOOSTS) else "", "text": _text(x.get("text"), 90),
+             "sound": x.get("sound") if x.get("sound") in SOUNDS else item_sound(rid, cat)}
         o.update({e: _int(x.get(e), -100, 100) for e in EFFECTS})
         items.append(o)
     return {"v": 5, "items": items, "drunk": _phrases(k.get("drunk"), DEFAULT_DRUNK), "high": _phrases(k.get("high"), DEFAULT_HIGH)}
@@ -638,7 +647,7 @@ def device_file(c, have, zoom=1.0):
     for level, t in enumerate(c["bond"], 2):
         rows.append(["L", level, t["expression"], t["move"]])
         rows += [["LP", level, screen_text(p)] for p in t["phrases"]]
-    rows += [["Q", x["id"], x["cat"]] + [x[e] for e in EFFECTS] + [x["expression"], x["game"], x["boost"], screen_text(x["name"]), screen_text(x["text"])] for x in c["care"]["items"]]
+    rows += [["Q", x["id"], x["cat"]] + [x[e] for e in EFFECTS] + [x["expression"], x["game"], x["boost"], screen_text(x["name"]), screen_text(x["text"]), x["sound"]] for x in c["care"]["items"]]
     rows += [["QI", screen_text(t)] for t in c["care"]["drunk"]]
     rows += [["QH", screen_text(t)] for t in c["care"]["high"]]
     return "".join("\t".join(str(v) for v in r) + "\n" for r in rows)

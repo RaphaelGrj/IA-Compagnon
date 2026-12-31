@@ -914,7 +914,7 @@ static void give(const Care &c) {
   shownItem = c.id;
   memoryNote(memo, c, today);
   shownUntil = now + 5000;
-  soundPlay(fresh ? "melodie" : "ronron", volume);
+  soundPlay(!c.sound.empty() && c.sound != "none" ? c.sound : fresh ? "melodie" : "ronron", volume);   // le bruit de l'objet
   nextChatter = now + (needs.drunk || needs.high ? 9000 : chatterDelayMs(TALKS[talk]));
   saveMood();
   if (before < 5) closer(2);

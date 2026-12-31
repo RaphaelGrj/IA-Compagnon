@@ -1018,6 +1018,7 @@ function vSoins() {
     ${x.cat === "jeu" ? `<div class="row"><label>Jeu <select data-p="care.items.${i}.game">${opts(S.model.games, x.game)}</select></label></div>`
       : `<div class="row"><input class="grow" data-p="care.items.${i}.text" value="${esc(x.text)}" maxlength="90" placeholder="Ce qu'il dit"></div>
          <div class="row"><label>Sur lui : animation <select data-p="care.items.${i}.expression">${opts(Object.keys(D.expressions).map(n => [n, L(n)]), x.expression)}</select></label><label>puis pendant 90 s <select data-p="care.items.${i}.boost">${opts(S.model.boosts, x.boost)}</select></label></div>
+         <div class="row"><label>Bruit <select data-p="care.items.${i}.sound">${opts(S.model.sounds, x.sound)}</select></label><button class="b sec s" data-hear="${x.id}">Écouter</button></div>
          <div class="row">Jauges : ${S.model.effects.map(k => `<label>${FX_LABEL[k]} <input type="number" min="-100" max="100" data-p="care.items.${i}.${k}" value="${x[k]}" style="width:62px"></label>`).join("")}</div>`}</div></div></div>`;
   const text = (id, key, title, hint) => `<div class="card"><h2>${title}</h2><p class="hint">${hint}</p><textarea id="${id}" rows="8">${esc(D.care[key].join("\n"))}</textarea></div>`;
   $("#main").innerHTML = `<div class="card"><h2>Menu caché</h2><p class="hint">Aucun bouton à l'écran : un appui long ouvre le menu. 15 choix au plus par liste (8 bulles par page sur l'écran), ◀ ▶ changent leur place. Essaie-le dans l'onglet « Essayer ».<br>Chaque objet a sa case image : clique dessus pour mettre ton PNG (fond transparent conseillé).<br>Faim et soif : + les augmente, − les calme. Alcool : éméché à partir de 60. Herbe : il plane dès 30 (yeux rouges, somnolent, fous rires). Les deux redescendent seuls.</p></div>
@@ -1060,10 +1061,21 @@ function splashDraw(cv, ms) {
 
 /* ---------- Essayer ---------- */
 let sim = null, actx = null;
-const SND = { bip: [["triangle", 900, 900, 0, 90]], chirp: [["triangle", 900, 1500, 0, 120], ["triangle", 1300, 1800, 130, 100]], grogne: [["sawtooth", 180, 110, 0, 320]], ronron: [["sawtooth", 70, 70, 0, 1400]],
+const SND = { croque: [["bruit", 7000, 3000, 0, 80, .9], ["bruit", 9000, 4000, 100, 50, .6], ["bruit", 6000, 2500, 290, 90, .9], ["bruit", 8000, 3000, 400, 50, .55], ["bruit", 6500, 2800, 610, 100, .8], ["bruit", 8000, 3500, 730, 40, .5]], mache: [["bruit", 1400, 600, 0, 140, .8], ["triangle", 140, 90, 0, 140, .4], ["bruit", 1100, 500, 270, 150, .8], ["triangle", 130, 85, 270, 150, .4], ["bruit", 1500, 650, 560, 140, .75], ["triangle", 145, 90, 560, 140, .35], ["bruit", 1200, 500, 840, 170, .7]], leche: [["bruit", 2500, 6000, 0, 230, .45], ["triangle", 300, 750, 40, 180, .2], ["bruit", 2500, 6000, 380, 230, .45], ["triangle", 300, 750, 420, 180, .2], ["bruit", 2200, 5500, 760, 260, .45], ["triangle", 320, 800, 800, 200, .2], ["triangle", 900, 350, 1100, 60, .45]], glouglou: [["triangle", 220, 540, 0, 120, .7], ["triangle", 200, 500, 200, 120, .7], ["triangle", 215, 520, 400, 120, .7], ["bruit", 2200, 1200, 640, 300, .3]], soda: [["triangle", 240, 560, 0, 110, .65], ["triangle", 220, 520, 180, 110, .65], ["bruit", 13000, 9000, 300, 700, .3], ["bruit", 2200, 1200, 720, 280, .3]], biere: [["bruit", 12000, 7000, 0, 230, .55], ["triangle", 180, 420, 330, 140, .75], ["triangle", 170, 400, 530, 140, .75], ["triangle", 175, 410, 730, 140, .75], ["sawtooth", 200, 120, 990, 420, .3], ["bruit", 2000, 900, 990, 420, .2]], sirote: [["bruit", 3000, 7000, 0, 380, .4], ["triangle", 500, 950, 60, 300, .18], ["triangle", 240, 430, 470, 110, .5], ["bruit", 1800, 900, 660, 330, .25]], aspire: [["bruit", 1500, 5000, 0, 850, .45], ["bruit", 800, 600, 180, 60, .35], ["bruit", 900, 700, 430, 50, .3], ["bruit", 3500, 900, 1050, 750, .3]],
+  bip: [["triangle", 900, 900, 0, 90]], chirp: [["triangle", 900, 1500, 0, 120], ["triangle", 1300, 1800, 130, 100]], grogne: [["sawtooth", 180, 110, 0, 320]], ronron: [["sawtooth", 70, 70, 0, 1400]],
   alarme: [["triangle", 880, 660, 0, 160], ["triangle", 880, 660, 220, 160], ["triangle", 880, 660, 440, 160]], melodie: [["triangle", 523, 523, 0, 180], ["triangle", 659, 659, 200, 180], ["triangle", 784, 784, 400, 320]],
   ton1: [["triangle", 392, 392, 0, 260]], ton2: [["triangle", 523, 523, 0, 260]], ton3: [["triangle", 659, 659, 0, 260]], ton4: [["triangle", 784, 784, 0, 260]] };
-function beep(name) { try { actx ||= new AudioContext(); for (const [w, a, b, at, d] of SND[name] || []) { const o = actx.createOscillator(), g = actx.createGain(), t = actx.currentTime + at / 1000; o.type = w; o.frequency.setValueAtTime(a, t); o.frequency.linearRampToValueAtTime(b, t + d / 1000); g.gain.setValueAtTime(.08, t); g.gain.exponentialRampToValueAtTime(.001, t + d / 1000); o.connect(g).connect(actx.destination); o.start(t); o.stop(t + d / 1000); } } catch (e) {} }
+function beep(name) { try { actx ||= new AudioContext(); const notes = SND[name]; if (!notes) return;       // même calcul que la carte (hw.cpp)
+  const FS = 16000, W = { sawtooth: 0, triangle: 1, ronron: 2, bruit: 3 }, total = Math.max(...notes.map(n => n[3] + n[4])), len = total * FS / 1000 | 0;
+  const buf = actx.createBuffer(1, len, FS), out = buf.getChannelData(0), ph = notes.map(() => 0), held = notes.map(() => 0); let lfo = 0, lp = 0, rnd = 1;
+  for (let k = 0; k < len; k++) { const t = k * 1000 / FS; let acc = 0;
+    notes.forEach(([w, f0, f1, at, d, vol = .5], i) => { if (t < at || t >= at + d) return; const u = (t - at) / d, kind = name === "ronron" ? 2 : W[w];
+      ph[i] += (f0 + (f1 - f0) * u) / FS; if (kind === 3 && (ph[i] >= 1 || held[i] === 0)) { rnd = (Math.imul(rnd, 1664525) + 1013904223) >>> 0; held[i] = (rnd >>> 16) / 32768 - 1; } ph[i] %= 1;
+      const env = u < .2 ? u / .2 : (1 - u) / .8; let v = kind === 1 ? (ph[i] < .5 ? 4 * ph[i] - 1 : 3 - 4 * ph[i]) : kind === 3 ? held[i] : 2 * ph[i] - 1;
+      if (kind === 2) { lfo = (lfo + 22 / FS) % 1; v *= lfo < .5 ? 2 * lfo : 2 - 2 * lfo; }
+      acc += v * vol * env; });
+    lp += .35 * (acc - lp); out[k] = Math.max(-1, Math.min(1, lp * .6)); }
+  const src = actx.createBufferSource(); src.buffer = buf; src.connect(actx.destination); src.start(); } catch (e) {} }
 function newSim() { sim = { id: D.id, g: { ...D.gauges }, gain: 0, expr: "neutre", text: "", until: 0, last: {}, n: { faim: 20, soif: 20, bonheur: 70, alcool: 0, herbe: 0, drunk: false, high: false, boost: "", boostLeft: 0, seconds: 0 }, menu: false, page: "root", part: 0, item: "", game: null, next: 0, asleep: false, hour: new Date().getHours(), sky: "", adjust: "bright", lit: {}, progress: 0, job: "printing", left: 80, timer: { minutes: 10, running: false, ringing: false, end: 0, rang: 0, ring: 0, turned: 0 }, level: 1, flipped: false, morning: false, day: 0, memo: { seen: 0, mealDay: -1, playDay: -1, meal: "", game: "" }, finger: { x: 233, at: -1e9, held: false }, focus: { running: false, rest: false, round: 1, end: 0 }, napUntil: 0, sulking: false, danceUntil: 0, slide: { x: 0, until: 0 }, slidePx: 0, nag: false, nagAt: 0, car: { known: false, far: 0 }, home: { known: false, far: 0 }, notes: [], log: { meals: 0, drinks: 0, games: 0, strokes: 0, focus: 0, naps: 0 }, told: -1, season: 0, party: 0, tilt: { x: 0, y: 0 }, alarm: 0, lamp: 0, riddle: null, walked: 0, mode: "", modeAt: 0, counter: 0, rec: null, voice: false, seek: null, find: 0, findRing: 0 }; }
 const pct = v => Math.max(0, Math.min(100, v)), DRUNK = ["ivre", "spirales", "ivre", "mi_clos"];
 const drunkExpr = ms => DRUNK[Math.floor(ms / 4000) % 4];
@@ -1094,7 +1106,7 @@ function give(x) {
   memoryNote(x);
   const fresh = (n.drunk || n.high) && !was;
   show(x.expression, fresh ? stateLine() : x.text); sim.item = x.id; sim.until = performance.now() + 5000; sim.next = performance.now() + 9000;
-  if ($("#snd")?.checked) beep(fresh ? "melodie" : "ronron"); gauges();
+  if ($("#snd")?.checked) beep(x.sound !== "none" ? x.sound : fresh ? "melodie" : "ronron"); gauges();
 }
 const SPOTS = [[-110, -40], [110, -40], [-70, 90], [70, 90], [0, -110], [0, 30]];
 function catchSpot(g, ms) { let i = Math.floor(Math.random() * 6); if (SPOTS[i][0] === g.x && SPOTS[i][1] === g.y) i = (i + 1) % 6; [g.x, g.y] = SPOTS[i]; g.until = ms + 2500; }
@@ -2058,6 +2070,7 @@ function vEssai() {
     if (sim.alarm) { c.fillStyle = `rgba(0,0,0,${.7 * Math.max(0, 1 - (ms - sim.alarm) / 60000)})`; c.fillRect(0, 0, 466, 466); } });
 }
 
+document.addEventListener("click", e => { const id = e.target.dataset?.hear; if (id) beep(D.care.items.find(i => i.id === id)?.sound); });   // « Écouter » un objet
 /* ---------- Carte ---------- */
 // Wi-Fi, Home Assistant et IA saisis ici et envoyés par le câble. Rien n'est enregistré sur le PC.
 const AI_PRESETS = { "Claude (Anthropic)": ["anthropic", "https://api.anthropic.com/v1", "claude-haiku-5-5"], "OpenAI": ["openai", "https://api.openai.com/v1", ""], "Mistral": ["openai", "https://api.mistral.ai/v1", "mistral-small-latest"],

@@ -79,7 +79,7 @@ bool companionParse(const std::string &text, Companion &c) {
     else if (k == "L" && n >= 4) { int l = num(f[1]) - 2; if (l >= 0 && l < 4) { c.bond[l].expression = f[2]; c.bond[l].move = f[3]; } }
     else if (k == "LP" && n >= 3) { int l = num(f[1]) - 2; if (l >= 0 && l < 4) c.bond[l].lines.push_back(f[2]); }
     else if (k == "B" && n >= 4) c.chatter.push_back({num(f[2]), f[1], f[3]});
-    else if (k == "Q" && n >= 14) c.care.push_back({f[1], f[2], f[12], f[9], f[10], f[13], num(f[3]), num(f[4]), num(f[5]), num(f[6]), num(f[7]), num(f[8]), f[11]});
+    else if (k == "Q" && n >= 14) c.care.push_back({f[1], f[2], f[12], f[9], f[10], f[13], num(f[3]), num(f[4]), num(f[5]), num(f[6]), num(f[7]), num(f[8]), f[11], n >= 15 ? f[14] : std::string()});
     else if (k == "QH" && n >= 2) c.high.push_back(f[1]);
     else if (k == "M" && n >= 3) c.menu.push_back({f[1], f[2]});
     else if (k == "QI" && n >= 2) c.drunk.push_back(f[1]);

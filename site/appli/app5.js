@@ -305,6 +305,7 @@ function vEssai() {
     if (sim.alarm) { c.fillStyle = `rgba(0,0,0,${.7 * Math.max(0, 1 - (ms - sim.alarm) / 60000)})`; c.fillRect(0, 0, 466, 466); } });
 }
 
+document.addEventListener("click", e => { const id = e.target.dataset?.hear; if (id) beep(D.care.items.find(i => i.id === id)?.sound); });   // « Écouter » un objet
 // Studio Compagnon — © 2026 RaphaelGrj - R-Bot. Tous droits réservés (voir LICENSE.md).
 /* ---------- Carte (téléphone : en Wi-Fi) ---------- */
 let pack = null;

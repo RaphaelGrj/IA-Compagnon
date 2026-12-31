@@ -118,7 +118,7 @@ function normalizeCare(k, ex, priv) {          // mêmes règles que studio/mode
     if (!NAME_RE.test(id) || id.length > 24 || seen.has(id) || !cats.includes(cat) || (count[cat] || 0) >= 15) continue;
     seen.add(id); count[cat] = (count[cat] || 0) + 1;
     items.push({ id, cat, name: text(x.name, 18) || id, expression: Object.hasOwn(ex, x.expression) ? x.expression : "content",
-      game: games.includes(x.game) ? x.game : (cat === "jeu" ? "attrape" : ""), boost: boosts.includes(x.boost) ? x.boost : "", text: text(x.text, 90), ...Object.fromEntries(M.effects.map(e => [e, int(x[e], -100, 100)])) });
+      game: games.includes(x.game) ? x.game : (cat === "jeu" ? "attrape" : ""), boost: boosts.includes(x.boost) ? x.boost : "", text: text(x.text, 90), sound: M.sounds.includes(x.sound) ? x.sound : M.item_sounds[id] || M.cat_sounds[cat] || "none", ...Object.fromEntries(M.effects.map(e => [e, int(x[e], -100, 100)])) });
   }
   const phrases = (v, d) => (Array.isArray(v) ? v : d).slice(0, 20).map(t => text(t, 90)).filter(t => t);
   return { v: 5, items, drunk: phrases(k.drunk, M.default_drunk), high: phrases(k.high, M.default_high) };
@@ -164,7 +164,7 @@ function deviceFile(c, have, zoom = 1) {
   rows.push(...c.riddles.map(x => ["RD", screenText(x.q), screenText(x.a)]));
   for (const x of c.dates) if (screenText(x.label)) rows.push(["DT", x.month, x.day, screenText(x.label)]);
   c.bond.forEach((t, i) => rows.push(["L", i + 2, t.expression, t.move], ...t.phrases.map(p => ["LP", i + 2, screenText(p)])));
-  rows.push(...c.care.items.map(x => ["Q", x.id, x.cat, ...M.effects.map(e => x[e]), x.expression, x.game, x.boost, screenText(x.name), screenText(x.text)]));
+  rows.push(...c.care.items.map(x => ["Q", x.id, x.cat, ...M.effects.map(e => x[e]), x.expression, x.game, x.boost, screenText(x.name), screenText(x.text), x.sound]));
   rows.push(...c.care.drunk.map(t => ["QI", screenText(t)]));
   rows.push(...c.care.high.map(t => ["QH", screenText(t)]));
   return rows.map(r => r.join("\t") + "\n").join("");

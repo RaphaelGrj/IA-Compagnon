@@ -170,6 +170,7 @@ function vSoins() {
     ${x.cat === "jeu" ? `<div class="row"><label>Jeu <select data-p="care.items.${i}.game">${opts(S.model.games, x.game)}</select></label></div>`
       : `<div class="row"><input class="grow" data-p="care.items.${i}.text" value="${esc(x.text)}" maxlength="90" placeholder="Ce qu'il dit"></div>
          <div class="row"><label>Sur lui : animation <select data-p="care.items.${i}.expression">${opts(Object.keys(D.expressions).map(n => [n, L(n)]), x.expression)}</select></label><label>puis pendant 90 s <select data-p="care.items.${i}.boost">${opts(S.model.boosts, x.boost)}</select></label></div>
+         <div class="row"><label>Bruit <select data-p="care.items.${i}.sound">${opts(S.model.sounds, x.sound)}</select></label><button class="b sec s" data-hear="${x.id}">Écouter</button></div>
          <div class="row">Jauges : ${S.model.effects.map(k => `<label>${FX_LABEL[k]} <input type="number" min="-100" max="100" data-p="care.items.${i}.${k}" value="${x[k]}" style="width:62px"></label>`).join("")}</div>`}</div></div></div>`;
   const text = (id, key, title, hint) => `<div class="card"><h2>${title}</h2><p class="hint">${hint}</p><textarea id="${id}" rows="8">${esc(D.care[key].join("\n"))}</textarea></div>`;
   $("#main").innerHTML = `<div class="card"><h2>Menu caché</h2><p class="hint">Aucun bouton à l'écran : un appui long ouvre le menu. 15 choix au plus par liste (8 bulles par page sur l'écran), ◀ ▶ changent leur place. Essaie-le dans l'onglet « Essayer ».<br>Chaque objet a sa case image : clique dessus pour mettre ton PNG (fond transparent conseillé).<br>Faim et soif : + les augmente, − les calme. Alcool : éméché à partir de 60. Herbe : il plane dès 30 (yeux rouges, somnolent, fous rires). Les deux redescendent seuls.</p></div>
@@ -212,10 +213,21 @@ function splashDraw(cv, ms) {
 
 /* ---------- Essayer ---------- */
 let sim = null, actx = null;
-const SND = { bip: [["triangle", 900, 900, 0, 90]], chirp: [["triangle", 900, 1500, 0, 120], ["triangle", 1300, 1800, 130, 100]], grogne: [["sawtooth", 180, 110, 0, 320]], ronron: [["sawtooth", 70, 70, 0, 1400]],
+const SND = { croque: [["bruit", 7000, 3000, 0, 80, .9], ["bruit", 9000, 4000, 100, 50, .6], ["bruit", 6000, 2500, 290, 90, .9], ["bruit", 8000, 3000, 400, 50, .55], ["bruit", 6500, 2800, 610, 100, .8], ["bruit", 8000, 3500, 730, 40, .5]], mache: [["bruit", 1400, 600, 0, 140, .8], ["triangle", 140, 90, 0, 140, .4], ["bruit", 1100, 500, 270, 150, .8], ["triangle", 130, 85, 270, 150, .4], ["bruit", 1500, 650, 560, 140, .75], ["triangle", 145, 90, 560, 140, .35], ["bruit", 1200, 500, 840, 170, .7]], leche: [["bruit", 2500, 6000, 0, 230, .45], ["triangle", 300, 750, 40, 180, .2], ["bruit", 2500, 6000, 380, 230, .45], ["triangle", 300, 750, 420, 180, .2], ["bruit", 2200, 5500, 760, 260, .45], ["triangle", 320, 800, 800, 200, .2], ["triangle", 900, 350, 1100, 60, .45]], glouglou: [["triangle", 220, 540, 0, 120, .7], ["triangle", 200, 500, 200, 120, .7], ["triangle", 215, 520, 400, 120, .7], ["bruit", 2200, 1200, 640, 300, .3]], soda: [["triangle", 240, 560, 0, 110, .65], ["triangle", 220, 520, 180, 110, .65], ["bruit", 13000, 9000, 300, 700, .3], ["bruit", 2200, 1200, 720, 280, .3]], biere: [["bruit", 12000, 7000, 0, 230, .55], ["triangle", 180, 420, 330, 140, .75], ["triangle", 170, 400, 530, 140, .75], ["triangle", 175, 410, 730, 140, .75], ["sawtooth", 200, 120, 990, 420, .3], ["bruit", 2000, 900, 990, 420, .2]], sirote: [["bruit", 3000, 7000, 0, 380, .4], ["triangle", 500, 950, 60, 300, .18], ["triangle", 240, 430, 470, 110, .5], ["bruit", 1800, 900, 660, 330, .25]], aspire: [["bruit", 1500, 5000, 0, 850, .45], ["bruit", 800, 600, 180, 60, .35], ["bruit", 900, 700, 430, 50, .3], ["bruit", 3500, 900, 1050, 750, .3]],
+  bip: [["triangle", 900, 900, 0, 90]], chirp: [["triangle", 900, 1500, 0, 120], ["triangle", 1300, 1800, 130, 100]], grogne: [["sawtooth", 180, 110, 0, 320]], ronron: [["sawtooth", 70, 70, 0, 1400]],
   alarme: [["triangle", 880, 660, 0, 160], ["triangle", 880, 660, 220, 160], ["triangle", 880, 660, 440, 160]], melodie: [["triangle", 523, 523, 0, 180], ["triangle", 659, 659, 200, 180], ["triangle", 784, 784, 400, 320]],
   ton1: [["triangle", 392, 392, 0, 260]], ton2: [["triangle", 523, 523, 0, 260]], ton3: [["triangle", 659, 659, 0, 260]], ton4: [["triangle", 784, 784, 0, 260]] };
-function beep(name) { try { actx ||= new AudioContext(); for (const [w, a, b, at, d] of SND[name] || []) { const o = actx.createOscillator(), g = actx.createGain(), t = actx.currentTime + at / 1000; o.type = w; o.frequency.setValueAtTime(a, t); o.frequency.linearRampToValueAtTime(b, t + d / 1000); g.gain.setValueAtTime(.08, t); g.gain.exponentialRampToValueAtTime(.001, t + d / 1000); o.connect(g).connect(actx.destination); o.start(t); o.stop(t + d / 1000); } } catch (e) {} }
+function beep(name) { try { actx ||= new AudioContext(); const notes = SND[name]; if (!notes) return;       // même calcul que la carte (hw.cpp)
+  const FS = 16000, W = { sawtooth: 0, triangle: 1, ronron: 2, bruit: 3 }, total = Math.max(...notes.map(n => n[3] + n[4])), len = total * FS / 1000 | 0;
+  const buf = actx.createBuffer(1, len, FS), out = buf.getChannelData(0), ph = notes.map(() => 0), held = notes.map(() => 0); let lfo = 0, lp = 0, rnd = 1;
+  for (let k = 0; k < len; k++) { const t = k * 1000 / FS; let acc = 0;
+    notes.forEach(([w, f0, f1, at, d, vol = .5], i) => { if (t < at || t >= at + d) return; const u = (t - at) / d, kind = name === "ronron" ? 2 : W[w];
+      ph[i] += (f0 + (f1 - f0) * u) / FS; if (kind === 3 && (ph[i] >= 1 || held[i] === 0)) { rnd = (Math.imul(rnd, 1664525) + 1013904223) >>> 0; held[i] = (rnd >>> 16) / 32768 - 1; } ph[i] %= 1;
+      const env = u < .2 ? u / .2 : (1 - u) / .8; let v = kind === 1 ? (ph[i] < .5 ? 4 * ph[i] - 1 : 3 - 4 * ph[i]) : kind === 3 ? held[i] : 2 * ph[i] - 1;
+      if (kind === 2) { lfo = (lfo + 22 / FS) % 1; v *= lfo < .5 ? 2 * lfo : 2 - 2 * lfo; }
+      acc += v * vol * env; });
+    lp += .35 * (acc - lp); out[k] = Math.max(-1, Math.min(1, lp * .6)); }
+  const src = actx.createBufferSource(); src.buffer = buf; src.connect(actx.destination); src.start(); } catch (e) {} }
 function newSim() { sim = { id: D.id, g: { ...D.gauges }, gain: 0, expr: "neutre", text: "", until: 0, last: {}, n: { faim: 20, soif: 20, bonheur: 70, alcool: 0, herbe: 0, drunk: false, high: false, boost: "", boostLeft: 0, seconds: 0 }, menu: false, page: "root", part: 0, item: "", game: null, next: 0, asleep: false, hour: new Date().getHours(), sky: "", adjust: "bright", lit: {}, progress: 0, job: "printing", left: 80, timer: { minutes: 10, running: false, ringing: false, end: 0, rang: 0, ring: 0, turned: 0 }, level: 1, flipped: false, morning: false, day: 0, memo: { seen: 0, mealDay: -1, playDay: -1, meal: "", game: "" }, finger: { x: 233, at: -1e9, held: false }, focus: { running: false, rest: false, round: 1, end: 0 }, napUntil: 0, sulking: false, danceUntil: 0, slide: { x: 0, until: 0 }, slidePx: 0, nag: false, nagAt: 0, car: { known: false, far: 0 }, home: { known: false, far: 0 }, notes: [], log: { meals: 0, drinks: 0, games: 0, strokes: 0, focus: 0, naps: 0 }, told: -1, season: 0, party: 0, tilt: { x: 0, y: 0 }, alarm: 0, lamp: 0, riddle: null, walked: 0, mode: "", modeAt: 0, counter: 0, rec: null, voice: false, seek: null, find: 0, findRing: 0 }; }
 const pct = v => Math.max(0, Math.min(100, v)), DRUNK = ["ivre", "spirales", "ivre", "mi_clos"];
 const drunkExpr = ms => DRUNK[Math.floor(ms / 4000) % 4];
@@ -246,7 +258,7 @@ function give(x) {
   memoryNote(x);
   const fresh = (n.drunk || n.high) && !was;
   show(x.expression, fresh ? stateLine() : x.text); sim.item = x.id; sim.until = performance.now() + 5000; sim.next = performance.now() + 9000;
-  if ($("#snd")?.checked) beep(fresh ? "melodie" : "ronron"); gauges();
+  if ($("#snd")?.checked) beep(x.sound !== "none" ? x.sound : fresh ? "melodie" : "ronron"); gauges();
 }
 const SPOTS = [[-110, -40], [110, -40], [-70, 90], [70, 90], [0, -110], [0, 30]];
 function catchSpot(g, ms) { let i = Math.floor(Math.random() * 6); if (SPOTS[i][0] === g.x && SPOTS[i][1] === g.y) i = (i + 1) % 6; [g.x, g.y] = SPOTS[i]; g.until = ms + 2500; }
@@ -318,232 +330,4 @@ function gameUpdate(ms) {
   }
   if (g.over) { if (!["de", "piece", "boule"].includes(g.kind)) { const p = g.kind === "danse" ? Math.min(g.score, 15) : g.score * 4, n = sim.n; n.bonheur = pct(n.bonheur + p); sim.g.humeur = pct(sim.g.humeur + Math.floor(p / 2)); n.faim = pct(n.faim + 3); n.soif = pct(n.soif + 5); }
     sim.game = null; show("content", g.text); if ($("#snd")?.checked) beep("melodie"); gauges(); }
-}
-/* ---------- Labyrinthe, fêtes, mots, journal ---------- */
-// Labyrinthe : mêmes niveaux et mêmes règles que MAZE et mazeMove dans firmware/src/core.cpp.
-const MAZE = [{ sx: 233, sy: 350, gx: 233, gy: 115, walls: [[143, 225, 180, 16]] }, { sx: 233, sy: 385, gx: 233, gy: 92, walls: [[63, 165, 240, 16], [163, 290, 240, 16]] }, { sx: 233, sy: 390, gx: 233, gy: 185, walls: [[140, 140, 16, 190], [310, 140, 16, 190], [156, 290, 104, 16]] }];
-function mazeHit(l, x, y) {
-  if ((x - 233) ** 2 + (y - 233) ** 2 > 208 ** 2) return true;
-  return l.walls.some(([wx, wy, w, h]) => { const dx = x - Math.max(wx, Math.min(wx + w, x)), dy = y - Math.max(wy, Math.min(wy + h, y)); return dx * dx + dy * dy < 256; });
-}
-function mazeMove(dx, dy, ms) {
-  const g = sim.game; if (!g || g.over || g.kind !== "labyrinthe") return;
-  const l = MAZE[g.round];
-  dx = Math.max(-12, Math.min(12, dx)); dy = Math.max(-12, Math.min(12, dy));
-  if (!mazeHit(l, g.bx + dx, g.by)) g.bx += dx;
-  if (!mazeHit(l, g.bx, g.by + dy)) g.by += dy;
-  if ((g.bx - l.gx) ** 2 + (g.by - l.gy) ** 2 > 900) return;
-  g.score++; g.text = "Bravo !";
-  if (++g.round >= 3) { g.round = 2; return gameEnd(g); }
-  g.bx = MAZE[g.round].sx; g.by = MAZE[g.round].sy;
-}
-function drawStar(c, x, y, r) {
-  c.fillStyle = "#fac828"; c.beginPath();
-  for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, k = i % 2 ? r * .45 : r; c.lineTo(x + Math.cos(a) * k, y + Math.sin(a) * k); }
-  c.closePath(); c.fill();
-}
-function drawMaze(c) {
-  const g = sim.game, l = MAZE[g.round];
-  c.fillStyle = D.accent; for (const [x, y, w, h] of l.walls) { c.beginPath(); c.roundRect(x, y, w, h, 8); c.fill(); }
-  c.strokeStyle = D.accent; c.lineWidth = 2; c.beginPath(); c.arc(233, 233, 226, 0, 7); c.stroke();
-  drawStar(c, l.gx, l.gy, 22);
-  c.strokeStyle = "#fff"; c.beginPath(); c.arc(g.bx, g.by, 18, 0, 7); c.stroke();
-  c.font = "bold 22px Helvetica,Arial"; c.textAlign = "center"; c.fillStyle = "#fff"; c.fillText(g.text, 233, 56);
-}
-// Fêtes, confettis, enveloppe : comme drawSeason, drawConfetti et drawEnvelope sur la carte.
-function drawSeason(c, season, ms) {
-  const dot = (x, y, r, color) => { c.fillStyle = color; c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); };
-  if (season === 1) {
-    const B = ["#e63c3c", "#3cc85a", "#fac828", "#4682e6"];
-    for (let i = 0; i <= 16; i++) { const a = 3.55 + i * 2.32 / 16; dot(233 + Math.cos(a) * 222, 233 + Math.sin(a) * 222, 6, B[(i + Math.floor(ms / 600)) % 4]); }
-    for (let i = 0; i < 14; i++) dot(40 + (i * 149) % 390 + Math.sin(ms / 600 + i) * 8, 40 + (Math.floor(ms / 30) + i * 97) % 390, 2 + i % 2, "#c8d2e6");
-  } else if (season === 2) {
-    for (let i = 0; i < 3; i++) {
-      const x = 90 + i * 140 + Math.sin(ms / 900 + i * 2) * 30, y = 70 + Math.cos(ms / 700 + i) * 14, f = Math.sin(ms / 90) * 8;
-      dot(x, y, 6, "#965ac8"); c.beginPath(); c.moveTo(x - 4, y); c.lineTo(x - 24, y - f); c.lineTo(x - 12, y + 6); c.moveTo(x + 4, y); c.lineTo(x + 24, y - f); c.lineTo(x + 12, y + 6); c.fill();
-    }
-  }
-}
-function drawConfetti(c, ms) {
-  const C = ["#e63c3c", "#3cc85a", "#fac828", "#4682e6", "#dc5ac8"];
-  for (let i = 0; i < 40; i++) { c.fillStyle = C[i % 5]; c.fillRect(30 + (i * 83) % 400 + Math.sin(ms / 300 + i) * 10, 20 + (Math.floor(ms / (6 + i % 5)) + i * 53) % 420, 7, 10); }
-}
-function drawEnvelope(c, x, y) {
-  c.strokeStyle = D.accent; c.lineWidth = 2; c.beginPath(); c.roundRect(x - 20, y - 13, 40, 26, 3); c.moveTo(x - 19, y - 11); c.lineTo(x, y + 3); c.lineTo(x + 19, y - 11); c.stroke();
-}
-// Petits mots, journal, dates, départ et retour.
-function noteKeep(text) { const t = String(text).trim().slice(0, 140); if (!t || sim.notes.length >= 5) return false; sim.notes.push(t); return true; }
-function journalLine(l) {
-  const n = (v, one, many) => v > 0 ? `${v} ${v > 1 ? many : one}` : "";
-  const out = [n(l.meals, "repas", "repas"), n(l.drinks, "boisson", "boissons"), n(l.games, "partie", "parties"), n(l.strokes, "caresse", "caresses"), n(l.focus, "tour de concentration", "tours de concentration"), n(l.naps, "sieste", "siestes")].filter(x => x).join(", ");
-  return out ? `Aujourd'hui : ${out}. ${l.strokes > 2 || l.games > 1 ? "Belle journée !" : "Pas mal du tout."}` : "Journée calme. Trop calme... tu m'as manqué.";
-}
-function dateLine() {                                            // comme dateLine sur la carte
-  const now = new Date(), day = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
-  let best = 8, which = null;
-  for (const d of D.dates) { if (!d.label) continue; let at = Date.UTC(now.getFullYear(), d.month - 1, d.day); if (at < day) at = Date.UTC(now.getFullYear() + 1, d.month - 1, d.day);
-    const n = Math.round((at - day) / 86400000); if (n < best) { best = n; which = d; } }
-  if (!which) return { line: "", today: false };
-  return { today: best === 0, line: best === 0 ? `C'est aujourd'hui : ${which.label} ! Youpi !` : best === 1 ? `Demain : ${which.label} !` : `Plus que ${best} jours : ${which.label}.` };
-}
-const SEASON_LINES = [[], ["Ça sent le sapin !", "Tu as été sage ? Moi, presque.", "Il neige dans mon écran !", "J'ai demandé un écran plus grand."], ["Bouh ! Tu as eu peur ?", "Des bonbons ou je boude !", "J'ai vu une araignée dans les pixels.", "Ce soir, je hante ton écran."]];
-function setHome() { sim.home = { known: true, far: 0 }; return "C'est noté : ici, c'est chez nous."; }
-const careList = cat => D.care.items.filter(x => x.cat === cat);
-// Disposition des bulles : même calcul que bubbleLayout dans firmware/src/core.cpp.
-const ROWS = [[], [1], [2], [1, 2], [2, 2], [2, 3], [3, 3], [2, 3, 2], [3, 2, 3], [3, 3, 3], [3, 4, 3]];
-function bubbleLayout(n) {
-  const rows = ROWS[Math.max(0, Math.min(10, n))];
-  return rows.flatMap((k, r) => { const gap = n === 10 ? 112 : n === 8 ? (k === 2 ? 130 : 118) : k === 3 ? 126 : n <= 4 ? 156 : 140;
-    return Array.from({ length: k }, (_, i) => [233 + Math.trunc((2 * i - (k - 1)) * gap / 2), 222 + Math.trunc((2 * r - (rows.length - 1)) * (rows.length === 3 ? 112 : 124) / 2)]); });
-}
-const menuIcon = id => id === "jeu" ? "m_activites" : id === "minuteur" ? "m_outils" : "m_" + id;
-const panel = () => D.home.enabled ? [...(D.home.entities || []).filter(e => e.id), ...D.home.actions.filter(a => a.on === "menu" && a.webhook).slice(0, 7)] : [];
-const domain = id => id.split(".")[0];
-const commands = id => ["light", "switch", "input_boolean", "fan", "cover", "media_player", "scene", "script", "button", "input_button"].includes(domain(id));
-const jobNow = () => D.home.progress_state ? sim.job : "";             // comme jobState sur la carte
-const printing = () => D.home.enabled && D.home.progress && (jobNow() === "printing" || jobNow() === "paused" || (!jobNow() && sim.progress > 0 && sim.progress < 100)) ? sim.progress : -1;
-const progressLine = () => `${D.home.progress_name || "Impression"} : ${jobNow() === "paused" ? "en pause à " : ""}${sim.progress} %${D.home.progress_time && sim.left > 0 ? ", encore " + durationText(sim.left) : ""}`;
-// Minuteur : mêmes calculs que Countdown dans firmware/src/core.cpp.
-const durationText = m => m < 60 ? m + " min" : Math.floor(m / 60) + " h" + (m % 60 ? " " + String(m % 60).padStart(2, "0") : "");
-const clockText = s => s >= 3600 ? `${Math.floor(s / 3600)}:${String(Math.floor(s / 60) % 60).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}` : `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
-const timerLeft = () => sim.timer.running ? Math.max(0, Math.ceil((sim.timer.end - performance.now()) / 1000)) : 0;
-const timerAdd = d => sim.timer.minutes = Math.max(1, Math.min(180, sim.timer.minutes + d));
-function timerTurn(x0, y0, x1, y1) {                          // tour du doigt sur le bord : 6° = 1 minute
-  let d = (Math.atan2(y1 - 233, x1 - 233) - Math.atan2(y0 - 233, x0 - 233)) * 57.29578;
-  while (d > 180) d -= 360; while (d < -180) d += 360;
-  sim.timer.turned += d; const n = Math.trunc(sim.timer.turned / 6); if (n) { sim.timer.turned -= n * 6; timerAdd(n); }
-}
-function timerTick(ms) {
-  const t = sim.timer;
-  if (t.running && ms >= t.end) { t.running = false; t.ringing = true; t.rang = ms; t.ring = 0; sim.menu = false; sim.game = null; }
-  if (!t.ringing) return;
-  if (ms - t.rang > 60000) t.ringing = false;
-  else if (ms - t.ring > 4000) { t.ring = ms; show("grands_ouverts", "C'est l'heure ! Touche-moi.", "saute"); if ($("#snd")?.checked) beep("alarme"); }
-}
-function drawArc(c, part, r, width, color) {
-  c.lineWidth = 1; c.strokeStyle = "#32323c"; c.beginPath(); c.arc(233, 233, 229, 0, 7); c.stroke();
-  c.lineWidth = width; c.strokeStyle = color; c.beginPath(); c.arc(233, 233, r, -Math.PI / 2, -Math.PI / 2 + part * 2 * Math.PI); c.stroke();
-}
-function drawTimer(c) {
-  if (sim.focus.running) { const left = focusLeft();
-    drawArc(c, left / ((sim.focus.rest ? 5 : 25) * 60), 227, 10, "#aa78ff"); c.textAlign = "center"; c.font = "bold 22px Helvetica,Arial";
-    c.fillStyle = D.accent; c.fillText(sim.focus.rest ? "Pause" : "Concentration", 233, 102); c.fillStyle = "#fff"; c.fillText(clockText(left), 233, 176); c.fillStyle = "#888"; c.fillText(`tour ${sim.focus.round}/4`, 233, 211); return; }
-  const t = sim.timer, s = t.running ? timerLeft() : t.minutes * 60;
-  drawArc(c, t.running ? s / (t.minutes * 60) : ((t.minutes - 1) % 60 + 1) / 60, 227, 10, D.accent);
-  c.textAlign = "center"; c.font = "bold 22px Helvetica,Arial"; c.fillStyle = D.accent;
-  if (t.running) c.fillText("Minuteur", 233, 102);
-  else { c.strokeStyle = D.accent; c.lineWidth = 2; c.beginPath(); c.roundRect(143, 79, 180, 34, 17); c.stroke(); c.fillStyle = "#fff"; c.fillText("Concentration", 233, 104); }
-  c.fillStyle = "#fff"; c.fillText(t.running ? clockText(s) : durationText(t.minutes), 233, 176);
-  if (!t.running) { c.fillStyle = "#888"; c.fillText("glisse sur le bord", 233, 211); }
-}
-// Complicité : une habitude parmi les niveaux débloqués.
-function habit() {
-  const t = D.bond[Math.floor(Math.random() * (sim.level - 1))], list = t.phrases.filter(p => p.trim());
-  if (list.length) show(t.expression, list[Math.floor(Math.random() * list.length)], t.move);
-}
-// Commandes à la voix : même lecture que parseCommand dans firmware/src/core.cpp.
-const plainWords = s => " " + s.toLowerCase().replace(/œ/g, "oe").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim() + " ";
-const has1 = (t, words) => words.split(" ").some(w => t.includes(" " + w + " "));
-const NUMS = "zero un deux trois quatre cinq six sept huit neuf dix onze douze treize quatorze quinze seize".split(" ");
-const numberWord = w => /^\d{1,4}$/.test(w) ? +w : w === "une" ? 1 : NUMS.includes(w) ? NUMS.indexOf(w) : { vingt: 20, trente: 30, quarante: 40, cinquante: 50, soixante: 60 }[w] ?? -1;
-function spokenMinutes(text) {
-  const w = text.match(/\d+|[a-z]+/g) || [];
-  let total = 0, value = -1, hours = false, found = false;
-  w.forEach((x, i) => {
-    const n = numberWord(x);
-    if (n >= 0) { if (value >= 20 && value % 10 === 0 && n < 20) value += n; else if (value === 10 && n >= 7 && n <= 9) value += n; else value = n; }
-    else if (x === "et" && value >= 20) return;
-    else if (["heure", "heures", "h"].includes(x)) {
-      if (i >= 2 && w[i - 1] === "d" && w[i - 2] === "quart") { total += 15; found = true; }
-      else if (i >= 1 && ["demi", "demie"].includes(w[i - 1])) { total += 30; found = true; }
-      else if (value >= 0) { total += value * 60; found = hours = true; }
-      value = -1;
-    } else if (["minute", "minutes", "min", "mn"].includes(x)) { if (value >= 0) { total += value; found = true; hours = false; } value = -1; }
-    else if ((x === "demie" || x === "demi") && hours) { total += 30; hours = false; }
-    else if (x !== "et") value = -1;
-  });
-  if (hours && value > 0 && value < 60) total += value;
-  return found ? total : 0;
-}
-function haSetService(id, on) {
-  const d = id.split(".")[0];
-  if (["light", "switch", "input_boolean", "fan", "media_player"].includes(d)) return d + (on ? "/turn_on" : "/turn_off");
-  if (d === "cover") return on ? "cover/open_cover" : "cover/close_cover";
-  if (on && (d === "scene" || d === "script")) return d + "/turn_on";
-  if (on && (d === "button" || d === "input_button")) return d + "/press";
-  return "";
-}
-function shopItem(said) {                                      // « ajoute du lait à la liste » : les accents restent
-  const words = said.split(/[ ,.!?]+/).filter(x => x), plain = words.map(w => plainWords(w).trim());
-  const verbs = "ajoute ajouter rajoute rajouter mets mettre note noter".split(" "), skip = "du des de la un une le les".split(" ");
-  const verb = plain.findIndex((w, i) => i < 4 && verbs.includes(w));
-  let list = -1;
-  for (let i = verb + 1; verb >= 0 && i + 1 < words.length && list < 0; i++)
-    if (["a", "sur", "dans"].includes(plain[i]) && (plain[i + 1] === "liste" || (["la", "ma"].includes(plain[i + 1]) && plain[i + 2] === "liste"))) list = i;
-  if (list < 0) return "";
-  let from = verb + 1;
-  while (from < list && skip.includes(plain[from])) from++;
-  const out = words.slice(from, list).map((w, i) => i ? w : w.replace(/^[ldLD]['’]/, "")).filter(x => x).join(" ");
-  return new TextEncoder().encode(out).length > 60 ? "" : out;
-}
-// Ce qui suit les n premiers mots (comme afterWords sur la carte).
-function afterWords(said, n) {
-  const out = [];
-  said.split(" ").filter(w => w && w !== ":" && w !== ",").forEach((w, i) => { if (i >= n && !(!out.length && (w === "que" || w === "pour"))) out.push(w); });
-  const s = out.join(" ");
-  return new TextEncoder().encode(s).length > 140 ? "" : s;
-}
-function parseCommand(said, entities) {
-  const c = { kind: "", minutes: 0, entity: -1, item: "" }, t = plainWords(said);
-  const stop = has1(t, "arrete annule stop coupe eteins eteint");
-  if ((c.item = shopItem(said))) { c.kind = "shop"; return c; }
-  if (t.startsWith(" laisse un mot ") || t.startsWith(" laisse un message ")) { c.item = afterWords(said, 3); c.kind = c.item ? "note" : ""; return c; }
-  if (t.includes(" message vocal ") || t.includes(" enregistre un message ")) { c.kind = "message"; return c; }
-  if (has1(t, "message messages") && has1(t, "lis ai as mes")) { c.kind = "notes"; return c; }
-  if (t.includes(" raconte ta journee ") || t.includes(" comment s est passee ta journee ") || t.includes(" ta journee c etait comment ")) { c.kind = "day"; return c; }
-  if (t.includes(" c est chez moi ") || t.includes(" ici c est la maison ")) { c.kind = "home"; return c; }
-  if (t.includes(" ou es tu ") || t.includes(" tu es ou ") || t.includes(" fais toi entendre ")) { c.kind = "find"; return c; }
-  if (t.includes(" boule magique ")) { c.kind = "ball"; return c; }
-  if (t.includes(" niveau a bulle ")) { c.kind = "level"; return c; }
-  if (has1(t, "respiration respirer respire")) { c.kind = "breath"; return c; }
-  if (has1(t, "compteur") && !has1(t, "allume eteins eteint ouvre ferme active desactive coupe")) { c.kind = "counter"; return c; }
-  if (has1(t, "blague blagues")) { c.kind = "joke"; return c; }
-  if (has1(t, "devinette enigme")) { c.kind = "riddle"; return c; }
-  if (t.includes(" pile ou face ")) { c.kind = "coin"; return c; }
-  if (has1(t, "lance jette tire") && (t.includes(" un de ") || t.includes(" le de ")) && t.endsWith(" de ")) { c.kind = "die"; return c; }
-  if (t.includes(" combien de pas ") || t.includes(" nombre de pas ")) { c.kind = "steps"; return c; }
-  if (t.includes(" combien de jours ")) { c.kind = "countdown"; return c; }
-  if (has1(t, "veilleuse")) { c.kind = "lamp"; c.minutes = stop ? 1 : 0; return c; }
-  if ((has1(t, "reveil") || t.includes(" reveille moi ")) && !t.includes(" dans ")) { const at = spokenMinutes(t); c.kind = stop ? "alarmstop" : "alarm"; c.minutes = stop || at >= 1440 ? 0 : at; return c; }
-  if (has1(t, "concentration pomodoro") || t.includes(" on travaille ") || t.includes(" on bosse ")) { c.kind = stop ? "focusstop" : "focus"; return c; }
-  if ((has1(t, "voiture") && t.includes(" ou est ")) || t.includes(" ou je suis gare ") || t.includes(" ou suis je gare ")) { c.kind = "car"; return c; }
-  if (t.includes(" je suis gare ") || t.includes(" j ai gare ") || t.includes(" voiture garee ici ")) { c.kind = "park"; return c; }
-  if ((has1(t, "rdv agenda") || t.includes(" rendez vous ")) && has1(t, "prochain quand quel quoi ai agenda")) { c.kind = "agenda"; return c; }
-  let timer = has1(t, "minuteur minuterie chrono chronometre timer") || t.includes(" compte a rebours ");
-  const minutes = spokenMinutes(t);
-  if (!timer && minutes && t.includes(" dans ") && has1(t, "previens rappelle sonne reveille")) timer = true;
-  if (timer) {
-    c.kind = stop ? "stop" : "timer"; c.minutes = Math.min(180, minutes);
-    if (c.kind === "timer" && !c.minutes) { const n = numberWord(t.trim().split(" ").pop()); if (n > 0) c.minutes = Math.min(180, n); }
-    return c;
-  }
-  if (has1(t, "impression imprimante") && (t.includes(" ou en ") || has1(t, "combien avancement reste temps pourcentage avance quand"))) { c.kind = "print"; return c; }
-  const w = t.trim().split(" ");
-  if (has1(t, "pas ne n jamais")) return c;
-  let on = -1;
-  for (let i = 0; i < w.length && i < 4 && on < 0; i++) {
-    if (w[i] === "je" || w[i] === "j") return c;
-    if ("allume allumer ouvre ouvrir active activer lance lancer".split(" ").includes(w[i])) on = 1;
-    if ("eteins eteint eteindre ferme fermer desactive desactiver coupe couper arrete".split(" ").includes(w[i])) on = 0;
-  }
-  if (on < 0) return c;
-  let best = 0, lights = 0, light = -1;
-  entities.forEach((e, i) => {
-    const name = plainWords(e.name || "");
-    if (name.length > 2 && name.length > best && t.includes(name) && haSetService(e.id, on === 1)) { best = name.length; c.entity = i; }
-    if (e.id.startsWith("light.")) { lights++; light = i; }
-  });
-  if (c.entity < 0 && lights === 1 && has1(t, "lumiere lampe")) c.entity = light;
-  if (c.entity >= 0) c.kind = on ? "on" : "off";
-  return c;
 }
