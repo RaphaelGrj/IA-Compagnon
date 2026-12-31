@@ -49,6 +49,7 @@ details{border:1px solid var(--line);border-radius:12px;padding:8px 12px;margin-
 #cv{width:100%;max-width:466px;border-radius:50%;background:#000;display:block;margin:auto;touch-action:none;border:10px solid #222}
 #modal{position:fixed;inset:0;background:#0008;display:none;align-items:flex-start;justify-content:center;overflow:auto;padding:30px 12px;z-index:8}
 #side{width:min(460px,100%)}
+#cv.watch{border-radius:17%/14.5%;max-width:300px}
 .live{position:sticky;top:80px}
 @media(max-width:900px){.live{position:static;order:-1}}
 .slots{display:grid;grid-template-columns:repeat(auto-fill,minmax(195px,1fr));gap:12px}
@@ -69,7 +70,7 @@ details{border:1px solid var(--line);border-radius:12px;padding:8px 12px;margin-
 </style>
 </head>
 <body>
-<header><h1>Studio Compagnon</h1><select id="who" title="Compagnon en cours d'édition"></select><nav id="nav"></nav><button id="lg" class="b sec s" data-noi18n></button></header>
+<header><h1>Studio Compagnon</h1><select id="who" title="Compagnon en cours d'édition"></select><select id="dev" title="Appareil visé"><option value="pal">Porthole Pal</option><option value="watch">Porthole Watch</option></select><nav id="nav"></nav><button id="lg" class="b sec s" data-noi18n></button></header>
 <main id="main">Chargement…</main>
 <footer style="text-align:center;font-size:11px;opacity:.5;padding:14px">© 2026 RaphaelGrj - R-Bot · Studio Compagnon · Tous droits réservés</footer>
 <div id="save"><span>Modifications non enregistrées</span><button class="b sec" id="undo">Annuler</button><button class="b" id="dosave">Enregistrer (Ctrl+S)</button></div>
@@ -77,6 +78,7 @@ details{border:1px solid var(--line);border-radius:12px;padding:8px 12px;margin-
 <div id="toast"></div>
 <script src="i18n.js"></script>
 <script src="prompt-personnage.js"></script>
+<script src="ha-import.js"></script>
 <script>
 const TOKEN = "__TOKEN__";
 let S = null, D = null, dirty = false, tab = "compagnons", selExpr = "neutre", ports = null, port = "", aid = 0, timer = 0, jobBusy = false;
@@ -127,17 +129,88 @@ const OWN_NAMES = { marche_gauche: "Marche (gauche)", tourne: "Demi-tour", boude
 const L = n => (S.model.expressions.find(e => e[0] === n) || [0, 0, 0, OWN_NAMES[n] || n])[3];
 const slug = t => t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9_]+/g, "_").replace(/^[^a-z]+|_+$/g, "");
 const modal = on => $("#modal").style.display = on ? "flex" : "none";
-const TABS = [["compagnons", "Compagnons"], ["perso", "Personnalité"], ["images", "Images"], ["ia", "IA (prompts)"], ["expr", "Expressions"], ["react", "Réactions"], ["soins", "Menu et soins"], ["maison", "Maison"], ["essai", "Essayer"], ["carte", "Carte Waveshare"], ["partage", "Partager"], ["histo", "Historique"], ["aide", "Aide"]];
+const TABS = [["compagnons", "Compagnons"], ["perso", "Personnalité"], ["images", "Images"], ["ia", "IA (prompts)"], ["expr", "Expressions"], ["react", "Réactions"], ["soins", "Menu et soins"], ["maison", "Maison"], ["essai", "Essayer"], ["cadran", "Cadran"], ["carte", "Carte Waveshare"], ["partage", "Partager"], ["histo", "Historique"], ["aide", "Aide"]];
 function render() {
   clearInterval(timer); modal(false);
-  $("#nav").innerHTML = TABS.map(([k, l]) => `<button class="${k === tab ? "on" : ""}" data-t="${k}">${l}</button>`).join("");
+  $("#nav").innerHTML = TABS.filter(([k]) => k !== "cadran" || isWatch()).map(([k, l]) => `<button class="${k === tab ? "on" : ""}" data-t="${k}">${l}</button>`).join("");
   $("#who").innerHTML = opts(S.profiles.map(p => [p.id, p.name + (p.private ? " 🔒" : "")]), S.active);
-  const v = { compagnons: vList, perso: vPerso, images: vImages, ia: vIA, expr: vExpr, react: vReact, soins: vSoins, maison: vMaison, essai: vEssai, carte: vCarte, partage: vPartage, histo: vHisto, aide: vAide }[tab];
+  const v = { compagnons: vList, perso: vPerso, images: vImages, ia: vIA, expr: vExpr, react: vReact, soins: vSoins, maison: vMaison, essai: vEssai, cadran: vCadran, carte: isWatch() ? vCarteMontre : vCarte, partage: vPartage, histo: vHisto, aide: vAide }[tab];
   $("#main").onclick = null; $("#main").oninput = null; $("#main").onchange = null; v();
 }
 $("#nav").onclick = e => { const t = e.target.dataset.t; if (t) { tab = t; render(); } };
 async function selectCompanion(id) { if (!leave()) { render(); return; } setDirty(false); await act(() => api("/api/select", { id })); }
 $("#who").onchange = e => selectCompanion(e.target.value);
+
+/* ---------- Appareil : Porthole Pal (rond 466×466) ou Porthole Watch (240×280) ---------- */
+let device = "pal";
+try { if (localStorage.getItem("device") === "watch") device = "watch"; } catch {}
+const isWatch = () => device === "watch";
+// Sur la montre, la scène carrée de 466 garde ses coordonnées, avec une bande en haut et en bas : 466×544 = 240×280.
+const BAND = 39;
+$("#dev").value = device;
+$("#dev").onchange = e => { device = e.target.value; if (!isWatch() && tab === "cadran") tab = "essai"; try { localStorage.setItem("device", device); } catch {} if (S) render(); };
+function watchFrame(cv) {
+  const c = cv.getContext("2d"), busy = tab === "essai" && sim && (sim.menu || sim.mode || sim.asleep || sim.game);
+  c.save();
+  if (!D.face.on || busy) { c.fillStyle = "#fff"; c.font = "bold 24px Helvetica,Arial"; c.textAlign = "center"; c.fillText(new Date().toTimeString().slice(0, 5), 233, -9); }
+  c.fillStyle = "#fff"; c.strokeStyle = "#fff"; c.lineWidth = 2; c.strokeRect(338, -28, 34, 18); c.fillRect(373, -23, 4, 8); c.fillRect(341, -25, 22, 12);
+  c.restore();
+}
+// Le compagnon se pousse cinq secondes pour laisser voir l'heure.
+let asideAt = -1e9;
+const showTime = () => asideAt = performance.now();
+const asideNow = ms => { const t = ms - asideAt, k = t < 0 || t > 5700 ? 0 : t < 350 ? t / 350 : t < 5350 ? 1 : (5700 - t) / 350; return k * k * (3 - 2 * k); };
+function moveAside(c, k) {
+  if (!k) return;
+  if (D.face.away === "cote") c.translate(190 * k, 0);
+  else if (D.face.away === "bas") c.translate(0, 250 * k);
+  else { c.translate(400 * .6 * k, 455 * .6 * k); c.scale(1 - .6 * k, 1 - .6 * k); }
+}
+function drawClock(c, k) {
+  const f = D.face, now = new Date().toTimeString(), h = now.slice(0, 2), m = now.slice(3, 5), y = f.y - BAND;
+  c.save(); c.globalAlpha = f.opacity / 100 + (1 - f.opacity / 100) * k; c.fillStyle = f.color; c.textAlign = "center"; c.textBaseline = "middle";
+  c.font = `bold ${f.size}px Helvetica,Arial`;
+  if (f.style === "pile") { c.fillText(h, f.x, y - f.size * .4); c.fillText(m, f.x, y + f.size * .4); } else c.fillText(h + ":" + m, f.x, y);
+  c.restore();
+}
+const FACES = { derriere: { on: true, style: "pile", x: 233, y: 272, size: 230, front: false, opacity: 45 }, haut: { on: true, style: "ligne", x: 233, y: 105, size: 140, front: false, opacity: 100 } };
+function vCadran() {
+  const f = D.face, range = (k, l, min, max) => `<div class="row"><label class="grow">${l} <input type="range" data-face="${k}" min="${min}" max="${max}" value="${f[k]}" style="width:100%"></label></div>`;
+  $("#main").innerHTML = `<div class="split"><div class="card"><canvas id="cv" width="466" height="466"></canvas><p class="hint" style="text-align:center">Glisse sur l'écran pour placer l'heure.</p><div class="row" style="justify-content:center"><button class="b s" id="voir">▶ Montrer l'heure</button></div></div>
+    <div><div class="card"><h2>Cadran</h2><div class="row"><button class="b sec s" data-preset="derriere">Grande, derrière</button><button class="b sec s" data-preset="haut">En haut</button></div>
+      <div class="row"><label><input type="checkbox" data-face="on" ${f.on ? "checked" : ""}> Afficher l'heure en grand</label><label><input type="checkbox" data-face="front" ${f.front ? "checked" : ""}> Devant le personnage</label></div>
+      <div class="row"><label>Disposition <select data-face="style">${opts([["pile", "Heures au-dessus des minutes"], ["ligne", "Sur une ligne"]], f.style)}</select></label><label>Couleur <input type="color" data-face="color" value="${f.color}"></label></div>
+      ${range("size", "Taille", 40, 320)}${range("opacity", "Opacité", 10, 100)}${range("x", "Gauche ↔ droite", 0, 466)}${range("y", "Haut ↕ bas", 0, 544)}
+      <div class="row"><label>Quand on demande l'heure <select data-face="away">${opts([["cote", "il se pousse sur le côté"], ["bas", "il se baisse"], ["petit", "il se fait petit dans un coin"]], f.away)}</select></label></div></div></div></div>`;
+  const cv = $("#cv"), c = cv.getContext("2d");
+  animate(cv, () => screenFrame(c, "neutre", "", performance.now()));
+  $("#voir").onclick = showTime;
+  $("#main").oninput = $("#main").onchange = e => { const k = e.target.dataset.face; if (!k) return; D.face[k] = e.target.type === "checkbox" ? e.target.checked : e.target.type === "range" ? +e.target.value : e.target.value; setDirty(); };
+  $("#main").onclick = e => { const p = e.target.dataset.preset; if (p) { Object.assign(D.face, FACES[p]); setDirty(); render(); } };
+  const place = e => { const r = cv.getBoundingClientRect(); D.face.x = Math.max(0, Math.min(466, Math.round((e.clientX - r.left) * 466 / r.width))); D.face.y = Math.max(0, Math.min(544, Math.round((e.clientY - r.top) * 544 / r.height)));
+    for (const k of ["x", "y"]) $(`[data-face="${k}"]`).value = D.face[k]; setDirty(); };
+  cv.onpointerdown = e => { cv.setPointerCapture(e.pointerId); place(e); };
+  cv.onpointermove = e => { if (e.buttons) place(e); };
+}
+function vCarteMontre() {
+  const pio = !!S.tools.pio, step = (n, t, b) => `<div class="card"><h2><span class="tag">${n}</span> ${t}</h2>${b}</div>`;
+  $("#main").innerHTML = step(1, "Brancher la montre en USB-C", `<p class="hint">Carte Waveshare ESP32-S3-Touch-LCD-1.69. Premier essai : pas de son, pas de microSD, pas encore de mise à jour par Wi-Fi.</p><div class="row"><select id="bp" style="min-width:280px"></select><button class="b sec" id="bpr">Chercher les ports</button></div><p class="hint">Elle n'apparaît pas ? Câble de données ; sinon maintiens BOOT, appuie sur RESET, relâche RESET puis BOOT.</p>${pio ? "" : `<div class="msg warn">PlatformIO n'est pas installé : passe d'abord l'appareil sur « Porthole Pal » pour l'installer (onglet Carte).</div>`}`)
+    + step(2, `Envoyer « ${esc(D.name)} » sur la montre`, `<div class="row"><button class="b" data-j="watch_upload" ${pio ? "" : "disabled"}>Envoyer programme + compagnon</button><button class="b sec" data-j="watch_data" ${pio ? "" : "disabled"}>Seulement le compagnon (rapide)</button><button class="b sec" data-j="watch_compile" ${pio ? "" : "disabled"}>Seulement compiler</button></div><p class="hint">Les images sont réduites à la taille de l'écran de la montre. Le cadran se règle dans l'onglet Cadran : renvoie le compagnon après un changement.</p>`)
+    + step(3, "Sur la montre", `<div class="row"><button class="b sec" data-c="t">Mettre à l'heure</button><button class="b sec" data-c="i">Qui est sur la montre ?</button></div><div id="rep"></div><p class="hint">Une tape : il se pousse et laisse voir l'heure. Deux tapes : il réagit. Glisser : caresse. Appui long : menu. Bouton PWR tenu 3 secondes : éteindre.</p>`)
+    + cableBox()
+    + `<div class="card"><h2>Journal</h2><div class="row"><button class="b sec s" data-j="serial" ${pio ? "" : "disabled"}>Lire le journal (15 s)</button></div><div class="log" id="log">En attente…</div></div>`;
+  const sel = $("#bp");
+  const fill = () => { if (!port || !ports.some(p => p.port === port)) port = (ports.find(p => p.esp) || ports[0] || {}).port || ""; sel.innerHTML = ports.length ? opts(ports.map(p => [p.port, `${p.port} — ${p.desc}${p.esp ? " (carte probable)" : ""}`]), port) : `<option value="">(aucun port)</option>`; };
+  const scan = async () => { try { ports = (await api("/api/ports", {})).ports; fill(); } catch (e) { toast(e.message, true); } };
+  sel.onchange = () => port = sel.value; $("#bpr").onclick = scan; ports ? fill() : scan(); cableInit();
+  const cmd = async c => { if (!port) return toast("Branche la montre puis « Chercher les ports »", true); try { const r = await api("/api/board", { port, cmd: c }); $("#rep").innerHTML = r.reply ? `<div class="msg ok">${esc(r.reply)}</div>` : `<div class="msg warn">Pas de réponse : compagnon pas encore envoyé, ou port occupé.</div>`; } catch (e) { toast(e.message, true); } };
+  $("#main").onclick = async e => { const { j, c } = e.target.dataset; if (c) return cmd(c); if (!j) return;
+    if (j !== "watch_compile" && !port) return toast("Branche la montre puis « Chercher les ports »", true);
+    if (j !== "serial" && !await save()) return;
+    if ((j === "watch_upload" || j === "watch_data") && !confirm("Envoyer sur la montre ?\nNe débranche pas pendant l'envoi.")) return;
+    const ok = await runJob(j, j === "watch_compile" ? undefined : port);
+    if (ok && (j === "watch_upload" || j === "watch_data")) setTimeout(() => cmd("t"), 6000); };
+}
 
 /* ---------- Compagnons ---------- */
 function vList() {
@@ -582,7 +655,11 @@ function moveAt(move, ms) {
 }
 const pos = new WeakMap();
 // Rejoue fn à chaque rafraîchissement de l'écran, tant que le canvas est affiché.
-function animate(cv, fn) { const f = () => { if (!cv.isConnected) return; fn(); requestAnimationFrame(f); }; requestAnimationFrame(f); }
+function animate(cv, fn) {
+  const watch = isWatch();
+  if (watch) { cv.classList.add("watch"); cv.height = 466 + 2 * BAND; cv.getContext("2d").setTransform(1, 0, 0, 1, 0, BAND); }
+  const f = () => { if (!cv.isConnected) return; if (watch) { const c = cv.getContext("2d"); c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.fillStyle = "#000"; c.fillRect(0, 0, cv.width, cv.height); c.restore(); } fn(); if (watch) watchFrame(cv); requestAnimationFrame(f); }; requestAnimationFrame(f);
+}
 // Fondu entre deux dessins qui se suivent : même calcul que fadeAt() dans firmware/src/core.cpp.
 const fadeAt = (since, ms) => { if (ms < 80) return 0; const win = Math.min(ms * .4, 90), p = since % ms; return p > ms - win ? (p - (ms - win)) / win : 0; };
 const mixer = document.createElement("canvas"); mixer.width = mixer.height = 466;
@@ -714,7 +791,11 @@ function screenFrame(c, expr, text, ms, move = "immobile", since = 0, reacting =
   let ex = expr;
   if (ex === "neutre") { const l = life(ms); if (text && (framesOf("parle").length >= 3 || Math.floor(ms / 220) % 2)) ex = "parle"; else if (l.blink) ex = "clignement"; else if (l.glance) ex = l.glance < 0 ? "regard_gauche" : "regard_droite";
     if (ex !== "parle" && seqOf("neutre") && !seqOf(ex)) ex = "neutre"; }   // le repos animé cligne déjà : pas de saut vers une image fixe
-  c.fillStyle = D.background; c.fillRect(0, 0, 466, 466); drawFace(c, ex, ms, move, since, reacting);
+  const watch = isWatch(), clock = watch && D.face.on && !stage?.on && !(tab === "essai" && sim && sim.mode), k = clock ? asideNow(ms) : 0;
+  c.fillStyle = D.background; c.fillRect(0, watch ? -BAND : 0, 466, watch ? 466 + 2 * BAND : 466);
+  if (clock && !D.face.front) drawClock(c, k);
+  c.save(); moveAside(c, k); drawFace(c, ex, ms, move, since, reacting); c.restore();
+  if (clock && D.face.front) drawClock(c, k);
   if (!text) return;
   c.font = "bold 22px Helvetica,Arial"; c.textAlign = "center"; const out = []; let line = "";
   for (const w of text.split(" ")) { const t = line ? line + " " + w : w; if (line && c.measureText(t).width > 300) { out.push(line); line = w; } else line = t; }
@@ -769,6 +850,95 @@ function vReact() {
 /* ---------- Maison (Home Assistant) ---------- */
 const haCall = id => `action: rest_command.compagnon\ndata:\n  evenement: ${id}`;
 let homePack = null;
+// Menu Maison en diapos : l'appartement entier puis une image par pièce ; un appui ouvre les entités de la pièce.
+let slideAt = 0, slideOpen = false, haRead = null;
+const pieceUrl = k => `/piece/${D.id}/${k}.png?${aid}`;
+const hasPiece = k => !S.model.phone && (S.pieces || []).includes(k);
+const pieceBox = (k, label) => `<div style="width:104px;text-align:center"><div class="drop" data-piece="${k}" title="Choisir une image" style="padding:4px;height:88px;display:flex;align-items:center;justify-content:center;background:#181820">${hasPiece(k) ? `<img src="${pieceUrl(k)}" style="max-width:92px;max-height:80px">` : "＋"}</div><small class="hint">${label}</small>${hasPiece(k) ? `<button class="b sec s" data-rpic="${k}">✕ image</button>` : ""}</div>`;
+function slideHtml() {
+  const rs = D.home.rooms, n = rs.length + 1;
+  if (slideAt >= n) { slideAt = 0; slideOpen = false; }
+  const r = slideAt ? rs[slideAt - 1] : null, key = r ? r.key : "ensemble", name = r ? r.name : "Maison";
+  const pill = (t, y) => `<div style="position:absolute;left:50%;top:${y}px;transform:translate(-50%,-50%);border:1px solid ${D.accent};border-radius:20px;padding:3px 12px;background:#000;white-space:nowrap">${esc(t)}</div>`;
+  if (slideOpen) {
+    const list = r ? r.entities : D.home.entities;
+    return `<div style="display:flex;flex-wrap:wrap;justify-content:center;align-content:center;gap:6px;height:100%;padding:40px;box-sizing:border-box">${list.filter(e => e.id).slice(0, 8).map(e => `<div style="width:62px;text-align:center"><div style="width:42px;height:42px;margin:0 auto;border-radius:50%;background:#1e1e28;border:2px solid ${D.accent}"></div>${esc(e.name || e.id)}</div>`).join("") || "Aucune entité"}</div>${pill("Retour", 280)}`;
+  }
+  return `${hasPiece(key) ? `<img src="${pieceUrl(key)}" style="position:absolute;inset:5px;width:290px;height:290px;object-fit:contain">` : `<div style="position:absolute;top:142px;width:100%;text-align:center">${esc(name)}</div>`}${pill(name, 34)}
+    <div style="position:absolute;top:250px;width:100%;text-align:center">${Array.from({ length: n }, (_, i) => `<span style="display:inline-block;width:8px;height:8px;margin:0 2px;border-radius:50%;background:${i === slideAt ? D.accent : "#444"}"></span>`).join("")}</div>${pill("Fermer", 280)}`;
+}
+function roomsCard() {
+  const h = D.home; h.rooms ||= [];
+  const rooms = h.rooms.map((r, i) => `<div class="card"><div class="row" style="align-items:flex-start">${pieceBox(r.key, "son image")}<div class="grow">
+      <div class="row"><input class="grow" data-p="home.rooms.${i}.name" value="${esc(r.name)}" maxlength="14" placeholder="Nom de la pièce"><button class="b sec s" data-rmove="${i}:-1">◀</button><button class="b sec s" data-rmove="${i}:1">▶</button><button class="b sec s" data-rdel="${i}">✕ Supprimer</button></div>
+      ${r.entities.map((e, k) => `<div class="row"><input data-p="home.rooms.${i}.entities.${k}.name" value="${esc(e.name)}" maxlength="12" placeholder="Nom court" style="width:130px"><input class="grow" data-p="home.rooms.${i}.entities.${k}.id" value="${esc(e.id)}" maxlength="96" placeholder="light.salon" autocapitalize="off" autocomplete="off" spellcheck="false"><button class="b sec s" data-edel="${i}:${k}">✕</button></div>`).join("")}
+      <div class="row"><button class="b sec s" data-eadd="${i}" ${r.entities.length >= 16 ? "disabled" : ""}>＋ Entité</button></div></div></div></div>`).join("");
+  return `<div id="rooms"><div class="card"><h2>Tes pièces, une par une</h2><p class="hint">Sur la carte, le menu « Maison » montre d'abord toute la maison, puis une pièce à la fois : <b>glisse</b> pour changer, <b>touche l'image</b> pour voir ses entités. 8 pièces et 16 entités par pièce au plus. Sans pièce, le menu reste une liste de bulles.</p>
+      <div class="row" style="justify-content:center"><div id="slide" style="position:relative;width:300px;height:300px;border-radius:50%;overflow:hidden;background:#000;color:#fff;font:bold 11px sans-serif;cursor:pointer;flex:none">${slideHtml()}</div>${S.model.phone ? "" : pieceBox("ensemble", "toute la maison")}</div>
+      ${S.model.phone ? `<p class="hint">Les images des pièces et l'import se font depuis le Studio sur ordinateur.</p>` : `<h3>Importer depuis Home Assistant</h3><p class="hint">Reprend tes zones, leurs entités et les images de ton tableau de bord. Rien n'est modifié dans Home Assistant. Le jeton (Profil → Sécurité → Jetons de longue durée) sert uniquement à cette lecture et n'est pas enregistré.</p>
+      <div class="row"><input class="grow" id="ha-url" value="${esc(h.url || "http://homeassistant.local:8123")}" placeholder="http://homeassistant.local:8123"><input class="grow" id="ha-token" type="password" placeholder="Jeton d'accès" autocomplete="off"><button class="b" id="ha-go">Lire ma maison</button></div><div id="ha-pick"></div>`}
+      <div class="row"><button class="b sec" id="radd" ${h.rooms.length >= 8 ? "disabled" : ""}>＋ Pièce</button></div></div>${rooms}</div>`;
+}
+const roomKey = used => { let i = 0; while (used.includes("p" + i)) i++; return "p" + i; };
+function haSelect(i) {                                      // tableau de bord choisi : sa page avec le plus d'images de pièces
+  haRead.pick = i; haRead.view = HaImport.bestView(haRead.data.dashboards[i]?.config);
+  try { localStorage.setItem("studio-ha-board", haRead.data.dashboards[i]?.url_path || ""); } catch (e) { }
+}
+function haChoice(redo) {
+  const pick = $("#ha-pick"), list = haRead.data.dashboards, i = haRead.pick, board = list[i];
+  const views = board?.config.views || [], v = haRead.view, config = board && { views: views.length ? [views[v]] : [] };
+  const found = board ? HaImport.rooms(haRead.data, config) : { overview: "", rooms: [] };
+  pick.innerHTML = `<div class="row"><label>Ton tableau de bord <select id="ha-dash">${opts([["-1", "— à choisir —"], ...list.map((d, k) => [String(k), d.title])], String(i))}</select></label>
+      ${views.length > 1 ? `<label>Page <select id="ha-view">${opts(views.map((x, k) => [String(k), x.title || x.path || String(k + 1)]), String(v))}</select></label>` : ""}</div>
+    ${!board ? "" : (HaImport.tilesOf(config).tiles.length ? "" : `<p class="hint">Cette page n'a pas d'image par pièce : les pièces viennent de tes zones.</p>`) +
+      (found.rooms.map((r, k) => `<div class="row"><label><input type="checkbox" data-take="${k}" checked> <b>${esc(r.name)}</b></label><span class="hint">${r.entities.length} entité(s)${r.path ? " · avec image" : ""}</span></div>`).join("") || `<p class="hint">Aucune pièce trouvée : range tes entités dans des zones, ou ajoute les pièces à la main.</p>`) +
+      `<div class="row"><button class="b" id="ha-add" ${found.rooms.length ? "" : "disabled"}>Remplacer mes pièces par celles-ci</button></div>`}`;
+  $("#ha-dash").onchange = e => { e.stopPropagation(); haSelect(+e.target.value); haChoice(redo); };
+  if ($("#ha-view")) $("#ha-view").onchange = e => { e.stopPropagation(); haRead.view = +e.target.value; haChoice(redo); };
+  if (!board) return;
+  $("#ha-add").onclick = async () => {
+    const take = found.rooms.filter((r, k) => $(`[data-take="${k}"]`).checked), url = haRead.url, id = D.id;
+    D.home.url = url; D.home.enabled = true;
+    D.home.rooms = take.map((r, k) => ({ key: "p" + k, name: r.name, entities: r.entities }));
+    setDirty();
+    if (!await save()) return;
+    let missed = 0;
+    for (const [key, path] of [["ensemble", found.overview], ...take.map((r, k) => ["p" + k, r.path])]) {
+      try { await api(path ? "/api/room/fetch" : "/api/room/image", path ? { id, key, url, path } : { id, key, data: null }); } catch (e) { missed++; }
+    }
+    haRead = null; slideAt = 0; slideOpen = false; aid++; await load(true);
+    toast(missed ? `Pièces importées, ${missed} image(s) à ajouter à la main` : "Pièces et images importées", !!missed);
+  };
+}
+function bindRooms(redo) {
+  const rs = D.home.rooms;
+  $("#slide").onclick = e => {
+    const x = (e.clientX - e.currentTarget.getBoundingClientRect().left) / 300;
+    if (slideOpen) slideOpen = false; else if (x < 0.2) slideAt = (slideAt + rs.length) % (rs.length + 1); else if (x > 0.8) slideAt = (slideAt + 1) % (rs.length + 1); else slideOpen = true;
+    $("#slide").innerHTML = slideHtml();
+  };
+  $("#radd").onclick = () => { rs.push({ key: roomKey(rs.map(r => r.key)), name: "Pièce", entities: [] }); redo(); };
+  $$("[data-rdel]").forEach(b => b.onclick = () => { if (!confirm("Supprimer cette pièce ?")) return; rs.splice(+b.dataset.rdel, 1); redo(); });
+  $$("[data-rmove]").forEach(b => b.onclick = () => { const [i, d] = b.dataset.rmove.split(":").map(Number); if (rs[i + d]) { [rs[i], rs[i + d]] = [rs[i + d], rs[i]]; redo(); } });
+  $$("[data-eadd]").forEach(b => b.onclick = () => { rs[+b.dataset.eadd].entities.push({ id: "", name: "" }); redo(); });
+  $$("[data-edel]").forEach(b => b.onclick = () => { const [i, k] = b.dataset.edel.split(":").map(Number); rs[i].entities.splice(k, 1); redo(); });
+  if (S.model.phone) return;
+  const image = async body => { if (dirty && !await save()) return; aid++; await act(() => api("/api/room/image", body), "Image mise à jour"); };
+  $$("[data-piece]").forEach(el => picker(el, "image/*", false, async ([f]) => image({ id: D.id, key: el.dataset.piece, data: await readFile(f) })));
+  $$("[data-rpic]").forEach(b => b.onclick = () => image({ id: D.id, key: b.dataset.rpic, data: null }));
+  $("#ha-go").onclick = async () => {
+    const url = $("#ha-url").value.trim().replace(/\/+$/, ""), token = $("#ha-token").value.trim();
+    if (!/^http:\/\/[A-Za-z0-9.\-]+(:\d{1,5})?$/.test(url) || !token) return toast("Indique l'adresse (http://…:8123) et le jeton", true);
+    $("#ha-pick").innerHTML = `<p class="hint">Lecture…</p>`;
+    try { const data = await HaImport.read(url, token); haRead = { url, data, pick: -1, view: 0 };
+      let last = null; try { last = localStorage.getItem("studio-ha-board"); } catch (e) { }
+      const k = data.dashboards.findIndex(d => d.url_path && d.url_path === last);
+      if (k >= 0 || data.dashboards.length === 1) haSelect(Math.max(k, 0));
+      haChoice(redo); }
+    catch (e) { $("#ha-pick").innerHTML = ""; toast(e.message, true); }
+  };
+  if (haRead) haChoice(redo);
+}
 function vMaison() {
   const h = D.home, sel = (p, list, cur) => `<select data-p="${p}">${opts(list, cur)}</select>`;
   const on = [["menu", "Bouton du panneau Maison"], ...S.model.events.map(e => [e[0], e[1]])];
@@ -783,6 +953,7 @@ function vMaison() {
   h.entities = h.entities || [];
   const entities = h.entities.map((e, i) => `<div class="row"><input data-p="home.entities.${i}.name" value="${esc(e.name)}" maxlength="12" placeholder="Nom court" style="width:130px"><input class="grow" data-p="home.entities.${i}.id" value="${esc(e.id)}" maxlength="96" placeholder="light.salon" autocapitalize="off" autocomplete="off" spellcheck="false"><button class="b sec s" data-rm="entities.${i}">✕</button></div>`).join("");
   $("#main").innerHTML = `<div class="card"><h2>Home Assistant</h2><label><input type="checkbox" id="hon" ${h.enabled ? "checked" : ""}> Activé pour « ${esc(D.name)} »</label><p class="hint">Désactivé, la carte refuse les messages de la maison et n'envoie rien. Les réglages ci-dessous sont gardés.</p></div>
+    ${roomsCard()}
     <div class="card"><h2>Panneau « Maison » : tes entités</h2><p class="hint">Chaque entité devient une bulle dans le menu de la carte : <b>lumières, prises, ventilateurs, volets, scènes, scripts et lecteurs</b> se commandent au toucher ; les <b>capteurs</b> affichent leur valeur. Les identifiants sont dans Home Assistant : Outils de développement → États. 14 au plus. Serrures et alarmes restent en lecture seule.</p>
       ${entities}<div class="row"><button class="b sec" id="adde" ${h.entities.length >= 14 ? "disabled" : ""}>＋ Entité</button></div></div>
     <div class="card"><h2>Progression (impression 3D…)</h2><p class="hint">Un capteur qui va de 0 à 100 % : un anneau se remplit autour de l'écran, et le compagnon fête la fin. <b>Une tape sur lui</b> pendant l'impression : il donne le pourcentage, à voix haute si une voix est réglée sur la page de la carte (rubrique « Voix du compagnon »).</p>
@@ -812,6 +983,7 @@ function vMaison() {
   bindFields();
   const redo = () => { const y = scrollY; setDirty(); vMaison(); scrollTo(0, y); };
   $("#hon").onchange = e => { h.enabled = e.target.checked; setDirty(); };
+  bindRooms(redo);
   $("#addr").onclick = () => {
     const label = $("#nr").value.trim(), id = slug(label).slice(0, 31);
     if (!id || h.reactions.length >= 20 || h.reactions.some(r => r.id === id) || S.model.events.some(e => e[0] === id)) return toast("Nom vide, déjà pris, ou 20 réactions atteintes", true);
@@ -1780,12 +1952,12 @@ function vEssai() {
   $("#main").oninput = e => { const g = e.target.dataset.g; if (g) { sim.g[g] = +e.target.value; e.target.nextElementSibling.textContent = e.target.value; } };
   $("#rz").onclick = () => { newSim(); gauges(); };
   $("#hr1").onclick = () => { needsTick(3600); gauges(); };
-  $("#direok").onclick = () => { tell($("#dit").value); $("#dit").value = ""; };
+  $("#direok").onclick = () => { if (isWatch() && /heure|what time/i.test($("#dit").value)) showTime(); else tell($("#dit").value); $("#dit").value = ""; };
   $("#dit").onkeydown = e => { if (e.key === "Enter") $("#direok").click(); };
   const cv = $("#cv"), c = cv.getContext("2d"); let start = null, timerLong = 0, last = performance.now();
   const tapper = { n: 0, last: 0 };                       // même règle que Taps sur la carte
   const feedTap = ms => { tapper.n = tapper.n && tapper.n < 5 && ms - tapper.last <= 500 ? tapper.n + 1 : 1; tapper.last = ms; return tapper.n; };
-  const at = e => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) * 466 / r.width, (e.clientY - r.top) * 466 / r.height]; };
+  const at = e => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) * 466 / r.width, (e.clientY - r.top) * cv.height / r.height - (isWatch() ? BAND : 0)]; };
   cv.style.touchAction = "none"; cv.oncontextmenu = e => e.preventDefault();
   let dial = null;                                          // minuteur : le doigt tourne sur le bord
   cv.onpointerdown = e => { if (sim.find) return found(); if (sim.alarm) return stopAlarm(); if (sim.lamp && !sim.menu) return lamp(false); start = [e.clientX, e.clientY]; const p = at(e); sim.finger = { x: p[0], y: p[1], at: performance.now(), held: true }; dial = sim.menu && sim.page === "minuteur" && !sim.timer.running && Math.hypot(p[0] - 233, p[1] - 233) > 150 && !spotsFor(3).some(([a, b]) => (p[0] - a) ** 2 + (p[1] - b - 8) ** 2 <= 3600) ? { p, on: false } : null; clearTimeout(timerLong); timerLong = setTimeout(() => { start = null; openPage("root"); if (sim.mode) sim.mode = ""; else if (sim.game) sim.game = null; else sim.menu = !sim.menu; }, 1200); };
@@ -1887,6 +2059,39 @@ function vEssai() {
 }
 
 /* ---------- Carte ---------- */
+// Wi-Fi, Home Assistant et IA saisis ici et envoyés par le câble. Rien n'est enregistré sur le PC.
+const AI_PRESETS = { "Claude (Anthropic)": ["anthropic", "https://api.anthropic.com/v1", "claude-haiku-5-5"], "OpenAI": ["openai", "https://api.openai.com/v1", ""], "Mistral": ["openai", "https://api.mistral.ai/v1", "mistral-small-latest"],
+  "Gemini (Google)": ["openai", "https://generativelanguage.googleapis.com/v1beta/openai", ""], "Groq": ["openai", "https://api.groq.com/openai/v1", "openai/gpt-oss-20b"], "OpenRouter": ["openai", "https://openrouter.ai/api/v1", ""], "Sur mon PC (Ollama)": ["openai", "http://192.168.1.10:11434/v1", ""] };
+const cableBox = () => {
+  const f = (k, l, secret, ph = "") => `<label class="grow">${l}<br><input data-cfg="${k}" type="${secret ? "password" : "text"}" placeholder="${ph}" autocomplete="off" spellcheck="false" style="width:100%"></label>`;
+  const row = (...a) => `<div class="row">${a.join("")}</div>`;
+  return `<div class="card" id="cable"><h2>Wi-Fi et IA par le câble</h2><p class="hint">Remplis seulement ce que tu veux changer, puis « Envoyer à la carte ». La carte redémarre. Les mots de passe et les clés restent sur la carte : le Studio ne les garde pas.</p>
+    ${row(f("ssid", "Nom du Wi-Fi (2,4 GHz)"), f("pass", "Mot de passe", true))}
+    <details><summary>Deuxième réseau, ville, Home Assistant</summary>${row(f("ssid2", "Partage du téléphone"), f("pass2", "Son mot de passe", true))}${row(f("ville", "Ville (météo)"), f("jeton", "Jeton Home Assistant", true))}</details>
+    <details><summary>IA : pour discuter</summary>${row(`<label class="grow">Service<br><select id="aipre"><option value="">Choisir…</option>${Object.keys(AI_PRESETS).map(n => `<option>${n}</option>`).join("")}</select></label>`, `<label class="grow">Type<br><select data-cfg="type"><option value="">(inchangé)</option><option value="anthropic">API Anthropic (Claude)</option><option value="openai">API compatible OpenAI</option></select></label>`)}
+      ${row(f("url", "Adresse de l'API"), f("mod", "Modèle"))}${row(f("cle", "Clé API", true))}</details>
+    <details><summary>IA : entendre et parler</summary>${row(f("surl", "Adresse (transcription)", false, "https://api.groq.com/openai/v1"), f("smod", "Modèle", false, "whisper-large-v3-turbo"))}${row(f("scle", "Clé", true))}
+      ${row(`<label class="grow">Voix<br><select data-cfg="voix"><option value="">(inchangé)</option><option value="0">Texte seulement</option><option value="11">ElevenLabs</option><option value="1">API compatible OpenAI</option></select></label>`, f("turl", "Adresse (voix)"), f("tmod", "Modèle"))}${row(f("tvoix", "Nom ou identifiant de la voix"), f("tcle", "Clé", true))}</details>
+    <div class="row"><button class="b" data-cab="send">Envoyer à la carte</button><button class="b sec" data-cab="test">Tester la connexion</button><button class="b sec" data-cab="sound">Essayer le son</button></div><div id="cabrep"></div></div>`;
+};
+function cableInit() {
+  const box = $("#cable"); if (!box) return;
+  $("#aipre").onchange = e => { const v = AI_PRESETS[e.target.value]; if (v) ["type", "url", "mod"].forEach((k, i) => box.querySelector(`[data-cfg="${k}"]`).value = v[i]); };
+  box.onclick = async e => {
+    const a = e.target.dataset.cab; if (!a) return;
+    e.stopPropagation();
+    if (!port) return toast("Branche la carte puis « Chercher les ports »", true);
+    const fields = {}; box.querySelectorAll("[data-cfg]").forEach(i => { if (i.value.trim()) fields[i.dataset.cfg] = i.value.trim(); });
+    const say = (t, ok) => $("#cabrep").innerHTML = `<div class="msg ${ok ? "ok" : "warn"}">${esc(t)}</div>`;
+    say(a === "send" ? "Envoi…" : "Lecture…", true);
+    try {
+      const r = await api("/api/config", { port, action: a, fields });
+      if (!r.reply) return say("Pas de réponse : envoie d'abord le nouveau programme sur la carte (« Envoyer programme + compagnon »).", false);
+      if (a === "send") { box.querySelectorAll('input[type="password"]').forEach(i => i.value = ""); say("Réglages enregistrés, la carte redémarre. Attends 20 secondes puis « Tester la connexion ».", true); }
+      else say(r.reply, !/wifi=non|son=absent/.test(r.reply));
+    } catch (x) { say(x.message, false); }
+  };
+}
 let sendIds = null;                       // personnages cochés pour l'envoi (null : celui qui est ouvert)
 // Les cochés qui existent encore ; celui qui est ouvert part en dernier : c'est lui que la carte affiche.
 const sendList = () => S.profiles.map(p => p.id).filter(id => (sendIds || [D.id]).includes(id)).sort((a, b) => (a === D.id) - (b === D.id));
@@ -1899,11 +2104,12 @@ function vCarte() {
     + step(4, "Personnages sur la carte", `<div class="row"><button class="b sec" id="cl" ${pio ? "" : "disabled"}>Voir les personnages</button></div><div id="cards"></div><p class="hint">« Supprimer » efface le personnage et ses jauges, pour de bon. « Sauvegarder et supprimer » le copie d'abord sur ce PC (dossier sauvegardes_carte) et garde ses jauges sur la carte pour son retour.</p>`)
     + step(5, "Sur la carte", `<div class="row"><button class="b sec" data-c="i">Qui est sur la carte ?</button><button class="b sec" data-c="t">Mettre à l'heure</button><button class="b sec" data-c="c" title="Pose la carte à plat, écran vers le haut, puis clique">Calibrer (à plat)</button><button class="b sec" data-c="r">Remettre les jauges</button></div>
       <div class="row"><label>Déclencher <select id="ev">${opts(S.model.events.map(e => [e[0], e[1]]), "tape_douce")}</select></label><button class="b sec" id="evgo">Envoyer</button></div><div id="rep"></div><p class="hint">Calibrer apprend au compagnon où est le haut : utile pour « face contre table » et « posé à 45° ».</p>`)
+    + cableBox()
     + `<div class="card"><h2>Journal</h2><div class="row"><button class="b sec s" data-j="serial" ${pio ? "" : "disabled"}>Lire le journal de la carte (15 s)</button><button class="b sec s" id="lc">Copier</button></div><div class="log" id="log">En attente…</div></div>`;
   const sel = $("#bp");
   const fill = () => { if (!port || !ports.some(p => p.port === port)) port = (ports.find(p => p.esp) || ports[0] || {}).port || ""; sel.innerHTML = ports.length ? opts(ports.map(p => [p.port, `${p.port} — ${p.desc}${p.esp ? " (carte probable)" : ""}`]), port) : `<option value="">(aucun port)</option>`; };
   const scan = async () => { try { ports = (await api("/api/ports", {})).ports; fill(); } catch (e) { toast(e.message, true); } };
-  sel.onchange = () => port = sel.value; $("#bpr").onclick = scan; ports ? fill() : scan();
+  sel.onchange = () => port = sel.value; $("#bpr").onclick = scan; ports ? fill() : scan(); cableInit();
   const cmd = async c => { if (!port) return toast("Branche la carte puis « Chercher les ports »", true); try { const r = await api("/api/board", { port, cmd: c }); $("#rep").innerHTML = r.reply ? `<div class="msg ok">${esc(r.reply)}</div>` : `<div class="msg warn">Pas de réponse : compagnon pas encore envoyé, ou port occupé.</div>`; } catch (e) { toast(e.message, true); } };
   $("#evgo").onclick = () => cmd("e " + $("#ev").value);
   $("#lc").onclick = () => navigator.clipboard.writeText($("#log").textContent).then(() => toast("Copié"), () => toast("Copie impossible", true));

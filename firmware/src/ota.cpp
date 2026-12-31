@@ -13,6 +13,9 @@ extern const uint8_t caStart[] asm("_binary_x509_crt_bundle_start");
 extern const uint8_t caEnd[] asm("_binary_x509_crt_bundle_end");
 
 const char *otaRun(void (*status)(const char *)) {
+#ifdef BOARD_WATCH
+  return TR("Pas encore de mise à jour Wi-Fi pour la montre.", "No Wi-Fi update for the watch yet.");   // surtout pas le programme du Porthole Pal
+#endif
   if (WiFi.status() != WL_CONNECTED) return TR("Pas de Wi-Fi pour l'instant.", "No Wi-Fi right now.");
   NetworkClientSecure tls; tls.setCACertBundle(caStart, caEnd - caStart);   // certificat toujours vérifié
   HTTPClient http;

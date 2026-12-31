@@ -28,6 +28,7 @@ struct Reaction { std::string expression = "neutre", sound = "none", move = "imm
 struct HomeReaction { std::string id, expression, sound, move, text; };
 struct HomeAction { std::string on, webhook, label; };   // on : « menu » ou un nom d'événement
 struct HomeEntity { std::string id, name; };               // entité Home Assistant du panneau « Maison »
+struct HomeRoom { std::string key, name; int first = 0, count = 0; };   // pièce : une diapo ; ses entités dans Companion::entities
 // Ce qu'on peut lui donner ou faire avec lui. cat : manger, boire, jeu. Les effets s'ajoutent aux jauges.
 struct Care { std::string id, cat, name, expression, game, text; int faim, soif, bonheur, humeur, alcool, herbe; std::string boost; };
 struct Companion {
@@ -46,7 +47,9 @@ struct Companion {
   std::string homeUrl;
   std::vector<HomeReaction> homeReactions;
   std::vector<HomeAction> homeActions;
-  std::vector<HomeEntity> entities;
+  std::vector<HomeEntity> entities;      // d'abord celles « partout », puis celles de chaque pièce
+  std::vector<HomeRoom> rooms;
+  int looseEntities() const { return rooms.empty() ? (int)entities.size() : rooms[0].first; }
   std::string progressState;     // capteur d'état de l'imprimante (facultatif)
   HomeEntity progress;           // capteur en % (impression 3D...) affiché en anneau ; id vide = aucun
   std::string progressTime;      // capteur du temps restant (facultatif)
@@ -60,6 +63,8 @@ struct Companion {
   struct Reminder { int at = -1, every = 0, day = 0; std::string expression, text; };   // at : minute du jour ; day : 1 lundi ... 7, 0 tous
   std::vector<Reminder> reminders;
   bool meet = false;             // saluer un autre compagnon proche
+  // cadran de la montre (ligne F) : positions dans la scène de 466 x 544
+  struct Face { bool on = true, front = false, pile = true; int x = 233, y = 272, size = 230, opacity = 45; uint16_t color = 0xFFFF; int away = 0; } face;
   struct Behave { int rock = 2, dance = 2, slide = 2, sulk = 6, routine = 1, dream = 1, season = 1, journal = 1, costume = 1, weekday = 1; } behave;   // 0 = coupé ; sensibilité 1 à 3 ; sulk en heures
   struct Date { int month = 1, day = 1; std::string label; };
   std::vector<Date> dates;

@@ -48,6 +48,7 @@ bool companionParse(const std::string &text, Companion &c) {
     else if (k == "C" && n >= 3) { c.accent = (uint16_t)num(f[1]); c.bg = (uint16_t)num(f[2]); }
     else if (k == "T" && n >= 2) c.talk = f[1];
     else if (k == "W" && n >= 2) { c.view = f[1]; if (n >= 3 && atof(f[2].c_str()) > 0) c.scale = (float)atof(f[2].c_str()); if (n >= 4) c.fade = atoi(f[3].c_str()) != 0; }
+    else if (k == "F" && n >= 10) { c.face.on = num(f[1]) != 0; c.face.pile = f[2] == "pile"; c.face.x = num(f[3]); c.face.y = num(f[4]); c.face.size = num(f[5]); c.face.front = num(f[6]) != 0; c.face.color = (uint16_t)num(f[7]); c.face.opacity = num(f[8]); c.face.away = f[9] == "bas" ? 1 : f[9] == "petit" ? 2 : 0; }
     else if (k == "G" && n >= 4) for (int i = 0; i < 3; i++) c.start[i] = num(f[1 + i]);
     else if (k == "D" && n >= 2) c.dayCap = num(f[1]);
     else if (k == "X" && n >= 5) { Expr e; e.name = f[1]; e.ms = num(f[2]); e.effect = f[3]; if (!f[4].empty()) e.frames = split(f[4], ','); if (n >= 6) e.loop = f[5] == "1"; c.exprs.push_back(e); }
@@ -59,6 +60,8 @@ bool companionParse(const std::string &text, Companion &c) {
     else if (k == "HR" && n >= 5) c.homeReactions.push_back({f[1], f[2], f[3], f[4], n >= 6 ? f[5] : ""});
     else if (k == "HA" && n >= 3) c.homeActions.push_back({f[1], f[2], n >= 4 ? f[3] : f[2]});
     else if (k == "HE" && n >= 3) c.entities.push_back({f[1], f[2]});
+    else if (k == "HZ" && n >= 3) c.rooms.push_back({f[1], f[2], (int)c.entities.size(), 0});
+    else if (k == "ZE" && n >= 3 && !c.rooms.empty()) { c.entities.push_back({f[1], f[2]}); c.rooms.back().count++; }
     else if (k == "HP" && n >= 3) { c.progress = {f[1], f[2]}; if (n >= 4) c.progressState = f[3]; if (n >= 5) c.progressTime = f[4]; }
     else if (k == "HT" && n >= 3) c.room = {f[1], f[2]};
     else if (k == "HL" && n >= 2) c.todo = f[1];

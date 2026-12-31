@@ -16,10 +16,11 @@ static bool failed = false, started = false;
 
 struct FsSink : CpkSink {
   File f;
+  const char *why = "";                           // ce qui a bloqué, renvoyé au PC
   std::string name, keep, mark;
   String who;                                     // dossier visé sur la microSD
   bool wiped = false, sync = false, inKeep = false, inMark = false, first = true, sd = false, noCard = false, content = false;
-  void reset() { if (f) f.close(); keep.clear(); mark.clear(); who = ""; wiped = sync = inKeep = inMark = sd = noCard = content = false; first = true; }
+  void reset() { why = ""; name.clear(); if (f) f.close(); keep.clear(); mark.clear(); who = ""; wiped = sync = inKeep = inMark = sd = noCard = content = false; first = true; }
   // Dossier : le nom envoyé avec /sd.txt ; un ancien envoi (« 1 ») le donne dans /sync.txt, sinon celui qui est installé.
   void aim() {
     if (!sd || who.length()) return;
@@ -53,19 +54,24 @@ struct FsSink : CpkSink {
     if (!sd && LittleFS.totalBytes() - LittleFS.usedBytes() < size + 8192) return false;
     folders();
     f = storeFs(sd).open(storePath(sd, n.c_str(), who) + ".tmp", "w");   // l'ancien fichier reste entier tant que le nouveau n'est pas arrivé
+    if (!f) why = "creation du fichier impossible";
     return (bool)f;
   }
   bool write(const uint8_t *d, size_t n) override {
     if (inMark) { mark.append((const char *)d, n); return true; }
     if (inKeep) { keep.append((const char *)d, n); return true; }
-    return f.write(d, n) == n;
+    if (f.write(d, n) == n) return true;
+    why = "ecriture impossible";
+    return false;
   }
   bool close() override {
     if (inMark || inKeep) return true;
     f.close();
     String path = storePath(sd, name.c_str(), who);
     storeFs(sd).remove(path);
-    return storeFs(sd).rename(path + ".tmp", path);
+    if (storeFs(sd).rename(path + ".tmp", path)) return true;
+    why = "enregistrement impossible";
+    return false;
   }
   // Envoi réussi : la mémoire de la carte note quel personnage afficher.
   bool commit() {
@@ -246,14 +252,17 @@ bool usbCommand(const std::string &l, void (*status)(const char *)) {
       int n = Serial.read(block + got, want - got);
       if (n > 0) { got += n; last = millis(); } else delay(1);
     }
-    if (got < want) { failed = true; break; }
+    if (got < want) { failed = true; sink.why = "transfert coupe par le cable"; break; }
     if (!reader.feed(block, got, sink)) { failed = true; break; }
     left -= got;
     Serial.println("OK");
   }
   if (failed && sink.f) sink.f.close();
   bool ok = uploadDone();
-  Serial.println(ok ? "FINI ok" : sink.noCard ? "FINI pas de carte microSD" : "FINI envoi refuse ou incomplet");
+  if (ok) Serial.println("FINI ok");
+  else if (sink.noCard) Serial.println("FINI pas de carte microSD");
+  else Serial.printf("FINI envoi refuse ou incomplet : %s (fichier %s, %u deja recus)\n",
+                     *sink.why ? sink.why : reader.step == 6 ? "fichier refuse" : "paquet incomplet ou images manquantes", sink.name.c_str(), (unsigned)reader.files);
   Serial.flush();
   status(ok ? TR("Reçu !", "Received!") : sink.noCard ? TR("Pas de microSD", "No microSD") : TR("Envoi raté", "Upload failed"));
   delay(1500);

@@ -4,6 +4,10 @@
 
 Dans le Studio et le code source ; pas encore essayé sur la carte, ni dans l'installation depuis le navigateur.
 
+- **Son du Porthole Pal** : volume de la puce audio et des bruitages fortement remonté (correctif à vérifier sur la carte).
+- **Wi-Fi et IA par le câble** : dans l'onglet Carte, Wi-Fi, jeton Home Assistant et clés de l'IA partent par USB ; le Studio ne les garde pas. Boutons « Tester la connexion » et « Essayer le son ».
+- **Pièces de la maison** : images et entités par pièce, import depuis Home Assistant, menu « Maison » en diapos sur la carte.
+- **Porthole Watch** (premier programme, jamais essayé sur la montre) : écran 1,69", heure réglable dans l'onglet Cadran, envoi depuis le Studio.
 - **Plusieurs personnages sur la microSD** : chacun a son dossier, un envoi l'ajoute aux autres, et on en change sur la carte (Réglages → Personnage). Jauges et complicité restent propres à chacun ; les réglages de la carte suivent.
 - **Sa vie derrière l'écran** : des occupations qui s'enchaînent (il fait le tour de son écran, toque à la vitre, cherche le bord, lit, fait la sieste...), la nuit il se couche.
 - **Il te sollicite** : un jeu, une blague, une devinette, ou à manger et à boire quand il en a besoin. Deux tapes pour dire oui.

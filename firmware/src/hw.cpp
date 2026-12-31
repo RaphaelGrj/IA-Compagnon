@@ -21,7 +21,7 @@ static bool codecInit() {
   wr(0x09, 0x0C); wr(0x0A, 0x0C);      // format I2S 16 bits (entrée DAC / sortie ADC)
   wr(0x0D, 0x01); wr(0x0E, 0x02); wr(0x12, 0x00); wr(0x13, 0x10); wr(0x1C, 0x6A); wr(0x37, 0x08);
   wr(0x31, 0x00);                      // DAC non muet
-  wr(0x32, 0x90);                      // volume numérique
+  wr(0x32, 0xBF);                      // volume numérique : 0 dB (0x90 valait -23 dB, presque inaudible)
   return true;
 }
 
@@ -158,7 +158,7 @@ static void play(const Sound &s, int pct) {
         acc += v * a.vol * env;
       }
       lp += 0.35f * (acc - lp);
-      buf[k] = (int16_t)constrain((int)(lp * 9000 * pct / 100), -20000, 20000);
+      buf[k] = (int16_t)constrain((int)(lp * 22000 * pct / 100), -30000, 30000);
     }
     i2s.write((uint8_t *)buf, len * 2);
   }
@@ -205,6 +205,7 @@ void audioInit() {
   else Serial.println("audio: micro absent");
 #endif
 }
+const char *audioState() { return !AUDIO_ENABLED ? "coupe" : queue ? "ok" : "absent"; }
 void soundPlay(const std::string &name, int volume) {
   if (!queue || volume <= 0) return;
   for (uint8_t i = 0; i < sizeof SOUNDS / sizeof *SOUNDS; i++)

@@ -6,7 +6,9 @@
 #include <WiFi.h>
 #include <Preferences.h>
 #include "phone.h"
+#ifndef BOARD_WATCH
 #include "TouchDrvCSTXXX.hpp"
+#endif
 #include "SensorPCF85063.hpp"
 #include "SensorQMI8658.hpp"
 #include "app.h"
@@ -14,11 +16,24 @@
 #include "version.h"
 #include "storage.h"
 
+#ifdef BOARD_WATCH
+Arduino_DataBus *bus = new Arduino_ESP32SPI(PIN_LCD_DC, PIN_LCD_CS, PIN_LCD_SCLK, PIN_LCD_MOSI);
+WatchPanel *panel = new WatchPanel(bus, PIN_LCD_RST, 0, true, 240, 280, 0, 20, 0, 20);
+WatchCanvas *canvas = new WatchCanvas(panel);
+static WatchTouch touch;
+static uint32_t asideAt = 0;           // il se pousse pour laisser voir l'heure
+static float asideNow(uint32_t now) {
+  uint32_t t = now - asideAt;
+  float k = !asideAt || t > 5700 ? 0 : t < 350 ? t / 350.0f : t < 5350 ? 1 : (5700 - t) / 350.0f;
+  return k * k * (3 - 2 * k);
+}
+#else
 Arduino_DataBus *bus = new Arduino_ESP32QSPI(PIN_LCD_CS, PIN_LCD_SCLK, PIN_LCD_D0, PIN_LCD_D1, PIN_LCD_D2, PIN_LCD_D3);
 Arduino_CO5300 *panel = new Arduino_CO5300(bus, PIN_LCD_RST, 0, W, H, LCD_COL_OFFSET, 0, 0, 0);
 Arduino_Canvas *canvas = new Arduino_Canvas(W, H, panel);
 
 static TouchDrvCST92xx touch;
+#endif
 static SensorPCF85063 rtc;
 static SensorQMI8658 imu;
 static Preferences prefs;
@@ -678,10 +693,16 @@ static bool longPress() {
 }
 
 // ---------- menu caché (appui long) : bulles rondes, comme sur une montre ----------
-enum { P_ROOT, P_LIST, P_GAUGES, P_SETTINGS, P_ADJUST, P_HOME, P_TIMER, P_PLACES, P_DIAG, P_ABOUT, P_TOOLS, P_ALARM, P_PHONE, P_MUSIC, P_PHACT, P_REPLY, P_PERSOS };
+enum { P_ROOT, P_LIST, P_GAUGES, P_SETTINGS, P_ADJUST, P_HOME, P_TIMER, P_PLACES, P_DIAG, P_ABOUT, P_TOOLS, P_ALARM, P_PHONE, P_MUSIC, P_PHACT, P_REPLY, P_PERSOS, P_ROOM };
 enum { A_LIGHT, A_SOUND, A_SLEEP };
 static int page = P_ROOT, part = 0, adjusting = A_LIGHT;
 static uint32_t menuSince = 0;                              // les bulles grossissent à l'ouverture de chaque page
+static int slide = 0, roomAt = -1;                          // Maison : diapo affichée (0 = tout l'appartement), pièce ouverte (-1 = partout)
+static bool slides() { return page == P_HOME && comp.home && !comp.rooms.empty(); }
+static void homeSlide(int way) {
+  int n = (int)comp.rooms.size() + 1;
+  slide = (slide + way + n) % n; menuSince = millis(); soundPlay("bip", volume);
+}
 static std::string listCat;
 struct Bubble { std::string label, icon, act; const Care *care; const HomeAction *home; std::string mark; bool lit; int entity; };
 static std::vector<const Care *> careList(const std::string &cat) {
@@ -767,9 +788,11 @@ static std::vector<Bubble> bubbles() {
       for (size_t i = part * per; i < all.size() && i < (part + 1) * per; i++) r.push_back(all[i]);
       r.push_back({TR("Suite ", "More ") + std::to_string(part + 1) + "/" + std::to_string((all.size() + per - 1) / per), "", "suite", nullptr, nullptr, "»", false, -1});
     }
-  } else if (page == P_HOME) {
+  } else if (page == P_ROOM || (page == P_HOME && !slides())) {
     std::vector<Bubble> all;                               // les entités, puis les boutons (webhooks) du Studio
-    for (size_t i = 0; comp.home && i < comp.entities.size(); i++) {
+    bool inRoom = page == P_ROOM && roomAt >= 0 && roomAt < (int)comp.rooms.size();
+    size_t from = inRoom ? comp.rooms[roomAt].first : 0, to = inRoom ? from + comp.rooms[roomAt].count : comp.looseEntities();
+    for (size_t i = from; comp.home && i < to && i < comp.entities.size(); i++) {
       const HomeEntity &e = comp.entities[i];
       HaState s = netHomeState(i);
       bool command = *haService(e.id);
@@ -777,7 +800,7 @@ static std::vector<Bubble> bubbles() {
       all.push_back({e.name, domain == "light" ? "m_lumiere" : domain == "media_player" ? "m_son" : "m_maison", "entite", nullptr, nullptr,
                      command ? "" : haShort(s), command && haOn(s), (int)i});
     }
-    for (const HomeAction *a : menuActions()) all.push_back({a->label, "m_maison", "action", nullptr, a, "", false, -1});
+    if (!inRoom) for (const HomeAction *a : menuActions()) all.push_back({a->label, "m_maison", "action", nullptr, a, "", false, -1});
     size_t per = all.size() > 8 ? 7 : 8;
     if (part * per >= all.size()) part = 0;
     for (size_t i = part * per; i < all.size() && i < (part + 1) * per; i++) r.push_back(all[i]);
@@ -1032,8 +1055,25 @@ static void drawMode(uint32_t now) {
   }
   drawPill(TR("Fermer", "Close"), 436, comp.accent);
 }
+// Une diapo du menu Maison : l'image plein écran, son nom, ce qui est allumé et où l'on en est.
+static void drawSlide() {
+  canvas->fillScreen(RGB565_BLACK);
+  if (slide > (int)comp.rooms.size()) slide = 0;
+  const HomeRoom *room = slide ? &comp.rooms[slide - 1] : nullptr;
+  std::string name = room ? room->name : TR("Maison", "Home");
+  if (!drawPhoto("z_" + (room ? room->key : std::string("ensemble")))) drawCentered(name.c_str(), 240, RGB565_WHITE);
+  drawPill(name.c_str(), 52, comp.accent);
+  int lit = 0;
+  if (room) for (int i = room->first; i < room->first + room->count; i++) lit += *haService(comp.entities[i].id) && haOn(netHomeState(i));
+  if (*netHomeError()) drawCentered(netHomeError(), 376, RGB565(240, 170, 20));
+  else if (lit) drawCentered((std::to_string(lit) + TR(" en marche", " on")).c_str(), 376, comp.accent);
+  int n = (int)comp.rooms.size() + 1;
+  for (int i = 0; i < n; i++) canvas->fillCircle(233 + (2 * i - n + 1) * 9, 396, i == slide ? 6 : 4, i == slide ? comp.accent : 0x4208);
+  drawPill(TR("Fermer", "Close"), 436, comp.accent);
+}
 static void drawMenu() {
   if (page == P_GAUGES) { drawGauges(); return; }
+  if (slides()) { drawSlide(); return; }
   canvas->fillScreen(RGB565_BLACK);
   auto list = bubbles();
   auto spots = spotsFor(list.size());
@@ -1041,8 +1081,8 @@ static void drawMenu() {
   int room = list.size() >= 8 ? 112 : list.size() <= 4 ? 150 : 122;
   if (page == P_TIMER) drawTimer();
   for (size_t i = 0; i < list.size() && i < spots.size(); i++) drawBubble(spots[i], list[i].icon, list[i].mark.c_str(), list[i].label, room, comp.accent, grow, list[i].lit);
-  if (page == P_HOME && *netHomeError() && !comp.entities.empty()) drawCentered(netHomeError(), 52, RGB565(240, 170, 20));
-  if (page == P_HOME && list.empty()) {                    // la bulle est toujours là : on dit quoi faire quand il n'y a rien
+  if ((page == P_HOME || page == P_ROOM) && *netHomeError() && !comp.entities.empty()) drawCentered(netHomeError(), 52, RGB565(240, 170, 20));
+  if ((page == P_HOME || page == P_ROOM) && list.empty()) {                    // la bulle est toujours là : on dit quoi faire quand il n'y a rien
     drawCentered(comp.home ? TR("Aucune entité", "No entity") : TR("Maison désactivée", "Home disabled"), 190, RGB565_WHITE);
     drawCentered(TR("Dans le Studio,", "In the Studio,"), 240, 0x8410);
     drawCentered(comp.home ? TR("onglet Maison, + Entité", "Home tab, + Entity") : TR("onglet Maison, Activé", "Home tab, Enabled"), 272, 0x8410);
@@ -1097,7 +1137,7 @@ static void adjust(int way) {
 static void menuTap(int x, int y) {
   if (page == P_GAUGES) { open(P_ROOT); return; }
   if (y > 408 && abs(x - 233) < 75) {                     // la pastille du bas : Fermer ou Retour
-    if (page == P_ROOT || page == P_REPLY) menu = false; else open(page == P_MUSIC || page == P_PHACT ? P_PHONE : page == P_ADJUST || page == P_PERSOS || page == P_PLACES || page == P_DIAG || page == P_ABOUT ? P_SETTINGS : page == P_TIMER || page == P_ALARM || page == P_PHONE ? P_TOOLS : P_ROOT);
+    if (page == P_ROOT || page == P_REPLY) menu = false; else open(page == P_ROOM ? P_HOME : page == P_MUSIC || page == P_PHACT ? P_PHONE : page == P_ADJUST || page == P_PERSOS || page == P_PLACES || page == P_DIAG || page == P_ABOUT ? P_SETTINGS : page == P_TIMER || page == P_ALARM || page == P_PHONE ? P_TOOLS : P_ROOT);
     return;
   }
   if (page == P_TIMER && !timer.running && !focus.running && abs(y - 96) < 26 && abs(x - 233) < 100) {
@@ -1109,6 +1149,14 @@ static void menuTap(int x, int y) {
     if (!why) { showStatus(TR("Mis à jour !", "Updated!")); delay(1500); ESP.restart(); }
     showStatus(why); delay(2500);
     lastActivity = menuSince = millis(); screenUntil = lastActivity + 8000;
+    return;
+  }
+  if (slides()) {                                          // bords : diapo précédente ou suivante ; milieu : on ouvre
+    if (x < 70) homeSlide(-1);
+    else if (x > 396) homeSlide(1);
+    else if (slide) { roomAt = slide - 1; part = 0; open(P_ROOM); }
+    else if (comp.looseEntities() || !menuActions().empty()) { roomAt = -1; part = 0; open(P_ROOM); }
+    else homeSlide(1);
     return;
   }
   auto list = bubbles();
@@ -1177,7 +1225,7 @@ static void menuTap(int x, int y) {
   else if (act == "cadrage") { bustOn = !bustOn; prefs.putBool("buste", bustOn); soundPlay("bip", volume); menuSince = millis(); }
   else if (act == "zen") { zen = !zen; prefs.putBool("zen", zen); vie = Routine(); offer = 0; nextChatter = millis() + chatterDelayMs("discret"); soundPlay("bip", volume); menuSince = millis(); }
   else if (act == "bavardage") { talk = (talk + 1) % 3; prefs.putUChar("talk", talk); }
-  else if (act == "maison") { part = 0; open(P_HOME); }
+  else if (act == "maison") { part = 0; slide = 0; open(P_HOME); }
   else if (act == "entite") { if (*haService(comp.entities[b.entity].id)) { netHomeCall(b.entity); soundPlay("bip", volume); } }
   else if (act == "wifi") netToggle();
   else if (act == "costume") { int next = (costumeChoice() + 1) % 4; prefs.putInt("costume", next); prefs.putInt("costStu", comp.behave.costume); soundPlay("bip", volume); menuSince = millis(); }
@@ -1270,6 +1318,7 @@ static void handleTouch(uint32_t now) {
   if (!down && was && !swallow && !longDone) {
     bool tap = !moved && now - since < 600;
     if (timer.ringing) { timer.stop(); shownUntil = 0; tapper.reset(); }
+    else if (menu && slides() && abs(lx - sx) > 60 && abs(lx - sx) > abs(ly - sy)) { homeSlide(lx < sx ? 1 : -1); tapper.reset(); }
     else if (menu) { menuTap(lx, ly); tapper.reset(); }
     else if (mode) { modeTap(lx, ly, moved); tapper.reset(); }
     else if (recording) {}                              // il écoute
@@ -1287,6 +1336,9 @@ static void handleTouch(uint32_t now) {
     else if (tap) {
       int n = tapper.feed(now);
       if (n == 5 && !asleep && !sulking) { trigger(EV_tapes_repetees, true); closer(1); }
+#ifdef BOARD_WATCH
+      else if (n == 1 && comp.face.on && !asleep) asideAt = now;   // une tape : il se pousse, on lit l'heure
+#endif
       else if (n != 2) {}                                // une tape seule (ou en trop) : il continue
       else if ((int32_t)(replyUntil - now) > 0 && !asleep && phoneLinked()) { replyUntil = 0; shownUntil = 0; menu = true; open(P_REPLY); }
       else if (sulking && !asleep) { say("Hmpf.", "fronces", now); soundPlay("grogne", volume); }
@@ -1339,6 +1391,9 @@ static void handleMotion(uint32_t now) {
   static bool first = true;
   if (first) { slowX = x; slowY = y; first = false; }
   slowX += 0.008f * (x - slowX); slowY += 0.008f * (y - slowY);   // la position habituelle ; on glisse quand on s'en écarte
+#ifdef BOARD_WATCH
+  if (!screenOn) return;                  // au poignet, bouger ne déclenche rien tant que l'écran est éteint
+#endif
   int slide = comp.behave.slide;
   float gain = slide >= 3 ? 220 : slide <= 1 ? 120 : 160, dead = slide >= 3 ? 6 : slide <= 1 ? 20 : 12;
   float tx = constrain((x - slowX) * gain, -90.0f, 90.0f), ty = constrain((y - slowY) * gain, -60.0f, 60.0f);
@@ -1353,6 +1408,9 @@ static void handleMotion(uint32_t now) {
   }
   int ev = motion.feed(x, y, z, now);
   if (ev < 0) return;
+#ifdef BOARD_WATCH
+  if (ev != EV_secoue) return;            // un bras bouge sans cesse : seule une vraie secousse compte
+#endif
   if (findUntil) { if (ev == EV_secoue) found(now); return; }
   if (alarmSince) { if (ev == EV_secoue) stopAlarm(now); return; }      // secoue-moi pour arrêter le réveil
   if (ev == EV_secoue) lastCare = now;
@@ -1421,7 +1479,45 @@ static void handleGps(uint32_t now) {
 }
 
 // ---------- commandes du Studio (port USB) ----------
+// Wi-Fi, jeton et IA réglés depuis le PC par le câble : « P champ valeur » pour chaque champ, puis « P! ».
+// Rien n'est renvoyé des mots de passe ni des clés.
+static void paramCommand(const std::string &l) {
+  static std::map<std::string, String> staged;
+  if (l == "P?") {
+    Preferences n; n.begin("net", false);
+    String ssid = n.getString("ssid", ""), ip = netConnected() ? WiFi.localIP().toString() : String("-");
+    bool token = n.getString("jeton", "").length();
+    n.end();
+    Serial.printf("PARAM wifi=%s ip=%s jeton=%s ia=%s son=%s reseau=%s\n", netConnected() ? "connecte" : "non", ip.c_str(), token ? "oui" : "non", aiReady() ? "oui" : "non", audioState(), ssid.c_str());
+    return;
+  }
+  if (l == "P!") {
+    auto has = [&](const char *k) { return staged.count(k) > 0; };
+    if (has("ssid") || has("ssid2") || has("ville") || has("pass") || has("pass2")) {
+      Preferences n; n.begin("net", false);
+      auto value = [&](const char *k) { return has(k) ? staged[k] : n.getString(k, ""); };
+      String ssid = value("ssid"), ssid2 = value("ssid2"), city = value("ville");
+      // un réseau qui change ne garde pas l'ancien mot de passe
+      String pass = has("pass") ? staged["pass"] : ssid == n.getString("ssid", "") ? n.getString("pass", "") : String();
+      String pass2 = has("pass2") ? staged["pass2"] : ssid2 == n.getString("ssid2", "") ? n.getString("pass2", "") : String();
+      n.end();
+      if (ssid.length()) netSave(ssid, pass, ssid2, pass2, city);
+    }
+    if (has("jeton")) netSaveToken(staged["jeton"]);
+    for (const char *k : {"type", "url", "mod", "cle", "surl", "smod", "scle", "voix", "turl", "tmod", "tvoix", "tcle"})
+      if (has(k)) { aiSaveFields(staged); break; }
+    staged.clear();
+    Serial.println("PARAM fini");
+    Serial.flush();
+    delay(300);
+    ESP.restart();                          // repart avec les nouveaux réglages
+  }
+  size_t sp = l.find(' ', 2);
+  if (l.size() > 2 && l[1] == ' ' && sp != std::string::npos && staged.size() < 24) staged[l.substr(2, sp - 2)] = l.substr(sp + 1).c_str();
+}
 static void command(const std::string &l) {
+  if (!l.empty() && l[0] == 'P') { paramCommand(l); return; }
+  if (l == "s") { soundPlay("melodie", 5); Serial.printf("PARAM son=%s\n", audioState()); return; }   // essai du son, au plus fort
   if (l == "c" && hasImu) { for (int i = 0; i < 3; i++) motion.up[i] = motion.g[i]; prefs.putBytes("up", motion.up, sizeof motion.up); }
   else if (l == "r") { for (int i = 0; i < 3; i++) mood.g[i] = comp.start[i]; saveMood(); }
   else if (l.rfind("t ", 0) == 0) setClock((time_t)strtoll(l.c_str() + 2, nullptr, 10));
@@ -1436,7 +1532,7 @@ static void handleSerial() {
   while (Serial.available()) {
     char c = (char)Serial.read();
     if (c == '\n') { command(line); line.clear(); }
-    else if (c != '\r' && line.size() < 60) line += c;
+    else if (c != '\r' && line.size() < 700) line += c;
   }
 }
 
@@ -1473,7 +1569,11 @@ static void followSettings(const std::string &now) {
 
 void setup() {
   Serial.setRxBufferSize(8192);
+  Serial.setTxBufferSize(1024);
   Serial.begin(115200);
+#ifdef BOARD_WATCH
+  watchBoot();
+#endif
   Wire.begin(PIN_I2C_SDA, PIN_I2C_SCL);
   delay(100);
   if (!canvas->begin()) { Serial.println("ecran KO"); while (true) delay(1000); }
@@ -1529,7 +1629,9 @@ void setup() {
 
   powerInit();
   audioInit();
+#ifndef BOARD_WATCH
   Serial1.begin(9600, SERIAL_8N1, PIN_GPS_RX, PIN_GPS_TX);
+#endif
   readClock();
   netInit(homeEvent, homeState, homeTime, talkTo, replyText, showStatus);
   telForget = prefs.getBool("telOubli", true); telGps = prefs.getBool("telGps", false); telZone = prefs.getInt("telZone", 0);
@@ -1554,9 +1656,16 @@ void loop() {
   handlePhone(now);
   if (telRing && now - telRing > 20000) { telRing = 0; phoneSend("{\"t\":\"findPhone\",\"n\":false}"); }
   handleMotion(now);
+#ifdef BOARD_WATCH
+  if (watchButtonHeld()) powerOff();
+  if (watchRaised(accX, accY, accZ, now) && !screenOn && !asleep) { lastActivity = now; setScreen(true); }
+#else
   handleFlip();
+#endif
   handleSound(now);
+#ifndef BOARD_WATCH
   handleGps(now);
+#endif
   handleSerial();
   handleRecord();
   netPoll();
@@ -1721,7 +1830,12 @@ void loop() {
   if (lampUntil && (int32_t)(now - lampUntil) >= 0) { lampUntil = 0; screenUntil = now; lastActivity = now - limit; }
   if (mode && now - lastActivity > (mode == M_COUNTER ? 600000u : 180000u)) mode = M_NONE;   // oublié : il se rendort
   bool want = menu || mode || recording || findUntil || game.kind || focus.running || alarmSince || lampUntil || !limit || now - lastActivity < limit || (int32_t)(screenUntil - now) > 0;
-  netHomeWatch(menu && page == P_HOME);
+  if (page == P_ROOM || page == P_HOME) {                  // on ne relit que les entités à l'écran
+    int r = page == P_ROOM ? roomAt : slides() ? slide - 1 : -1;
+    if (r >= 0 && r < (int)comp.rooms.size()) netHomeShow(comp.rooms[r].first, comp.rooms[r].count);
+    else netHomeShow(0, comp.looseEntities());
+  }
+  netHomeWatch(menu && (page == P_HOME || page == P_ROOM));
   if (want != screenOn) setScreen(want);
   if (!screenOn) { delay(30); return; }
 
@@ -1737,6 +1851,9 @@ void loop() {
     static bool dawn = false;
     if (alarmSince) { if (now - lit > 300) { lit = now; dawn = true; panel->setBrightness(15 + (int)(240 * min(1.0f, (now - alarmSince) / 60000.0f))); } }
     else if (dawn) { dawn = false; setScreen(true); } }
+#ifdef BOARD_WATCH
+  if (menu || mode) watchStatus(hourNow, minuteNow, true, gPow.pct);
+#endif
   if (menu) { if (now - lastActivity > (page == P_PLACES || page == P_DIAG ? 300000u : page == P_ALARM ? 60000u : 20000u)) menu = false; drawMenu(); canvas->flush(); delay(page == P_DIAG ? 5 : 30); return; }
   if (mode) { drawMode(now); canvas->flush(); delay(10); return; }
 
@@ -1836,12 +1953,26 @@ void loop() {
   }
   canvas->fillScreen(comp.bg);
   if (!asleep && !game.kind) { Weather w = weatherNow(); if (w.known) drawSky(w.sky, now); }
+#ifdef BOARD_WATCH
+  bool clockOn = comp.face.on && !game.kind && !asleep && hourNow >= 0;
+  float aside = clockOn ? asideNow(now) : 0;
+  if (aside > 0) {
+    if (comp.face.away == 0) stage.px += 190 * aside;
+    else if (comp.face.away == 1) stage.py += 250 * aside;
+    else { stage.on = true; stage.x = 100 * aside; stage.y = 133 * aside; stage.zoom = 1 - 0.6f * aside; }
+  }
+  if (clockOn && !comp.face.front) watchClock(canvas, comp.face, hourNow, minuteNow, aside);
+#endif
   bool hop = !asleep && !reacting && !game.kind && needs.boost == BOOST_ENERGIE && now % 10000 < 900;    // surexcité : il sautille
   static const char *const STEPS[] = {"saute", "tourne", "salut", "secoue"};
   if (dancing && !napping && !asleep && !game.kind) drawFace(comp, e, now, STEPS[now / 2000 % 4], now % 2000, true);
   else drawFace(comp, e, now, hop ? "saute" : shownMove, hop ? now % 10000 : now - shownFrom, hop || (reacting && !(shownExpr == "neutre" && shownMove == "immobile")));
   if (!game.kind && !asleep) drawAmbiance(comp, e, now);
   if (!game.kind && !asleep) drawSeason(season, now);
+#ifdef BOARD_WATCH
+  if (clockOn && comp.face.front) watchClock(canvas, comp.face, hourNow, minuteNow, aside);
+  watchStatus(hourNow, minuteNow, !clockOn, gPow.pct);
+#endif
   if ((int32_t)(partyUntil - now) > 0) drawConfetti(now);
   if (game.kind == GAME_MAZE && !game.over) {
     const MazeLevel &l = MAZE[game.round];
@@ -1886,5 +2017,6 @@ void loop() {
   } else if (game.kind && (game.kind != GAME_MAZE || game.over)) drawText(game.text.c_str(), RGB565_WHITE, comp.view != "visage");
   else if (reacting && !shownText.empty()) drawText(shownText.c_str(), RGB565_WHITE, comp.view != "visage");
   canvas->flush();
+  perfTick();
   delay(5);
 }

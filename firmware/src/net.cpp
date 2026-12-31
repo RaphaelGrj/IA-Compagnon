@@ -109,6 +109,7 @@ static QueueHandle_t haTodos;
 static std::vector<HaState> haStates;
 static HaState haDone, haJobNow, haLeft, haRoom;
 static volatile bool haOpen = false, haNow = false;
+static volatile size_t haFrom = 0, haCount = 1000;   // la pièce affichée : on ne relit qu'elle
 static const char *volatile haError = "";
 static QueueHandle_t haCalls;
 static int haRequest(const std::string &path, const char *body, std::string *out) {
@@ -151,7 +152,7 @@ static void haTask(void *) {
     }
     if (haOpen && (haNow || millis() - lastList > 5000)) {
       haNow = false; lastList = millis();
-      for (size_t i = 0; i < haIds.size() && haOpen && !uxQueueMessagesWaiting(haCalls); i++) {
+      for (size_t i = haFrom; i < haIds.size() && i < haFrom + haCount && haOpen && !uxQueueMessagesWaiting(haCalls); i++) {
         HaState s = haRead(haIds[i]);
         xSemaphoreTake(haLock, portMAX_DELAY); haStates[i] = s; xSemaphoreGive(haLock);
         if (*haError) break;                           // inutile d'insister quand rien ne répond
@@ -245,6 +246,7 @@ std::string netPeer() {
   return cleanText(n, 20);
 }
 void netHomeWatch(bool open) { if (open && !haOpen) haNow = true; haOpen = open; }
+void netHomeShow(size_t first, size_t count) { if (first != haFrom || count != haCount) { haFrom = first; haCount = count; haNow = true; } }
 void netHomeCall(size_t index) { int i = (int)index * 3; if (haCalls) xQueueSend(haCalls, &i, 0); }
 void netHomeSet(size_t index, bool on) { int i = (int)index * 3 + (on ? 1 : 2); if (haCalls) xQueueSend(haCalls, &i, 0); }
 HaState netHomeState(size_t index) {

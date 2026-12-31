@@ -1,6 +1,9 @@
 // Studio Compagnon — © 2026 RaphaelGrj - R-Bot. Tous droits réservés (voir LICENSE.md).
 // Affichage : images du compagnon (chargées à la demande en PSRAM), visage de secours dessiné, texte.
 #include <U8g2lib.h>
+#include <esp_heap_caps.h>
+#include <fcntl.h>
+#include <unistd.h>
 #include <math.h>
 #include "app.h"
 #include "storage.h"
@@ -12,22 +15,69 @@ static std::vector<Sprite> cache;
 static size_t cached = 0;
 static const size_t CACHE_MAX = 6 * 1024 * 1024;
 
+// Mesure de fluidité, écrite sur le câble USB toutes les 5 s (Studio : onglet Carte, journal de la carte).
+static uint32_t perfFrames, perfLoads, perfOpen, perfMs, perfWorst, perfKo, perfSeq;
+
+// Lecture par gros blocs dans un tampon de la mémoire interne : lue directement vers la PSRAM, la microSD
+// ne donne qu'un secteur de 512 octets à la fois (environ 1 Mo/s).
+static const size_t BOUNCE = 16 * 1024;
+static uint8_t *loadSprite(const std::string &name, uint16_t *hdr, size_t &size) {
+  static uint8_t *bounce = (uint8_t *)heap_caps_malloc(BOUNCE, MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA);
+  if (!bounce) return nullptr;
+  uint32_t t0 = millis();
+  int fd = open((String(sdActive() ? "/sdcard" : "/littlefs") + storePath(sdActive(), ("/s/" + name + ".spr").c_str(), storeSlot())).c_str(), O_RDONLY);
+  if (fd < 0) return nullptr;
+  perfOpen += millis() - t0;
+  uint8_t *d = nullptr;
+  ssize_t got = read(fd, bounce, BOUNCE);
+  if (got > 12) {
+    memcpy(hdr, bounce, 12);                                   // cadre (l, h), position (x, y), taille (l, h)
+    size_t n = (size_t)hdr[4] * hdr[5];
+    size = 512 + n + (n + 1) / 2;
+    if (hdr[4] && hdr[5] && hdr[0] <= W && hdr[1] <= H && hdr[4] <= hdr[0] && hdr[5] <= hdr[1]) {
+      while (!cache.empty() && cached + size > CACHE_MAX) {    // on libère la moins récemment utilisée
+        size_t old = 0; for (size_t i = 1; i < cache.size(); i++) if (cache[i].used < cache[old].used) old = i;
+        cached -= cache[old].size; free(cache[old].data); cache.erase(cache.begin() + old);
+      }
+      d = (uint8_t *)ps_malloc(size);
+    }
+  }
+  if (d) {
+    size_t done = min((size_t)got - 12, size);
+    memcpy(d, bounce + 12, done);
+    while (done < size && (got = read(fd, bounce, min(BOUNCE, size - done))) > 0) { memcpy(d + done, bounce, got); done += got; }
+    if (done != size) { free(d); d = nullptr; }
+  }
+  close(fd);
+  return d;
+}
+
 static const Sprite *sprite(const std::string &name) {
   for (Sprite &s : cache) if (s.name == name) { s.used = millis(); return &s; }
-  File f = storeOpen(("/s/" + name + ".spr").c_str());
-  if (!f) return nullptr;
-  uint16_t hdr[6];                                             // cadre (l, h), position (x, y), taille (l, h)
-  if (f.read((uint8_t *)hdr, 12) != 12 || !hdr[4] || !hdr[5] || hdr[0] > W || hdr[1] > H || hdr[4] > hdr[0] || hdr[5] > hdr[1]) return nullptr;
-  size_t n = (size_t)hdr[4] * hdr[5], size = 512 + n + (n + 1) / 2;
-  while (!cache.empty() && cached + size > CACHE_MAX) {       // on libère la moins récemment utilisée
-    size_t old = 0; for (size_t i = 1; i < cache.size(); i++) if (cache[i].used < cache[old].used) old = i;
-    cached -= cache[old].size; free(cache[old].data); cache.erase(cache.begin() + old);
-  }
-  uint8_t *d = (uint8_t *)ps_malloc(size);
-  if (!d || f.read(d, size) != size) { free(d); return nullptr; }
+  uint32_t t0 = millis();
+  uint16_t hdr[6];
+  size_t size = 0;
+  uint8_t *d = loadSprite(name, hdr, size);
+  if (!d) return nullptr;
+  uint32_t took = millis() - t0;
+  perfLoads++; perfMs += took; perfWorst = max(perfWorst, took); perfKo += size / 1024; perfSeq += name.rfind("r_", 0) == 0;
   cached += size;
   cache.push_back({name, hdr[0], hdr[1], hdr[2], hdr[3], hdr[4], hdr[5], d, millis(), size});
   return &cache.back();
+}
+
+void perfTick() {
+  static uint32_t since = 0;
+  if (!since) since = millis();
+  perfFrames++;
+  uint32_t now = millis(), span = now - since;
+  if (span < 5000) return;
+  char line[220];
+  int len = snprintf(line, sizeof line, "fluidite : %.1f images/s | %u lues (%u de la marionnette), %u ms (dont %u pour ouvrir) et %u Ko en moyenne, pire %u ms | en memoire : %u images, %u Ko\n",
+                     perfFrames * 1000.0f / span, (unsigned)perfLoads, (unsigned)perfSeq, (unsigned)(perfLoads ? perfMs / perfLoads : 0), (unsigned)(perfLoads ? perfOpen / perfLoads : 0),
+                     (unsigned)(perfLoads ? perfKo / perfLoads : 0), (unsigned)perfWorst, (unsigned)cache.size(), (unsigned)(cached / 1024));
+  if (Serial.availableForWrite() >= len) Serial.write((const uint8_t *)line, len);   // personne n'écoute : on n'attend pas
+  since = now; perfFrames = perfLoads = perfOpen = perfMs = perfWorst = perfKo = perfSeq = 0;
 }
 
 // Charge les images à l'avance (les plus fréquentes d'abord) pour que les animations ne saccadent pas.
@@ -162,6 +212,13 @@ static void eyes(const std::string &name, int cx, int cy, uint16_t col, uint16_t
 
 static void font();
 void drawCentered(const char *s, int y, uint16_t color);
+bool drawPhoto(const std::string &name) {
+  const Sprite *s = sprite(name);
+  if (!s) return false;
+  int big = max(s->cw, s->ch), dw = s->cw * 450 / big, dh = s->ch * 450 / big;
+  blit(*s, 233 - dw / 2, 233 - dh / 2, dw, dh, false);
+  return true;
+}
 bool drawIcon(const std::string &name, int cx, int cy, int size) {
   const Sprite *s = sprite(name);
   if (!s) return false;

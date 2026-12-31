@@ -9,6 +9,8 @@ firmware/data_sd/
 # seul le compagnon public est versionné ; les autres restent chez toi
 companions/*
 !companions/generic/
+# photos de chez toi (menu Maison) : jamais versionnées
+companions/*/pieces/
 mobile/dist/
 sauvegardes_carte/
 mobile/dist-pages/

@@ -285,6 +285,16 @@ def localize(c, lang):
     return c
 
 
+def normalize_face(f):
+    """Cadran de la montre : où et comment l'heure s'affiche (écran de 466 × 544 en unités du dessin)."""
+    f = f if isinstance(f, dict) else {}
+    color = f.get("color")
+    return {"on": bool(f.get("on", True)), "style": f.get("style") if f.get("style") in ("pile", "ligne") else "pile",
+            "x": _int(f.get("x"), 0, 466, 233), "y": _int(f.get("y"), 0, 544, 272), "size": _int(f.get("size"), 40, 320, 230),
+            "front": bool(f.get("front")), "color": color if isinstance(color, str) and re.fullmatch(r"#[0-9a-fA-F]{6}", color) else "#ffffff",
+            "opacity": _int(f.get("opacity"), 10, 100, 45), "away": f.get("away") if f.get("away") in ("cote", "bas", "petit") else "cote"}
+
+
 def normalize(d):
     """Renvoie un compagnon complet et sûr à partir d'un dictionnaire quelconque ; ValueError si ce n'en est pas un."""
     if not isinstance(d, dict) or d.get("format") != 1:
@@ -301,6 +311,7 @@ def normalize(d):
            "talk": d.get("talk") if d.get("talk") in TALK else "normal",
            "view": d.get("view") if d.get("view") in VIEWS else "visage",
            "style": d.get("style") if d.get("style") in STYLES else "3d", "sd": bool(d.get("sd")) or d.get("render") in SEQ_DIRS,
+           "face": normalize_face(d.get("face")),
            "render": d.get("render") if d.get("render") in SEQ_DIRS else "images",    # rig : marionnette 2D ; 3d : rendu d'un modèle
            "appearance": str(d.get("appearance") or "")[:1500],
            "gauges": {g: _int((d.get("gauges") or {}).get(g), 0, 100, 50) for g in GAUGES}}
@@ -464,6 +475,10 @@ HOOK_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 ENTITY_RE = re.compile(r"^[a-z_]{1,30}\.[a-z0-9_]{1,64}$")
 
 
+ROOMS_MAX, ROOM_ENTITIES, ROOMS_TOTAL = 8, 16, 64    # pièces du menu « Maison », une diapo chacune
+ROOM_RE = re.compile(r"^p[0-9]{1,3}$")
+
+
 def normalize_home(h, ex):
     """Réglages Home Assistant : activés ou non, réactions ajoutées par l'utilisateur, actions vers la maison."""
     h = h if isinstance(h, dict) else {}
@@ -487,6 +502,21 @@ def normalize_home(h, ex):
         eid = str((e or {}).get("id") or "").strip().lower() if isinstance(e, dict) else ""
         if isinstance(e, dict):
             out["entities"].append({"id": eid if ENTITY_RE.match(eid) else "", "name": _text(e.get("name"), 12)})
+    out["rooms"], keys, total = [], set(), 0
+    for r in (h.get("rooms") if isinstance(h.get("rooms"), list) else [])[:ROOMS_MAX]:
+        if not isinstance(r, dict):
+            continue
+        key = str(r.get("key") or "")
+        if not ROOM_RE.match(key) or key in keys:
+            key = next("p%d" % i for i in range(1000) if "p%d" % i not in keys)
+        keys.add(key)
+        items = []
+        for e in (r.get("entities") if isinstance(r.get("entities"), list) else [])[:min(ROOM_ENTITIES, ROOMS_TOTAL - total)]:
+            if isinstance(e, dict):
+                eid = str(e.get("id") or "").strip().lower()
+                items.append({"id": eid if ENTITY_RE.match(eid) else "", "name": _text(e.get("name"), 12)})
+        total += len(items)
+        out["rooms"].append({"key": key, "name": _text(r.get("name"), 14), "entities": items})
     pid = str(h.get("progress") or "").strip().lower()
     out["progress"] = pid if ENTITY_RE.match(pid) else ""
     out["progress_name"] = _text(h.get("progress_name"), 12)
@@ -516,6 +546,9 @@ def home_file(c):
     rows += [["HR", r["id"], r["expression"], r["sound"], r["move"], screen_text(r["text"])] for r in h["reactions"]]
     rows += [["HA", a["on"], a["webhook"], screen_text(a["label"]) or a["webhook"]] for a in h["actions"] if a["webhook"]]
     rows += [["HE", e["id"], screen_text(e["name"]) or e["id"].split(".")[1][:12]] for e in h["entities"] if e["id"]]
+    for r in h["rooms"]:                                 # après les entités « partout » : chaque pièce puis ses entités
+        rows.append(["HZ", r["key"], screen_text(r["name"]) or r["key"]])
+        rows += [["ZE", e["id"], screen_text(e["name"]) or e["id"].split(".")[1][:12]] for e in r["entities"] if e["id"]]
     if h["progress"]:
         more = [h["progress_state"], h["progress_time"]]
         while more and not more[-1]:
@@ -555,6 +588,19 @@ def frames_for(c, n, have):
     return x["ms"], [PREFIX[c["view"]] + f for f in x["frames"] if PREFIX[c["view"]] + f in have]
 
 
+CARD_MS = 75   # sur la carte, les séquences sont allégées : 13 images/s au lieu de 20 (cache et microSD limités)
+
+
+def card_frames(c, n, have):
+    """Comme frames_for, pour ce qui part sur la carte : une séquence garde sa durée avec moins d'images."""
+    ms, names = frames_for(c, n, have)
+    if ms != SEQ_MS or not names or not names[0].startswith("r_"):
+        return ms, names
+    step = c.get("_card_ms", CARD_MS)                  # la montre allège encore plus quand sa mémoire l'exige
+    count = max(1, round(len(names) * ms / step))
+    return step, [names[i * len(names) // count] for i in range(count)]
+
+
 def rgb565(h):
     r, g, b = (int(h[i:i + 2], 16) for i in (1, 3, 5))
     return (r >> 3) << 11 | (g >> 2) << 5 | b >> 3
@@ -566,8 +612,10 @@ def device_file(c, have, zoom=1.0):
             ["G"] + [c["gauges"][g] for g in GAUGES], ["D", c["evolution"]["max_par_jour"]]]
     if c.get("lang") == "en":
         rows.insert(1, ["LG", "en"])
+    f = normalize_face(c.get("face"))                  # cadran : lu par la montre seulement
+    rows.append(["F", int(f["on"]), f["style"], f["x"], f["y"], f["size"], int(f["front"]), rgb565(f["color"]), f["opacity"], f["away"]])
     for n, x in c["expressions"].items():
-        ms, names = frames_for(c, n, have)
+        ms, names = card_frames(c, n, have)
         rows.append(["X", n, ms, x["effect"], ",".join(names), int(ANIMS[n]["loop"]) if n in ANIMS else 1])
     for e, r in c["events"].items():
         d = c["evolution"].get(e, {})

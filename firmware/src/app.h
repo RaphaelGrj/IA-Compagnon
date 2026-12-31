@@ -3,13 +3,20 @@
 #include <Arduino.h>
 #include <Arduino_GFX_Library.h>
 #include <WebServer.h>
+#include <map>
 #include "board_pins.h"
 #include "core.h"
 
 #define W LCD_WIDTH
 #define H LCD_HEIGHT
+#ifdef BOARD_WATCH
+#include "watch.h"
+extern WatchPanel *panel;
+extern WatchCanvas *canvas;
+#else
 extern Arduino_CO5300 *panel;
 extern Arduino_Canvas *canvas;
+#endif
 
 // matériel (hw.cpp)
 struct Power { bool present = false, battery = false, usb = false, charging = false; int pct = -1; };
@@ -18,6 +25,7 @@ void powerInit();
 void powerOff();                                          // coupe l'appareil ; ne revient pas
 void powerPoll(bool force = false);
 void audioInit();
+const char *audioState();                              // « ok », « absent »...
 void soundPlay(const std::string &name, int volume);   // volume 0 (muet) à 5 (très fort)
 
 // écoute (hw.cpp) : niveau sonore du dernier bloc lu, -1 s'il n'y a rien de nouveau ; -2 pendant que la carte joue un son
@@ -32,6 +40,7 @@ int recordPoll(int16_t *&pcm, size_t &n);                          // REC_DONE u
 // conversation (ai.cpp)
 enum { AI_LISTENING, AI_THINKING, AI_REPLY, AI_ERROR, AI_COMMAND };
 void aiSaveForm(WebServer &web);
+void aiSaveFields(const std::map<std::string, String> &in);   // réglages reçus par le câble
 bool aiReady();
 bool aiCanListen();                            // la transcription de la voix est réglée
 void aiLocal(bool (*understood)(const std::string &));   // phrases que la carte comprend seule, sans IA
@@ -69,6 +78,7 @@ HaState netHomeNight();                      // lumière du soir
 bool netConnected();                         // sur le Wi-Fi de la maison (ou le partage du téléphone)
 void netNotes(bool (*note)(const std::string &));   // mots laissés par la page /mot
 void netHomeWatch(bool open);
+void netHomeShow(size_t first, size_t count);   // les seules entités relues pendant que l'écran est ouvert
 void netHomeCall(size_t index);              // touche une entité (allumer, éteindre...)
 HaState netHomeState(size_t index);
 HaState netHomeProgress();
@@ -95,6 +105,7 @@ extern Stage stage;
 bool drawIcon(const std::string &name, int cx, int cy, int size);   // image d'objet, de menu ou de jauge
 void drawAmbiance(const Companion &c, const std::string &expression, uint32_t now);   // fumée, rires
 extern bool bustOn;                 // portrait tiré du corps entier (Réglages sur la carte)
+void perfTick();
 void preloadSprites(const Companion &c);
 // move : mouvement de la réaction en cours (ou "immobile"), since : ms depuis son début, reacting : sinon il vit sa vie
 void drawFace(const Companion &c, const std::string &expression, uint32_t now, const std::string &move, uint32_t since, bool reacting);
@@ -103,6 +114,7 @@ void drawCentered(const char *s, int y, uint16_t color);
 void drawBubble(const Spot &at, const std::string &icon, const char *mark, const std::string &label, int maxLabel, uint16_t accent, float grow, bool lit = false);
 void drawRing(int percent, const char *label, uint16_t accent);   // progression autour de l'écran
 void drawPill(const char *label, int y, uint16_t accent);
+bool drawPhoto(const std::string &name);      // image d'une pièce, centrée sur tout l'écran
 void drawSky(int sky, uint32_t now);                  // pluie, neige, orage, soleil ou nuage derrière lui
 void drawSleep(uint16_t color, uint32_t now);         // « Zzz » quand il dort
 void drawSeason(int season, uint32_t now);            // décor de décembre ou de fin octobre

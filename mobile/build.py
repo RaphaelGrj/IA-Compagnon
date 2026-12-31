@@ -35,6 +35,7 @@ def page():
     s = sub(s, "src: seq ? `/seq/${D.id}/${n}.png?${aid}` : imgUrl(n)", "src: seq ? Backend.url(`${D.id}/seq/${D.render}/${n}`) : imgUrl(n)")
     s = sub(s, "Enregistrer (Ctrl+S)", "Enregistrer")
     s = sub(s, '["carte", "Carte Waveshare"]', '["carte", "Carte"]')
+    s = sub(s, '<script src="ha-import.js"></script>\n', "")
     s = sub(s, "</style>", (HERE / "mobile.css").read_text(encoding="utf-8") + "</style>")
     s = sub(s, "</title>", '</title>\n<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon-192.png"><meta name="theme-color" content="#ffffff">')
     s = sub(s, "<script>", '<script src="data.js"></script>\n<script src="icons.js"></script>\n<script src="backend.js"></script>\n<script>')

@@ -38,10 +38,15 @@ def main():
         pid = server.active()
         assert pid != "generic" and len(server.sprites_of(pid)) == len(server.sprites_of("generic"))
 
+        # la marionnette voyage avec l'archive (PC vers PC, et depuis l'appli Android)
+        png = sorted((server.pdir(pid) / "sprites").glob("*.png"))[0].read_bytes()
+        server.api_puppet_save({"id": pid, "data": {"essai": 1}, "images": {"face": server.data_url("image/png", png)}})
         ex = server.api_export({"id": pid})
         assert server.api_import({"zip": ex["data"]})["conflict"]
         new = server.api_import({"zip": ex["data"], "mode": "new"})["id"]
         assert new != pid and server.load(new)["name"] != server.load(pid)["name"]
+        got = server.api_puppet_get({"id": new})
+        assert got["data"] == {"essai": 1} and list(got["images"]) == ["face"]
         server.api_delete({"id": new})
         assert new not in server.ids()
 
@@ -120,7 +125,7 @@ def main():
         assert d3["sd"] is True and len(server.seq_of(d3)["neutre"]) == 12
         out3 = build_device.build(pid, tmp / "s", tmp / "out3d")
         line = next(l for l in (out3 / "c.txt").read_text(encoding="utf-8").splitlines() if l.startswith("X\tneutre\t"))
-        assert line.split("\t")[2] == "50" and line.split("\t")[4].count("r_") == 12 and len(list((out3 / "s").glob("r_*.spr"))) == 12
+        assert line.split("\t")[2] == "75" and line.split("\t")[4].count("r_") == 8 and len(list((out3 / "s").glob("r_*.spr"))) == 8
         assert "r_" not in before
         name = server.backup("essai-3d")
         assert not any("seq3d" in n for n in zipfile.ZipFile(server.BACKUPS / name).namelist())
@@ -142,6 +147,30 @@ def main():
         got = images.grid_sheet({"image": "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode(), "cols": 4, "rows": 2})["pieces"]
         boxes = {Image.open(io.BytesIO(base64.b64decode(p.split(",")[1]))).getchannel("A").getbbox() for p in got}
         assert len(got) == 8 and len(boxes) == 1, "planche non stabilisée"
+        h = model.normalize_home({"enabled": True, "url": "http://ha:8123", "entities": [{"id": "light.a", "name": "A"}],
+                                  "rooms": [{"name": "Salon", "entities": [{"id": "Light.B", "name": "B"}, {"id": "pas bon"}]}, {"key": "p0", "name": "Bureau"}, "n'importe"]}, {})
+        assert [r["key"] for r in h["rooms"]] == ["p0", "p1"]
+        rows = model.home_file({"home": h, "lang": "fr"}).splitlines()
+        assert rows[1:] == ["HE\tlight.a\tA", "HZ\tp0\tSalon", "ZE\tlight.b\tB", "HZ\tp1\tBureau"]
+        pid = server.active()
+        buf = io.BytesIO()
+        Image.new("RGB", (900, 600), (20, 30, 40)).save(buf, "PNG")
+        data = "data:image/png;base64," + base64.b64encode(buf.getvalue()).decode()
+        server.api_room_image({"id": pid, "key": "p0", "data": data})
+        with Image.open(server.piece_path(pid, "p0")) as im:
+            assert max(im.size) == 466
+        for bad in ({"url": "http://ha:8123", "path": "/api/states"}, {"url": "http://ha:8123", "path": "/local/../x"}, {"url": "file:///", "path": "/local/a.png"}):
+            try:
+                server.api_room_fetch(dict(bad, id=pid, key="p0"))
+                raise AssertionError("adresse acceptée : %r" % bad)
+            except ValueError as e:
+                assert "refusée" in str(e)
+        doc = server.load(pid)
+        doc["home"] = dict(doc["home"], enabled=True, rooms=h["rooms"])
+        (server.pdir(pid) / "companion.json").write_text(json.dumps(doc), encoding="utf-8")
+        build_device.build(pid, tmp / "s", tmp / "maison")
+        assert (tmp / "maison/s/z_p0.spr").is_file() and "HZ\tp0\tSalon" in (tmp / "maison/h.txt").read_text(encoding="utf-8")
+        assert not any("pieces" in n for n in zipfile.ZipFile(io.BytesIO(server.export_bytes(pid))).namelist())
         print("studio : OK")
     finally:
         shutil.rmtree(tmp, ignore_errors=True)

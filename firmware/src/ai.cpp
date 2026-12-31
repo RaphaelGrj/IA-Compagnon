@@ -9,6 +9,7 @@
 #include <NetworkClientSecure.h>
 #include <Preferences.h>
 #include <WebServer.h>
+#include <functional>
 #include "app.h"
 
 extern const uint8_t bundleStart[] asm("_binary_x509_crt_bundle_start");
@@ -30,23 +31,35 @@ static void load() {
   p.end();
 }
 // Page de la carte : un champ de clé laissé vide garde la clé enregistrée, sauf si l'adresse change.
-void aiSaveForm(WebServer &web) {
+static void save(const std::function<String(const char *)> &arg) {
   if (aiBusy()) return;
   load();
   Cfg old = cfg;
   Preferences p; p.begin("ia", false);
   for (auto &f : FIELDS) {
-    String v = web.arg(f.id); v.trim();
+    String v = arg(f.id); v.trim();
     if (f.secret && !v.length()) {
       String Cfg::*u = f.v == &Cfg::key ? &Cfg::url : f.v == &Cfg::sttKey ? &Cfg::sttUrl : &Cfg::ttsUrl;
       const char *uid = f.v == &Cfg::key ? "url" : f.v == &Cfg::sttKey ? "surl" : "turl";
-      String now = web.arg(uid); now.trim();
+      String now = arg(uid); now.trim();
       if (now == old.*u) continue;                  // jamais une ancienne clé envoyée à un nouveau service
     }
     p.putString(f.id, v);
   }
   p.end();
   load();
+}
+void aiSaveForm(WebServer &web) { save([&web](const char *id) { return web.arg(id); }); }
+// Par le câble : seuls les champs fournis changent ; une clé absente est gardée (sauf si l'adresse change).
+void aiSaveFields(const std::map<std::string, String> &in) {
+  load();
+  Cfg old = cfg;
+  save([&](const char *id) {
+    auto it = in.find(id);
+    if (it != in.end()) return it->second;
+    for (auto &f : FIELDS) if (!strcmp(f.id, id)) return f.secret ? String() : old.*f.v;
+    return String();
+  });
 }
 bool aiReady() { if (!loaded) load(); return cfg.url.length() && cfg.model.length(); }
 bool aiCanListen() { if (!loaded) load(); return cfg.sttUrl.length(); }

@@ -4,6 +4,28 @@
 //   HARDWARE_REFERENCE.md et examples/arduino/libraries/Mylibrary/pin_config.h.
 //   Le programme "bringup" affiche aussi les adresses I2C trouvées sur la carte.
 #pragma once
+#ifdef BOARD_WATCH
+// Porthole Watch : Waveshare ESP32-S3-Touch-LCD-1.69 (brochage de docs.waveshare.com, non testé sur carte).
+#define LCD_WIDTH 466        // dimensions de la scène dessinée ; l'écran réel fait 240 x 280
+#define LCD_HEIGHT 466
+#define PIN_LCD_DC 4
+#define PIN_LCD_CS 5
+#define PIN_LCD_SCLK 6
+#define PIN_LCD_MOSI 7
+#define PIN_LCD_RST 8
+#define PIN_LCD_BL 15
+#define PIN_I2C_SDA 11
+#define PIN_I2C_SCL 10
+#define PIN_TP_RST 13
+#define PIN_TP_INT 14
+#define ADDR_TOUCH 0x15      // CST816T
+#define ADDR_RTC 0x51
+#define ADDR_IMU 0x6B
+#define PIN_BAT_ADC 1
+#define PIN_KEY 40           // bouton PWR
+#define PIN_SYS_EN 41        // maintient l'alimentation sur batterie
+#define PIN_BUZZER 42
+#else
 #define LCD_WIDTH 466
 #define LCD_HEIGHT 466
 #define PIN_LCD_CS 12
@@ -41,3 +63,4 @@
 #define PIN_SD_CMD 1
 #define PIN_SD_CLK 2
 #define PIN_SD_D0 3
+#endif

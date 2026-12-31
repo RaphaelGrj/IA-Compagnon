@@ -358,5 +358,10 @@ int main(int argc, char **argv) {
     assert(b.k > 2.3f && b.k < 2.45f && b.cx == 142.5f && b.top == 47);
     assert(bustFrame(284, 0, 0, 284, 284).k * 284 <= 461 && bustFrame(284, 100, 0, 20, 284).k < 3.11f && bustFrame(284, 0, 0, 0, 0).k <= 3.11f);
   }
+  { // menu Maison : les entités « partout », puis celles de chaque pièce
+    Companion c;
+    assert(companionParse("V\t1\nH\t1\thttp://ha:8123\nHE\tlight.a\tA\nHZ\tp0\tSalon\nZE\tlight.b\tB\nZE\tswitch.c\tC\nHZ\tp1\tBureau\n", c));
+    assert(c.rooms.size() == 2 && c.entities.size() == 3 && c.looseEntities() == 1 && c.rooms[0].first == 1 && c.rooms[0].count == 2 && c.rooms[1].count == 0 && c.rooms[1].name == "Bureau");
+  }
   puts("coeur : OK");
 }

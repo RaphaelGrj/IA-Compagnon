@@ -9,11 +9,15 @@ static bool mounted = false, active = false;
 static String slot;
 
 bool sdReady() {
+#ifdef BOARD_WATCH
+  return false;                                   // pas de lecteur sur la montre
+#else
   if (mounted) return true;
   SD_MMC.setPins(PIN_SD_CLK, PIN_SD_CMD, PIN_SD_D0);
   mounted = SD_MMC.begin("/sdcard", true);        // une seule ligne de données ; jamais de formatage automatique
   if (mounted && SD_MMC.cardType() == CARD_NONE) { SD_MMC.end(); mounted = false; }
   return mounted;
+#endif
 }
 bool sdActive() { return active; }
 String storeSlot() { return slot; }

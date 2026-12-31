@@ -36,7 +36,7 @@ static const char PAGE[] PROGMEM = R"HTML(<!doctype html><html lang="fr"><meta c
 <style>input,select,button.g{font:inherit;width:100%;box-sizing:border-box;padding:6px}button.g{padding:12px;border:0;border-radius:12px;background:#e39a5b;color:#fff}</style>
 <script>type.value="%type%"||"openai";voix.value="%voix%"||"0";
 const P={"Claude (Anthropic)":["anthropic","https://api.anthropic.com/v1","claude-haiku-5-5"],"OpenAI":["openai","https://api.openai.com/v1",""],"Mistral":["openai","https://api.mistral.ai/v1","mistral-small-latest"],
-"Gemini (Google)":["openai","https://generativelanguage.googleapis.com/v1beta/openai",""],"Groq":["openai","https://api.groq.com/openai/v1",""],"OpenRouter":["openai","https://openrouter.ai/api/v1",""],"Sur mon PC (Ollama)":["openai","http://192.168.1.10:11434/v1",""]};
+"Gemini (Google)":["openai","https://generativelanguage.googleapis.com/v1beta/openai",""],"Groq":["openai","https://api.groq.com/openai/v1","openai/gpt-oss-20b"],"OpenRouter":["openai","https://openrouter.ai/api/v1",""],"Sur mon PC (Ollama)":["openai","http://192.168.1.10:11434/v1",""]};
 for(const n in P)pre.add(new Option(n));pre.onchange=()=>{const v=P[pre.value];if(v){type.value=v[0];url.value=v[1];mod.value=v[2]}};
 surl.onfocus=()=>{if(!surl.value){surl.value="https://api.groq.com/openai/v1";smod.value="whisper-large-v3-turbo"}};
 voix.onchange=()=>{if(voix.value=="11"){turl.value="https://api.elevenlabs.io/v1";tmod.value="eleven_flash_v2_5"}};
@@ -74,7 +74,7 @@ static const char PAGE_EN[] PROGMEM = R"HTML(<!doctype html><html lang="en"><met
 <style>input,select,button.g{font:inherit;width:100%;box-sizing:border-box;padding:6px}button.g{padding:12px;border:0;border-radius:12px;background:#e39a5b;color:#fff}</style>
 <script>type.value="%type%"||"openai";voix.value="%voix%"||"0";
 const P={"Claude (Anthropic)":["anthropic","https://api.anthropic.com/v1","claude-haiku-5-5"],"OpenAI":["openai","https://api.openai.com/v1",""],"Mistral":["openai","https://api.mistral.ai/v1","mistral-small-latest"],
-"Gemini (Google)":["openai","https://generativelanguage.googleapis.com/v1beta/openai",""],"Groq":["openai","https://api.groq.com/openai/v1",""],"OpenRouter":["openai","https://openrouter.ai/api/v1",""],"On my PC (Ollama)":["openai","http://192.168.1.10:11434/v1",""]};
+"Gemini (Google)":["openai","https://generativelanguage.googleapis.com/v1beta/openai",""],"Groq":["openai","https://api.groq.com/openai/v1","openai/gpt-oss-20b"],"OpenRouter":["openai","https://openrouter.ai/api/v1",""],"On my PC (Ollama)":["openai","http://192.168.1.10:11434/v1",""]};
 for(const n in P)pre.add(new Option(n));pre.onchange=()=>{const v=P[pre.value];if(v){type.value=v[0];url.value=v[1];mod.value=v[2]}};
 surl.onfocus=()=>{if(!surl.value){surl.value="https://api.groq.com/openai/v1";smod.value="whisper-large-v3-turbo"}};
 voix.onchange=()=>{if(voix.value=="11"){turl.value="https://api.elevenlabs.io/v1";tmod.value="eleven_flash_v2_5"}};

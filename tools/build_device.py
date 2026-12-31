@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # Studio Compagnon — © 2026 RaphaelGrj - R-Bot. Tous droits réservés (voir LICENSE.md).
-"""Prépare firmware/data (ce que la carte lit) pour un compagnon. Usage : build_device.py [identifiant]"""
+"""Prépare firmware/data (ce que la carte lit) pour un compagnon. Usage : build_device.py [identifiant] [--watch]"""
 import json, shutil, struct, sys
 from pathlib import Path
 
@@ -36,13 +36,15 @@ def pack(im):
     return struct.pack("<6H", cw, ch, x, y, *part.size) + rgb.astype("<u2").tobytes() + np.array(q, dtype=np.uint8).tobytes() + nib.tobytes()
 
 
-def build(pid, root=ROOT, out=None, lang=None, sd=None):
+def build(pid, root=ROOT, out=None, lang=None, sd=None, watch=False):
     if not model.ID_RE.match(pid):
         raise SystemExit("identifiant invalide")
     src = root / "companions" / pid
     d = json.loads((src / "companion.json").read_text(encoding="utf-8"))
     if sd:                                              # envoi à plusieurs : tout va sur la microSD
         d = dict(d, sd=True)
+    if watch:                                           # la montre n'a pas de lecteur microSD
+        d = dict(d, sd=False)
     c = model.normalize(dict(d, lang=lang) if lang else d)
     out = out or root / "firmware" / ("data_sd" if c["sd"] else "data")
     shutil.rmtree(out, ignore_errors=True)
@@ -50,7 +52,6 @@ def build(pid, root=ROOT, out=None, lang=None, sd=None):
     files = {p.stem: p for p in (src / "sprites").glob("*.png")}
     if c["render"] in model.SEQ_DIRS:
         files.update({p.stem: p for p in (src / model.SEQ_DIRS[c["render"]]).glob("r_*.png")})
-    used = sorted({f for n in c["expressions"] for f in model.frames_for(c, n, files)[1]})
     extra = 0
     for n in model.image_names(c):                      # objets, menu, jauges : l'image du compagnon, sinon celle de départ
         p = src / "sprites" / (n + ".png")
@@ -61,12 +62,27 @@ def build(pid, root=ROOT, out=None, lang=None, sd=None):
                 im.thumbnail((model.ICON_SIDE, model.ICON_SIDE), Image.LANCZOS)
             (out / "s" / (n + ".spr")).write_bytes(pack(im))
             extra += 1
+    # Images des pièces du menu « Maison » : en pleine taille sur la microSD, réduites de moitié dans la mémoire de la carte.
+    home = c["home"]
+    for key in ["ensemble"] + [r["key"] for r in home["rooms"]] if home["enabled"] and home["rooms"] else []:
+        p = src / "pieces" / (key + ".png")
+        if p.is_file():
+            im = Image.open(p).convert("RGBA")
+            side = 466 if c["sd"] else 233
+            im.thumbnail((side, side), Image.LANCZOS)
+            (out / "s" / ("z_" + key + ".spr")).write_bytes(pack(im))
     (out / "h.txt").write_text(model.home_file(c), encoding="utf-8", newline="\n")
     # Le personnage prend la place qui reste ; si ça dépasse, ses images sont un peu réduites (et agrandies à l'écran).
     # Sur la microSD la place ne manque pas : les images ne sont jamais réduites.
     room = float("inf") if c["sd"] else FS_MAX - 32768 - sum(blocks(f.stat().st_size) for f in out.rglob("*") if f.is_file())
-    base, side, zoom = model.SIZES[c["style"]][c["view"]][0], model.image_side(c), 1.0
+    base, side = model.SIZES[c["style"]][c["view"]][0], model.image_side(c)
+    # Montre : l'écran ne fait que 240 points de large, des images réduites de moitié restent nettes. Si cela ne
+    # suffit pas, les animations gardent leur durée avec moins d'images.
+    zoom, floor, steps = (0.62, 0.45, (model.CARD_MS, 150, 225, 300, 450)) if watch and c["style"] == "3d" else (1.0, MIN_ZOOM, (model.CARD_MS,))
+    first, step = zoom, 0
     while True:
+        c["_card_ms"] = steps[step]
+        used = sorted({f for n in c["expressions"] for f in model.card_frames(c, n, files)[1]})
         packed, size = {}, 0
         for n in used:
             im = Image.open(files[n]).convert("RGBA")
@@ -81,22 +97,27 @@ def build(pid, root=ROOT, out=None, lang=None, sd=None):
         if size <= room:
             break
         zoom *= (max(room, 0) / size) ** 0.5 * 0.995
-        if zoom < MIN_ZOOM:
+        if zoom < floor and step + 1 < len(steps):
+            step, zoom = step + 1, first
+        elif zoom < floor:
             raise SystemExit("trop d'images pour la carte, même réduites. Retires-en (maximum %.1f Mo)." % (FS_MAX / 1048576))
     for n, data in packed.items():
         (out / "s" / (n + ".spr")).write_bytes(data)
-    (out / "c.txt").write_text(model.device_file(c, set(used), zoom * side / base), encoding="utf-8", newline="\n")
-    if zoom < 1:
+    (out / "c.txt").write_text(model.device_file(c, set(files), zoom * side / base), encoding="utf-8", newline="\n")
+    if watch and step:
+        print("Montre : une image d'animation toutes les %d ms pour que tout tienne (tes fichiers ne sont pas modifiés)." % steps[step])
+    if zoom < 1 and not watch:
         print("Images du personnage réduites de %d %% pour tenir sur la carte (tes fichiers ne sont pas modifiés)." % max(1, round((1 - zoom) * 100)))
     total = sum(f.stat().st_size for f in out.rglob("*") if f.is_file())
-    print("%s : %d image(s) et %d icône(s), %.2f Mo pour la %s" % (c["name"], len(used), extra, total / 1048576, "microSD" if c["sd"] else "carte"))
+    print("%s : %d image(s) et %d icône(s), %.2f Mo pour la %s" % (c["name"], len(used), extra, total / 1048576, "microSD" if c["sd"] else "montre" if watch else "carte"))
     return out
 
 
 if __name__ == "__main__":
     sys.path.insert(0, str(ROOT / "studio"))
-    pid = sys.argv[1] if len(sys.argv) > 1 else None
+    args = [a for a in sys.argv[1:] if a != "--watch"]
+    pid = args[0] if args else None
     if not pid:
         import server
         pid = server.active()
-    build(pid)
+    build(pid, watch="--watch" in sys.argv)

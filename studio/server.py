@@ -9,6 +9,7 @@ import argparse, base64, io, json, os, platform, re, secrets, shutil, subprocess
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
+import urllib.request
 
 from PIL import Image
 
@@ -230,7 +231,7 @@ def budget(doc, sprites):
     if doc.get("render") in model.SEQ_DIRS:
         files.update(seq_files(doc["id"]))
     for n in doc["expressions"]:
-        for f in model.frames_for(doc, n, files)[1]:
+        for f in model.card_frames(doc, n, files)[1]:
             w, h, big = _area(files[f])
             k = min(1, side / big)
             used += (int(w * k * h * k * 1.5) + 526 + 4095) // 4096 * 4096
@@ -337,6 +338,58 @@ def data_url(mime, raw):
     return "data:%s;base64,%s" % (mime, base64.b64encode(raw).decode())
 
 
+# ---------------------------------------------------------------- images des pièces (menu « Maison »)
+PIECE_RE = re.compile(r"^(ensemble|p[0-9]{1,3})$")
+HA_IMAGE_RE = re.compile(r"^/(api/image/serve|local)/[A-Za-z0-9_\-./%]{1,200}$")
+
+
+def piece_path(pid, key):
+    if not PIECE_RE.match(str(key)):
+        raise ValueError("pièce inconnue")
+    return pdir(pid) / "pieces" / (key + ".png")
+
+
+def save_piece(pid, key, raw):
+    dest = piece_path(pid, key)
+    try:
+        with Image.open(io.BytesIO(raw)) as im:
+            if max(im.size) > 6000:
+                raise ValueError
+            im = im.convert("RGBA")
+    except Exception:
+        raise ValueError("image illisible ou trop grande")
+    im.thumbnail((466, 466), Image.LANCZOS)
+    dest.parent.mkdir(exist_ok=True)
+    im.save(dest)
+
+
+def api_room_image(b):
+    if b.get("data"):
+        save_piece(b["id"], b["key"], from_url(b["data"], 12_000_000))
+    else:
+        piece_path(b["id"], b["key"]).unlink(missing_ok=True)
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *a):
+        return None
+
+
+def api_room_fetch(b):
+    """Va chercher une image de tableau de bord sur le Home Assistant de la personne (images servies sans jeton)."""
+    url, path = str(b["url"]).rstrip("/"), str(b["path"])
+    if not model.URL_RE.match(url) or not HA_IMAGE_RE.match(path) or ".." in path:
+        raise ValueError("adresse d'image refusée")
+    try:
+        with urllib.request.build_opener(NoRedirect).open(url + path, timeout=10) as r:
+            raw = r.read(12_000_001)
+    except OSError as e:
+        raise ValueError("image introuvable sur Home Assistant (%s)" % e)
+    if len(raw) > 12_000_000:
+        raise ValueError("image trop lourde")
+    save_piece(b["id"], b["key"], raw)
+
+
 def from_url(s, limit):
     raw = base64.b64decode(str(s).split(",", 1)[-1])
     if len(raw) > limit:
@@ -351,6 +404,12 @@ def export_bytes(pid):
         z.writestr("companion.json", json.dumps(doc, ensure_ascii=False, indent=1))
         for f in sorted((d / "sprites").glob("*.png")):
             z.write(f, "sprites/" + f.name)
+        puppet = d / "marionnette"                          # réglages et images de l'atelier marionnette
+        if (puppet / "marionnette.json").is_file():
+            z.write(puppet / "marionnette.json", "marionnette/marionnette.json")
+            for f in sorted(puppet.glob("*.png")):
+                if PUPPET_IMAGE.fullmatch(f.stem):
+                    z.write(f, "marionnette/" + f.name)
         z.writestr("LISEZMOI.txt", "Compagnon « %s ».\nStudio Compagnon > Compagnons > Importer une archive.\nStudio Compagnon © 2026 RaphaelGrj - R-Bot. Tes images restent à toi.\n%s" %
                    (doc["name"], "PRIVÉ : usage personnel, ne pas publier.\n" if doc["private"] else ""))
     return buf.getvalue()
@@ -369,9 +428,26 @@ def api_import(b):
     entries = [i for i in z.infolist() if not i.is_dir()]
     if len(entries) > 1500 or sum(i.file_size for i in entries) > 150_000_000:
         raise ValueError("archive trop volumineuse")
-    pngs = {}
+    pngs, puppet, puppet_data = {}, {}, None
     for i in entries:
         if i.filename in ("companion.json", "LISEZMOI.txt"):
+            continue
+        if i.filename == "marionnette/marionnette.json":
+            try:
+                if i.file_size > 200_000:
+                    raise ValueError
+                puppet_data = json.loads(z.read(i).decode("utf-8"))
+                if not isinstance(puppet_data, dict):
+                    raise ValueError
+            except (ValueError, RecursionError):
+                raise ValueError("marionnette illisible")
+            continue
+        m = re.fullmatch(r"marionnette/([a-z0-9_]{1,40})\.png", i.filename)
+        if m and PUPPET_IMAGE.fullmatch(m.group(1)):
+            raw = z.read(i) if i.file_size <= 4_000_000 else b""
+            if not raw.startswith(b"\x89PNG") or len(puppet) >= 40:
+                raise ValueError("image de marionnette invalide")
+            puppet[m.group(1)] = raw
             continue
         m = re.fullmatch(r"sprites/([a-z][a-z0-9_]{0,30})\.png", i.filename)
         if not m:
@@ -410,6 +486,15 @@ def api_import(b):
         write(doc, tmp)
         for n, raw in pngs.items():
             (tmp / "sprites" / (n + ".png")).write_bytes(raw)
+        if puppet_data is not None:
+            (tmp / "marionnette").mkdir()
+            (tmp / "marionnette" / "marionnette.json").write_text(json.dumps(puppet_data, ensure_ascii=False), encoding="utf-8")
+            for n, raw in puppet.items():
+                (tmp / "marionnette" / (n + ".png")).write_bytes(raw)
+        # ce que l'archive ne contient pas reste en place quand on remplace un compagnon
+        for keep in ["seq3d", "pieces"] + (["marionnette", "seq2d"] if puppet_data is None else []):
+            if (COMP / pid / keep).is_dir():
+                shutil.copytree(COMP / pid / keep, tmp / keep)
         shutil.rmtree(COMP / pid, ignore_errors=True)
         tmp.rename(COMP / pid)
     finally:
@@ -421,7 +506,7 @@ def api_import(b):
 # Liste blanche : seul ce qui fait partie du Studio est partagé (un fichier perso posé ailleurs ne part jamais).
 PUBLIC_FILES = ["README.md", "LICENSE.md", "CLAUDE.md", ".gitignore", "requirements.txt", "Lancer-Studio.bat", "DEMARRER-ICI.txt", "lancer-studio.command",
                 "lancer-studio.sh", "firmware/platformio.ini", "firmware/partitions.csv"]
-PUBLIC_DIRS = ["docs/*.md", "docs/images/*.png", "studio/*.py", "studio/*.html", "studio/i18n.js", "studio/marionnette.js", "studio/marionnette-outils.js", "studio/prompt-personnage.js", "studio/lang_en.json", "studio/icons/*.png", "tools/*.py", "firmware/src/*.cpp", "firmware/src/*.h", "tests/*.py", "tests/*.cpp", "tests/*.sh", "mobile/*.py", "mobile/*.js", "mobile/*.css"]
+PUBLIC_DIRS = ["docs/*.md", "docs/images/*.png", "studio/*.py", "studio/*.html", "studio/i18n.js", "studio/marionnette.js", "studio/marionnette-outils.js", "studio/prompt-personnage.js", "studio/ha-import.js", "studio/lang_en.json", "studio/icons/*.png", "tools/*.py", "firmware/src/*.cpp", "firmware/src/*.h", "tests/*.py", "tests/*.cpp", "tests/*.sh", "mobile/*.py", "mobile/*.js", "mobile/*.css"]
 
 
 def api_public(b):
@@ -440,7 +525,9 @@ def api_public(b):
                 z.writestr(info, p.read_bytes(), zipfile.ZIP_DEFLATED)
         for pid in public:
             d = COMP / pid
-            z.writestr("studio-compagnon/companions/%s/companion.json" % pid, json.dumps(load(pid), ensure_ascii=False, indent=1))
+            doc = load(pid)
+            doc["home"]["rooms"] = []                       # le plan de chez toi ne part jamais dans la version publique
+            z.writestr("studio-compagnon/companions/%s/companion.json" % pid, json.dumps(doc, ensure_ascii=False, indent=1))
             for f in sorted((d / "sprites").glob("*.png")):
                 z.write(f, "studio-compagnon/companions/%s/sprites/%s" % (pid, f.name))
     return {"name": "studio-compagnon-public-%s.zip" % time.strftime("%Y%m%d"), "data": data_url("application/zip", buf.getvalue()), "included": public}
@@ -580,6 +667,58 @@ def api_board_cmd(b):
     return {"reply": lines[0] if lines else ""}
 
 
+CONFIG_KEYS = ("ssid", "pass", "ssid2", "pass2", "ville", "jeton", "type", "url", "mod", "cle", "surl", "smod", "scle", "voix", "turl", "tmod", "tvoix", "tcle")
+
+
+def config_lines(fields):
+    """Lignes à envoyer à la carte. Les valeurs ne sont ni gardées sur le PC ni écrites dans un journal."""
+    lines = []
+    for k in CONFIG_KEYS:
+        v = str((fields or {}).get(k) or "")
+        if not v:
+            continue
+        if "\n" in v or "\r" in v or len(v.encode()) > 600:
+            raise ValueError("valeur trop longue ou sur plusieurs lignes : " + k)
+        lines.append("P %s %s" % (k, v))
+    if not lines:
+        raise ValueError("rien à envoyer : remplis au moins un champ")
+    return lines + ["P!"]
+
+
+def api_config(b):
+    """Wi-Fi, jeton Home Assistant et IA envoyés par le câble ; « test » : état de la carte ; « sound » : essai du son."""
+    if busy():
+        raise ValueError("une tâche est en cours : attends sa fin")
+    action = b.get("action")
+    lines = ["P?"] if action == "test" else ["s"] if action == "sound" else config_lines(b.get("fields"))
+    port = valid_port(b.get("port"))
+    try:
+        import serial
+    except ImportError:
+        raise ValueError("pyserial manque : « python -m pip install pyserial »")
+    try:
+        s = serial.Serial()
+        s.port, s.baudrate, s.timeout = port, 115200, 0.25
+        s.dtr = s.rts = False
+        s.open()
+        try:
+            s.reset_input_buffer()
+            for ln in lines:
+                s.write((ln + "\n").encode())
+                s.flush()
+                time.sleep(0.03)
+            end = time.time() + 4.0
+            while time.time() < end:
+                ln = s.readline().decode("utf-8", "replace").strip()
+                if ln.startswith("PARAM "):
+                    return {"reply": ln[6:]}
+        finally:
+            s.close()
+    except OSError as e:
+        raise ValueError("impossible d'ouvrir %s : %s" % (port, e))
+    return {"reply": ""}
+
+
 def api_ports(b):
     return {"ports": list_ports()}
 
@@ -615,6 +754,14 @@ def task_steps(task, port, pid, ids=None, target=None):
     pt = ["--upload-port", valid_port(port)] if port else []
     if task == "install_pio":
         return [[sys.executable, "-m", "pip", "install", "--upgrade", "platformio"]]
+    if task.startswith("watch_"):     # Porthole Watch : un seul personnage, dans la mémoire de la montre
+        build.append("--watch")
+        if task == "watch_compile":
+            return [build, pio_cmd("run", "-e", "montre")]
+        if task not in ("watch_upload", "watch_data"):
+            raise ValueError("tâche inconnue")
+        program = [pio_cmd("run", "-e", "montre", "-t", "upload", *pt)] if task == "watch_upload" else []
+        return [build, *program, pio_cmd("run", "-e", "montre", "-t", "uploadfs", *pt)]
     if task == "compile":
         return [build, pio_cmd("run", "-e", "compagnon")]
     if task in ("upload", "data"):
@@ -700,6 +847,7 @@ def state():
     pid = active()
     doc, sp = (load(pid), sprites_of(pid)) if pid else (None, [])
     return {"profiles": profiles, "active": pid, "doc": doc, "sprites": sp, "budget": budget(doc, sp) if doc else None, "seq": seq_of(doc) if doc else {},
+            "pieces": sorted(p.stem for p in (COMP / pid / "pieces").glob("*.png") if PIECE_RE.match(p.stem)) if pid else [],
             "model": {"events": model.EVENTS, "expressions": model.EXPRESSIONS, "fx": model.FX, "sounds": model.SOUNDS, "when": model.WHEN, "talk": model.TALK,
                       "views": model.VIEW_IMPORTANCE, "prefix": model.PREFIX, "moves": model.MOVES, "anims": model.ANIMS, "sizes": model.SIZES, "boosts": model.BOOSTS, "ui_images": model.UI_IMAGES, "menu": model.MENU, "icons": icons(), "default_high": model.DEFAULT_HIGH,
                       "care_cats": model.CARE_CATS, "games": model.GAMES, "effects": model.EFFECTS, "default_care": model.DEFAULT_CARE, "default_drunk": model.DEFAULT_DRUNK},
@@ -707,9 +855,9 @@ def state():
 
 
 POST = {"/api/new": api_new, "/api/select": api_select, "/api/delete": api_delete, "/api/save": api_save, "/api/export": api_export, "/api/import": api_import,
-        "/api/public": api_public, "/api/sprites": api_sprite_save, "/api/sprite/preview": api_sprite_preview, "/api/sprite/delete": api_sprite_delete,
+        "/api/public": api_public, "/api/room/image": api_room_image, "/api/room/fetch": api_room_fetch, "/api/sprites": api_sprite_save, "/api/sprite/preview": api_sprite_preview, "/api/sprite/delete": api_sprite_delete,
         "/api/slice": api_slice, "/api/grid": images.grid_sheet, "/api/backup": lambda b: {"name": backup("manuel")}, "/api/restore": api_restore, "/api/ports": api_ports,
-        "/api/board": api_board_cmd, "/api/card": api_card, "/api/job": api_job, "/api/assistant": api_assistant,
+        "/api/board": api_board_cmd, "/api/config": api_config, "/api/card": api_card, "/api/job": api_job, "/api/assistant": api_assistant,
         "/api/seq/import": api_seq_import, "/api/seq/delete": api_seq_delete,
         "/api/seq/save": api_seq_save, "/api/puppet/get": api_puppet_get, "/api/puppet/save": api_puppet_save}
 
@@ -743,11 +891,15 @@ class H(BaseHTTPRequestHandler):
             return self._send(200, (HERE / "index.html").read_text(encoding="utf-8").replace("__TOKEN__", TOKEN), "text/html; charset=utf-8")
         if u.path == "/i18n.js":
             return self._send(200, (HERE / "i18n.js").read_text(encoding="utf-8"), "text/javascript; charset=utf-8")
-        if u.path in ("/marionnette.js", "/marionnette-outils.js", "/prompt-personnage.js"):
+        if u.path in ("/marionnette.js", "/marionnette-outils.js", "/prompt-personnage.js", "/ha-import.js"):
             return self._send(200, (HERE / u.path[1:]).read_text(encoding="utf-8"), "text/javascript; charset=utf-8")
         m = re.fullmatch(r"/img/([a-z][a-z0-9_]{1,19})/([a-z][a-z0-9_]{0,30})\.png", u.path)
         if m:
             f = COMP / m.group(1) / "sprites" / (m.group(2) + ".png")
+            return self._send(200, f.read_bytes(), "image/png") if f.is_file() else self._send(404, {"error": "?"})
+        m = re.fullmatch(r"/piece/([a-z][a-z0-9_]{1,19})/(ensemble|p[0-9]{1,3})\.png", u.path)
+        if m:
+            f = COMP / m.group(1) / "pieces" / (m.group(2) + ".png")
             return self._send(200, f.read_bytes(), "image/png") if f.is_file() else self._send(404, {"error": "?"})
         m = re.fullmatch(r"/seq/([a-z][a-z0-9_]{1,19})/(r_[a-z0-9_]{1,33})\.png", u.path)
         if m:

@@ -67,6 +67,7 @@ function normalize(d) {
   out.home = normalizeHome(d.home, ex);
   out.care = normalizeCare(d.care, ex, out.private);
   out.menu = normalizeMenu(d.menu);
+  out.face = normalizeFace(d.face);
   out.bond = normalizeBond(d.bond, ex);
   out.reminders = normalizeReminders(d.reminders, ex);
   out.meet = !!d.meet;
@@ -81,6 +82,13 @@ function normalize(d) {
   out.chat = { enabled: !!chat.enabled, persona: Array.from(String(chat.persona || "").replace(/[\t\r\n]+/g, " ").trim()).slice(0, 600).join("") };
   out.lang = d.lang === "en" ? "en" : "fr";
   return localize(out, out.lang);
+}
+function normalizeFace(f) {                   // mêmes règles que studio/model.py (normalize_face)
+  f = f && typeof f === "object" ? f : {};
+  const n = (v, lo, hi, d) => Number.isFinite(+v) && v !== null && v !== "" ? Math.min(hi, Math.max(lo, Math.trunc(+v))) : d;
+  return { on: f.on === undefined ? true : !!f.on, style: ["pile", "ligne"].includes(f.style) ? f.style : "pile",
+    x: n(f.x, 0, 466, 233), y: n(f.y, 0, 544, 272), size: n(f.size, 40, 320, 230), front: !!f.front,
+    color: /^#[0-9a-fA-F]{6}$/.test(f.color) ? f.color : "#ffffff", opacity: n(f.opacity, 10, 100, 45), away: ["cote", "bas", "petit"].includes(f.away) ? f.away : "cote" };
 }
 function normalizeMenu(m) {                  // mêmes règles que studio/model.py (normalize_menu)
   const names = new Map(M.menu), out = [], seen = new Set();
@@ -121,6 +129,13 @@ const screenText = t => [...t].map(c => REPL[c] ?? c).join("").replace(/[^\x20-\
 const rgb565 = h => { const [r, g, b] = [1, 3, 5].map(i => parseInt(h.substr(i, 2), 16)); return (r >> 3) << 11 | (g >> 2) << 5 | b >> 3; };
 const SEQ_MODES = ["rig", "3d"], SEQ_MS = 50, SEQ_MAX = 60;
 const seqName = (view, n, k) => `r_${M.prefix[view]}${n}_${String(k).padStart(3, "0")}`;
+const CARD_MS = 75;
+function cardFrames(c, n, have) {          // comme studio/model.py (card_frames) : séquences allégées pour la carte
+  const [ms, names] = framesFor(c, n, have);
+  if (ms !== SEQ_MS || !names.length || !names[0].startsWith("r_")) return [ms, names];
+  const count = Math.max(1, Math.round(names.length * ms / CARD_MS));
+  return [CARD_MS, Array.from({ length: count }, (_, i) => names[Math.floor(i * names.length / count)])];
+}
 function framesFor(c, n, have) {          // comme studio/model.py (frames_for)
   const x = c.expressions[n];
   if (SEQ_MODES.includes(c.render)) {
@@ -135,7 +150,7 @@ function deviceFile(c, have, zoom = 1) {
   const rows = [["V", 1], ["I", c.id, screenText(c.name)], ["C", rgb565(c.accent), rgb565(c.background)], ["T", c.talk], ["W", c.view, zoom !== 1 ? +(M.sizes[c.style][c.view][1] / zoom).toFixed(4) : M.sizes[c.style][c.view][1], +(c.style !== "pixel")],
     ["G", ...GAUGES.map(g => c.gauges[g])], ["D", c.evolution.max_par_jour]];
   if (c.lang === "en") rows.splice(1, 0, ["LG", "en"]);
-  for (const [n, x] of Object.entries(c.expressions)) { const [ms, names] = framesFor(c, n, have); rows.push(["X", n, ms, x.effect, names.join(","), M.anims[n] ? +M.anims[n].loop : 1]); }
+  for (const [n, x] of Object.entries(c.expressions)) { const [ms, names] = cardFrames(c, n, have); rows.push(["X", n, ms, x.effect, names.join(","), M.anims[n] ? +M.anims[n].loop : 1]); }
   for (const [e, r] of Object.entries(c.events)) { const d = c.evolution[e] || {};
     rows.push(["E", e, ...GAUGES.map(g => d[g] || 0)], ["R", e, r.expression, r.sound, r.move], ...r.phrases.map(p => ["P", e, p.level, screenText(p.text)])); }
   rows.push(...c.chatter.map(p => ["B", p.when, p.level, screenText(p.text)]));
@@ -448,6 +463,16 @@ function normalizeHome(h, ex) {          // même règles que studio/model.py (n
   out.room_name = text(h.room_name, 12);
   out.todo = ent(h.todo);
   out.calendar = ent(h.calendar);
+  const keys = new Set(); let total = 0; out.rooms = [];
+  for (const r of (Array.isArray(h.rooms) ? h.rooms : []).slice(0, 8)) {
+    if (!r || typeof r !== "object" || Array.isArray(r)) continue;
+    let key = String(r.key || "");
+    if (!/^p[0-9]{1,3}$/.test(key) || keys.has(key)) { let i = 0; while (keys.has("p" + i)) i++; key = "p" + i; }
+    keys.add(key);
+    const items = (Array.isArray(r.entities) ? r.entities : []).slice(0, Math.min(16, 64 - total)).filter(e => e && typeof e === "object").map(e => ({ id: ent(e.id), name: text(e.name, 12) }));
+    total += items.length;
+    out.rooms.push({ key, name: text(r.name, 14), entities: items });
+  }
   out.night = ent(h.night);
   out.person = ent(h.person);
   out.watch = (Array.isArray(h.watch) ? h.watch : []).slice(0, 8).filter(w => w && typeof w === "object" && !Array.isArray(w)).map(w => ({ id: ent(w.id), op: ["=", ">", "<"].includes(w.op) ? w.op : "=",
@@ -458,6 +483,10 @@ function homeFile(c) {
   const h = c.home, rows = [["H", +h.enabled, h.url], ...h.reactions.map(r => ["HR", r.id, r.expression, r.sound, r.move, screenText(r.text)]),
     ...h.actions.filter(a => a.webhook).map(a => ["HA", a.on, a.webhook, screenText(a.label) || a.webhook])];
   for (const e of h.entities) if (e.id) rows.push(["HE", e.id, screenText(e.name) || e.id.split(".")[1].slice(0, 12)]);
+  for (const r of h.rooms) {
+    rows.push(["HZ", r.key, screenText(r.name) || r.key]);
+    for (const e of r.entities) if (e.id) rows.push(["ZE", e.id, screenText(e.name) || e.id.split(".")[1].slice(0, 12)]);
+  }
   if (h.progress) { const more = [h.progress_state, h.progress_time]; while (more.length && !more[more.length - 1]) more.pop();
     rows.push(["HP", h.progress, screenText(h.progress_name) || (c.lang === "en" ? "Print" : "Impression"), ...more]); }
   if (h.room) rows.push(["HT", h.room, screenText(h.room_name) || (c.lang === "en" ? "Room" : "Pièce")]);
@@ -473,7 +502,7 @@ async function devicePack(id, settings, have) {
   if (settings) return { name: `maison-${c.id}.cpk`, blob: cpk([["/h.txt", enc(homeFile(c))]]), images: 0, size: 0 };
   const imgs = await images(id), base = M.sizes[c.style][c.view][0], side = imageSide(c);
   const all = { ...imgs, ...await seqImages(c) }, have_ = new Set(Object.keys(all));
-  const used = [...new Set(Object.keys(c.expressions).flatMap(n => framesFor(c, n, have_)[1]))].sort();
+  const used = [...new Set(Object.keys(c.expressions).flatMap(n => cardFrames(c, n, have_)[1]))].sort();
   const files = [];
   let extra = 0;
   for (const n of imageNames(c)) {      // objets, menu, jauges : l'image du compagnon, sinon celle de départ
@@ -497,7 +526,7 @@ async function devicePack(id, settings, have) {
     if (zoom < 0.7) fail(`trop d'images pour la carte, même réduites. Retires-en (maximum ${(BLOCK / 1048576).toFixed(1)} Mo).`);
   }
   files.push(["/h.txt", enc(homeFile(c))]);
-  files.push(["/c.txt", enc(deviceFile(c, new Set(used), zoom * side / base))]);    // en dernier : un envoi coupé ne laisse pas un compagnon à moitié
+  files.push(["/c.txt", enc(deviceFile(c, have_, zoom * side / base))]);    // en dernier : un envoi coupé ne laisse pas un compagnon à moitié
   if (c.sd) files.unshift(["/sd.txt", enc(c.id.slice(0, 16))]);   // en premier : la carte range tout dans son dossier de la microSD
   if (have && ("/sd.txt" in have) !== c.sd) have = null;   // le rangement change : tout repart
   const total = files.reduce((t, f) => t + f[1].length, 0);
@@ -526,7 +555,7 @@ async function state() {
   let budget = null;
   if (doc) { const side = M.sizes[doc.style][doc.view][0]; let used = 32768;
     const all = { ...imgs, ...seqs }, have_ = new Set(Object.keys(all));
-    for (const n of Object.keys(doc.expressions)) for (const f of framesFor(doc, n, have_)[1]) { const r = all[f]; if (r) { const k = Math.min(1, side / Math.max(r.w, r.h)); used += blocks(Math.trunc(r.box[0] * k * r.box[1] * k * 1.5) + 526); } }
+    for (const n of Object.keys(doc.expressions)) for (const f of cardFrames(doc, n, have_)[1]) { const r = all[f]; if (r) { const k = Math.min(1, side / Math.max(r.w, r.h)); used += blocks(Math.trunc(r.box[0] * k * r.box[1] * k * 1.5) + 526); } }
     for (const n of imageNames(doc)) { if (imgs[n]) { const r = imgs[n], k = Math.min(1, 128 / Math.max(r.w, r.h)); used += blocks(Math.trunc(r.box[0] * k * r.box[1] * k * 1.5) + 526); } else if (M.icons[n]) used += blocks(128 * 128 * 1.5 + 526); }
     budget = { total: Math.trunc(BLOCK), used, sd: !!doc.sd }; }
   const backups = (await tx("readonly", s => s.getAllKeys(range("bk/")))).map(k => k.slice(3)).sort().reverse();
