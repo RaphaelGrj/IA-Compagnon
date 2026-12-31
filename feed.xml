@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <rss version="2.0"><channel><title>Porthole Pal, nouveautés</title><link>https://raphaelgrj.github.io/IA-Compagnon/</link><description>Annonces et notes de version</description><language>fr</language>
-<item><title>Version 0.9.3 (en cours de développement)</title><link>https://raphaelgrj.github.io/IA-Compagnon/#nouveautes</link><guid isPermaLink="false">2026-12-29-Version 0.9.3 (en cours de développement)</guid><pubDate>Tue, 29 Dec 2026 12:00:00 GMT</pubDate><description>Ces nouveautés sont encore en développement : elles sont dans le Studio, l&#39;appli Android et le code source, mais tout n&#39;a pas été essayé sur la carte.
+<item><title>Version 0.9.3 (en cours de développement)</title><link>https://raphaelgrj.github.io/IA-Compagnon/#nouveautes</link><guid isPermaLink="false">2026-12-30-Version 0.9.3 (en cours de développement)</guid><pubDate>Wed, 30 Dec 2026 12:00:00 GMT</pubDate><description>Ces nouveautés sont encore en développement : elles sont dans le Studio, l&#39;appli Android et le code source, mais tout n&#39;a pas été essayé sur la carte.
 
 • Trois modes d&#39;animation au choix : image par image, animation 2D (rig) ou animation 3D.
 • Atelier marionnette, sur ordinateur et dans l&#39;appli : quelques vues du personnage suffisent pour créer ses animations.
@@ -8,14 +8,14 @@
 • Effets animés sur les expressions : joues rouges, fumée, larmes, Zzz, cœurs, étoiles…
 • L&#39;onglet IA donne les prompts des planches, que le Studio découpe.
 • Nouveau personnage avec une IA : le prompt est dans l&#39;onglet IA, et sa réponse s&#39;importe dans Personnalité (descriptions, caractère, répliques).
-• Plusieurs personnages sur la microSD : cochez-les dans l&#x27;onglet Carte du Studio PC, puis changez-en sur la carte (Réglages → Personnage).
-• Personnages de la carte, depuis le Studio PC : les voir, les sauvegarder sur l&#x27;ordinateur, les supprimer ou les renvoyer.
-• Éteindre la carte depuis ses réglages, avec un second appui pour confirmer.
 • Import des planches dans l&#39;atelier : plusieurs planches à la fois, aperçu case par case, fond retiré avec tolérance réglable, chaque image rangée à sa place.
 • Images sur carte microSD au choix, plus nettes en style 3D.
 • Portrait à la demande sur la carte.
 
 La microSD et le portrait demandent le nouveau programme de la carte : l&#39;installation depuis le navigateur est encore en 0.9.2.
+• Plusieurs personnages sur la microSD : cochez-les dans l&#39;onglet Carte du Studio PC, puis changez-en sur la carte (Réglages → Personnage).
+• Personnages de la carte, depuis le Studio PC : les voir, les sauvegarder sur l&#39;ordinateur, les supprimer ou les renvoyer.
+• Éteindre la carte depuis ses réglages, avec un second appui pour confirmer.
 • Sa vie derrière l&#39;écran : des occupations qui s&#39;enchaînent, et des propositions (jeu, blague, repas) auxquelles répondre par deux tapes.
 • Mode zen dans les réglages : il bouge et parle beaucoup moins.</description></item>
 <item><title>Version 0.9.2 (bêta)</title><link>https://raphaelgrj.github.io/IA-Compagnon/#nouveautes</link><guid isPermaLink="false">2026-12-27-Version 0.9.2 (bêta)</guid><pubDate>Sun, 27 Dec 2026 12:00:00 GMT</pubDate><description>Une animation de démarrage « Porthole Pal » sur la carte et dans le Studio (onglet Essayer).</description></item>
