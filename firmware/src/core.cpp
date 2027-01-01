@@ -1367,6 +1367,27 @@ const char *stepMilestone(int before, int after) {
   return nullptr;
 }
 
+// ---------- QR codes à montrer ----------
+std::string wifiQr(const std::string &ssid, const std::string &pass) {
+  auto esc = [](const std::string &v) {
+    std::string out;
+    for (char ch : v) { if (ch == '\\' || ch == ';' || ch == ',' || ch == ':' || ch == '"') out += '\\'; out += ch; }
+    return out;
+  };
+  if (ssid.empty()) return "";
+  if (pass.empty()) return "WIFI:T:nopass;S:" + esc(ssid) + ";;";
+  return "WIFI:T:WPA;S:" + esc(ssid) + ";P:" + esc(pass) + ";;";
+}
+std::string linkQr(const std::string &text) {
+  size_t from = text.find_first_not_of(" \t\r\n"), to = text.find_last_not_of(" \t\r\n");
+  if (from == std::string::npos) return "";
+  std::string t = text.substr(from, to - from + 1);
+  size_t dot = t.find('.');
+  bool site = t.find(' ') == std::string::npos && t.find(':') == std::string::npos && t.find('@') == std::string::npos &&
+              dot != std::string::npos && dot > 0 && dot + 1 < t.size();
+  return site ? "https://" + t : t;
+}
+
 // ---------- niveau à bulle, respiration, chaud-froid ----------
 void levelAngles(float x, float y, float z, float &ax, float &ay) {
   float flat = fabsf(z) > 0.01f ? fabsf(z) : 0.01f;

@@ -319,6 +319,7 @@ def normalize(d):
            "talk": d.get("talk") if d.get("talk") in TALK else "normal",
            "view": d.get("view") if d.get("view") in VIEWS else "visage",
            "style": d.get("style") if d.get("style") in STYLES else "3d", "sd": bool(d.get("sd")) or d.get("render") in SEQ_DIRS,
+           "size": _int(d.get("size"), 50, 200, 100),          # taille du personnage à l'écran, en %
            "face": normalize_face(d.get("face")),
            "render": d.get("render") if d.get("render") in SEQ_DIRS else "images",    # rig : marionnette 2D ; 3d : rendu d'un modèle
            "appearance": str(d.get("appearance") or "")[:1500],
@@ -615,9 +616,16 @@ def rgb565(h):
     return (r >> 3) << 11 | (g >> 2) << 5 | b >> 3
 
 
+def screen_scale(c, zoom=1.0):
+    """Agrandissement des images à l'écran : celui du mode, compensé si elles ont été réduites, puis la taille choisie."""
+    base = SIZES[c["style"]][c["view"]][1]
+    k = base if zoom == 1 else round(base / zoom, 4)
+    return k if c.get("size", 100) == 100 else round(k * c["size"] / 100, 4)
+
+
 def device_file(c, have, zoom=1.0):
     """Texte lu par la carte (une ligne par élément, champs séparés par des tabulations). `have` : sprites existants."""
-    rows = [["V", 1], ["I", c["id"], screen_text(c["name"])], ["C", rgb565(c["accent"]), rgb565(c["background"])], ["T", c["talk"]], ["W", c["view"], SIZES[c["style"]][c["view"]][1] if zoom == 1 else round(SIZES[c["style"]][c["view"]][1] / zoom, 4), int(c["style"] != "pixel")],
+    rows = [["V", 1], ["I", c["id"], screen_text(c["name"])], ["C", rgb565(c["accent"]), rgb565(c["background"])], ["T", c["talk"]], ["W", c["view"], screen_scale(c, zoom), int(c["style"] != "pixel")],
             ["G"] + [c["gauges"][g] for g in GAUGES], ["D", c["evolution"]["max_par_jour"]]]
     if c.get("lang") == "en":
         rows.insert(1, ["LG", "en"])

@@ -115,6 +115,7 @@ const char *audioState() { return "aucun"; }
 void soundPlay(const std::string &, int) {}
 float micLevel() { return -1; }
 size_t micRecord(int16_t *, size_t) { return 0; }
+int micPeak() { return -1; }
 void soundPcm(int16_t *pcm, size_t, int, int) { free(pcm); }
 bool micReady() { return false; }
 bool recordStart(const char *) { return false; }

@@ -55,6 +55,7 @@ struct FsSink : CpkSink {
     folders();
     f = storeFs(sd).open(storePath(sd, n.c_str(), who) + ".tmp", "w");   // l'ancien fichier reste entier tant que le nouveau n'est pas arrivé
     if (!f) why = "creation du fichier impossible";
+    else f.setBufferSize(32768);                  // écritures groupées : la microSD est bien plus rapide ainsi
     return (bool)f;
   }
   bool write(const uint8_t *d, size_t n) override {

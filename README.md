@@ -145,7 +145,7 @@ Un **appui long** ouvre le menu caché en bulles rondes, comme sur une montre : 
 - **Comportements** (onglet Personnalité) : bercement, danse, glissade, bouderie, occupations, rêves, journal et saisons se coupent ou se règlent.
 
 ### Au quotidien
-- **Outils** (bulle du menu, à la place de « Minuteur ») : minuteur, réveil, veilleuse, blague, devinette, dé, pile ou face, pas, dates, niveau à bulle, respiration, compteur, message vocal.
+- **Outils** (bulle du menu, à la place de « Minuteur ») : minuteur, réveil, veilleuse, blague, devinette, dé, pile ou face, pas, dates, niveau à bulle, respiration, compteur, message vocal, QR codes (Wi-Fi des invités et trois liens, saisis sur la page de la carte : Réglages → Recevoir).
 - **Rappels** (onglet Personnalité, 8 au plus) : à heure fixe ou toutes les x minutes, jusqu'à deux tapes ; il insiste trois fois, toutes les 5 minutes.
 - **Réveil** : heure réglable sur la carte, dans le Studio ou à la voix (« réveille-moi à 7 h 30 »), tous les jours ou en semaine. La lumière et le son montent ; on le touche ou on le secoue pour l'arrêter. Il sonne même si le son est coupé. La carte doit rester allumée et à l'heure.
 - **Concentration** : 4 fois 25 minutes avec 5 minutes de pause (pastille en haut de la page Outils → Minuteur, ou « on travaille »). Il se tait pendant le travail.

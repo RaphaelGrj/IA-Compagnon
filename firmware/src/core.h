@@ -237,6 +237,10 @@ struct Bond {
 enum { CMD_NONE, CMD_TIMER, CMD_TIMER_STOP, CMD_PRINT, CMD_ON, CMD_OFF, CMD_FOCUS, CMD_FOCUS_STOP, CMD_SHOP, CMD_AGENDA, CMD_PARK, CMD_CAR, CMD_DAY, CMD_HOME_HERE, CMD_NOTE, CMD_NOTES,
        CMD_JOKE, CMD_RIDDLE, CMD_DIE, CMD_COIN, CMD_STEPS, CMD_ALARM, CMD_ALARM_STOP, CMD_LAMP, CMD_COUNTDOWN,
        CMD_LEVEL, CMD_BREATH, CMD_COUNTER, CMD_MESSAGE, CMD_FIND, CMD_BALL };
+// QR codes à montrer : texte à encoder pour un réseau Wi-Fi, ou pour un lien tapé sans « https:// ».
+std::string wifiQr(const std::string &ssid, const std::string &pass);
+std::string linkQr(const std::string &text);
+
 struct Command { int kind = CMD_NONE, minutes = 0, entity = -1; std::string item; };
 std::string plainWords(const std::string &utf8);   // minuscules, sans accents ni ponctuation
 Command parseCommand(const std::string &said, const std::vector<HomeEntity> &entities);

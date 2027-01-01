@@ -349,6 +349,12 @@ int main(int argc, char **argv) {
     assert(k("enregistre un message") == CMD_MESSAGE && k("un message vocal") == CMD_MESSAGE && k("où es-tu ?") == CMD_FIND && k("boule magique") == CMD_BALL);
     assert(k("niveau à bulle") == CMD_LEVEL && k("aide-moi à respirer") == CMD_BREATH && k("lance le compteur") == CMD_COUNTER && k("éteins le compteur") != CMD_COUNTER);
   }
+  { // QR codes à montrer
+    assert(wifiQr("Maison", "abc123") == "WIFI:T:WPA;S:Maison;P:abc123;;" && wifiQr("a;b", "c:d\\e") == "WIFI:T:WPA;S:a\\;b;P:c\\:d\\\\e;;");
+    assert(wifiQr("Libre", "") == "WIFI:T:nopass;S:Libre;;" && wifiQr("", "x") == "");
+    assert(linkQr(" buymeacoffee.com/moi ") == "https://buymeacoffee.com/moi" && linkQr("https://a.fr") == "https://a.fr" && linkQr("mailto:a@b.fr") == "mailto:a@b.fr");
+    assert(linkQr("a@b.fr") == "a@b.fr" && linkQr("Bonjour à tous.") == "Bonjour à tous." && linkQr("   ") == "");
+  }
   { // versions du programme
     assert(versionNewer("0.9.1", "0.9.0") && versionNewer("0.10.0", "0.9.9") && versionNewer("1.0.0", "0.9.1"));
     assert(!versionNewer("0.9.1", "0.9.1") && !versionNewer("0.9.0 bêta", "0.9.1") && !versionNewer("", "0.9.1"));

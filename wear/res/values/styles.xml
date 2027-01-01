@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <!-- glisser sur le personnage est une caresse, pas un retour en arrière -->
+  <style name="Plein" parent="@android:style/Theme.DeviceDefault">
+    <item name="android:windowNoTitle">true</item>
+    <item name="android:windowFullscreen">true</item>
+    <item name="android:windowSwipeToDismiss">false</item>
+    <item name="android:windowBackground">@android:color/black</item>
+  </style>
+</resources>

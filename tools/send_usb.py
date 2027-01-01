@@ -21,13 +21,18 @@ def pack(folder):
     return b"CPK1" + b"".join(bytes([len(n)]) + n.encode() + struct.pack("<I", len(d)) + d for n, d in files) + b"\0"
 
 
-def expect(s, start, seconds):
-    """Attend la ligne de la carte qui commence par `start` (ou « FINI », qui arrête tout)."""
+def expect(s, start, seconds, heard=None):
+    """Attend la ligne de la carte qui commence par `start` (ou « FINI », qui arrête tout).
+    « ATTENTE » : la carte travaille encore, le délai repart. Les autres lignes sont gardées dans `heard`."""
     end = time.time() + seconds
     while time.time() < end:
         line = s.readline().decode("utf-8", "replace").strip()
         if line.startswith(start) or line.startswith("FINI"):
             return line
+        if line == "ATTENTE":
+            end = time.time() + seconds
+        elif line and heard is not None:
+            heard.append(line)
     return ""
 
 
@@ -37,18 +42,30 @@ def send(s, data):
     line = expect(s, "PRET", 15)
     if line != "PRET":
         sys.exit("La carte ne répond pas à l'envoi. Envoie d'abord « programme + compagnon » : il faut le nouveau programme.")
-    done = 0
-    for i in range(0, len(data), BLOCK):
-        s.write(data[i:i + BLOCK])
-        line = expect(s, "OK", 90)          # le premier bloc attend l'effacement de l'ancien compagnon
-        if line != "OK":
-            break
-        pct = min(100, (i + BLOCK) * 100 // len(data))
-        if pct >= done + 10:
-            done = pct
-            print("%d %%" % pct, flush=True)
-    if not line.startswith("FINI"):
-        line = expect(s, "FINI", 60)
+    done, heard, sent, begin, first = 0, [], 0, time.time(), 0
+    try:
+        for i in range(0, len(data), BLOCK):
+            s.write(data[i:i + BLOCK])
+            line = expect(s, "OK", 180 if i == 0 else 90, heard)   # le premier bloc attend l'effacement de l'ancien compagnon
+            if line != "OK":
+                break
+            sent = min(len(data), i + BLOCK)
+            if sent * 100 // len(data) >= done + 2:
+                done = sent * 100 // len(data)
+                rest = ""
+                if first and sent > BLOCK:          # la durée du premier bloc (effacement) ne compte pas
+                    rest = ", encore environ %d min" % max(1, round((len(data) - sent) * (time.time() - first) / (sent - BLOCK) / 60))
+                print("%d %% (%.1f Mo, %d s%s)" % (done, sent / 1048576, time.time() - begin, rest), flush=True)
+            first = first or time.time()
+        if not line.startswith("FINI"):
+            line = expect(s, "FINI", 180, heard)
+    except OSError as e:
+        line = ""
+        heard.append("liaison USB coupée (la carte a sans doute redémarré) : %s" % e)
+    if line != "FINI ok":
+        print("Arrêt après %d octets sur %d, en %d s." % (sent, len(data), time.time() - begin))
+        for h in heard[-12:]:
+            print("  carte > " + h)
     return line
 
 

@@ -27,7 +27,7 @@ def between(s, start, end, new):
 def page():
     s = (ROOT / "studio" / "index.html").read_text(encoding="utf-8")
     ui = (HERE / "ui.js").read_text(encoding="utf-8")
-    s = between(s, "async function api(path, body)", "function toast(", "const api = Backend.api;\n")
+    s = between(s, "async function api(path, body, again)", "function toast(", "const api = Backend.api;\n")
     s = between(s, "const imgUrl = n =>", "const VIEWS = [", "const imgUrl = n => Backend.url(`${D.id}/${PFX()}${n}`);\nconst rawUrl = n => Backend.url(`${D.id}/${n}`);\n")
     s = between(s, "function download(r)", "function picker(", "function download(r) { const a = document.createElement(\"a\"), u = URL.createObjectURL(r.blob); a.href = u; a.download = r.name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000); }\n")
     s = between(s, "function vAide()", "load().catch(", "")
@@ -36,10 +36,12 @@ def page():
     s = sub(s, "Enregistrer (Ctrl+S)", "Enregistrer")
     s = sub(s, '["carte", "Carte Waveshare"]', '["carte", "Carte"]')
     s = sub(s, '<script src="ha-import.js"></script>\n', "")
+    s = sub(s, '["wear", "Montre Google"], ', "")          # l\'envoi à la montre passe par le PC
+    s = sub(s, "wear: vWear, ", "")
     s = sub(s, "</style>", (HERE / "mobile.css").read_text(encoding="utf-8") + "</style>")
     s = sub(s, "</title>", '</title>\n<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon-192.png"><meta name="theme-color" content="#ffffff">')
     s = sub(s, "<script>", '<script src="data.js"></script>\n<script src="icons.js"></script>\n<script src="backend.js"></script>\n<script>')
-    s = sub(s, 'const TOKEN = "__TOKEN__";\n', 'if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");\n')
+    s = sub(s, 'let TOKEN = "__TOKEN__";\n', 'if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");\n')
     return s
 
 

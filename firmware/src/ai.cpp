@@ -111,7 +111,9 @@ static void report(int state, const std::string &text = "") {
   Result r; r.state = state; snprintf(r.text, sizeof r.text, "%s", text.c_str());
   xQueueSend(results, &r, portMAX_DELAY);
 }
+static std::string deaf;                          // pourquoi la dernière écoute n'a rien donné
 static std::string listen() {
+  deaf = TR("Je n'ai rien entendu.", "I heard nothing.");
   const size_t max = 16000 * 8;
   static const char *B = "----compagnon7d1f";
   String head = String("--") + B + "\r\nContent-Disposition: form-data; name=\"model\"\r\n\r\n" + cfg.sttModel +
@@ -132,8 +134,11 @@ static std::string listen() {
     memcpy(mp + at, tail.c_str(), tail.length()); at += tail.length();
     Buf out;
     String type = String("multipart/form-data; boundary=") + B;
-    if (post(trimmed(cfg.sttUrl) + "/audio/transcriptions", type.c_str(), bearer(cfg.sttKey), mp, at, out) == 200) text = jsonString(out.str(), "text");
-  }
+    int code = post(trimmed(cfg.sttUrl) + "/audio/transcriptions", type.c_str(), bearer(cfg.sttKey), mp, at, out);
+    if (code == 200) text = jsonString(out.str(), "text");
+    else if (code == 401 || code == 403) deaf = TR("Ma clé d'écoute est refusée.", "My hearing key is refused.");
+    else deaf = std::string(TR("Service d'écoute en erreur ", "Hearing service error ")) + std::to_string(code) + ".";
+  } else if (micPeak() < 20) deaf = TR("Mon micro ne capte rien.", "My mic picks up nothing.");
   free(pcm); free(mp);
   return text;
 }
@@ -166,7 +171,7 @@ static void task(void *) {
     std::string said = j->text;
     if (said.empty()) { report(AI_LISTENING); said = listen(); }
     else report(AI_THINKING);
-    if (said.empty()) report(AI_ERROR, TR("Je n'ai rien entendu.", "I heard nothing."));
+    if (said.empty()) report(AI_ERROR, deaf);
     else if (local && local(said)) { delete j; busy = false; report(AI_COMMAND, said); continue; }   // ordre compris : pas d'IA
     else if (j->system.empty() || !aiReady()) report(AI_ERROR, TR("Je n'ai pas compris.", "I didn't understand."));
     else {

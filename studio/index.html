@@ -80,7 +80,7 @@ details{border:1px solid var(--line);border-radius:12px;padding:8px 12px;margin-
 <script src="prompt-personnage.js"></script>
 <script src="ha-import.js"></script>
 <script>
-const TOKEN = "__TOKEN__";
+let TOKEN = "__TOKEN__";
 let S = null, D = null, dirty = false, tab = "compagnons", selExpr = "neutre", ports = null, port = "", aid = 0, timer = 0, jobBusy = false;
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
 I18N.board(() => D && D.lang);
@@ -90,8 +90,12 @@ $("#lg").onclick = async () => { if (!dirty || await save()) I18N.set(I18N.lang 
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const clone = o => JSON.parse(JSON.stringify(o));
 const opts = (list, cur) => list.map(x => { const [v, l] = Array.isArray(x) ? x : [x, x]; return `<option value="${esc(v)}" ${v === cur ? "selected" : ""}>${esc(l)}</option>`; }).join("");
-async function api(path, body) {
-  const r = await fetch(path, body === undefined ? { headers: { "X-Token": TOKEN } } : { method: "POST", headers: { "X-Token": TOKEN, "Content-Type": "application/json" }, body: JSON.stringify(body) });
+async function api(path, body, again) {
+  let r;
+  try { r = await fetch(path, body === undefined ? { headers: { "X-Token": TOKEN } } : { method: "POST", headers: { "X-Token": TOKEN, "Content-Type": "application/json" }, body: JSON.stringify(body) }); }
+  catch (e) { throw new Error("Le Studio ne répond plus. Garde cette page ouverte, relance Lancer-Studio, puis réessaie ici."); }
+  // Studio relancé pendant que la page restait ouverte : on reprend son nouveau jeton, rien n'est perdu.
+  if (r.status === 403 && !again) { const t = (await (await fetch("/", { cache: "no-store" })).text()).match(/TOKEN = "([0-9a-f]{32})"/); if (t) { TOKEN = t[1]; return api(path, body, true); } }
   const j = await r.json(); if (j.ok === false || j.error) throw new Error(j.error || "erreur"); return j;
 }
 function toast(t, bad) { const e = $("#toast"); e.textContent = t; e.style.background = bad ? "var(--bad)" : "var(--ok)"; e.style.display = "block"; clearTimeout(toast.t); toast.t = setTimeout(() => e.style.display = "none", bad ? 8000 : 3000); }
@@ -129,12 +133,12 @@ const OWN_NAMES = { marche_gauche: "Marche (gauche)", tourne: "Demi-tour", boude
 const L = n => (S.model.expressions.find(e => e[0] === n) || [0, 0, 0, OWN_NAMES[n] || n])[3];
 const slug = t => t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9_]+/g, "_").replace(/^[^a-z]+|_+$/g, "");
 const modal = on => $("#modal").style.display = on ? "flex" : "none";
-const TABS = [["compagnons", "Compagnons"], ["perso", "Personnalité"], ["images", "Images"], ["ia", "IA (prompts)"], ["expr", "Expressions"], ["react", "Réactions"], ["soins", "Menu et soins"], ["maison", "Maison"], ["essai", "Essayer"], ["cadran", "Cadran"], ["carte", "Carte Waveshare"], ["partage", "Partager"], ["histo", "Historique"], ["aide", "Aide"]];
+const TABS = [["compagnons", "Compagnons"], ["perso", "Personnalité"], ["images", "Images"], ["ia", "IA (prompts)"], ["expr", "Expressions"], ["react", "Réactions"], ["soins", "Menu et soins"], ["maison", "Maison"], ["essai", "Essayer"], ["cadran", "Cadran"], ["carte", "Carte Waveshare"], ["wear", "Montre Google"], ["partage", "Partager"], ["histo", "Historique"], ["aide", "Aide"]];
 function render() {
   clearInterval(timer); modal(false);
   $("#nav").innerHTML = TABS.filter(([k]) => k !== "cadran" || isWatch()).map(([k, l]) => `<button class="${k === tab ? "on" : ""}" data-t="${k}">${l}</button>`).join("");
   $("#who").innerHTML = opts(S.profiles.map(p => [p.id, p.name + (p.private ? " 🔒" : "")]), S.active);
-  const v = { compagnons: vList, perso: vPerso, images: vImages, ia: vIA, expr: vExpr, react: vReact, soins: vSoins, maison: vMaison, essai: vEssai, cadran: vCadran, carte: isWatch() ? vCarteMontre : vCarte, partage: vPartage, histo: vHisto, aide: vAide }[tab];
+  const v = { compagnons: vList, perso: vPerso, images: vImages, ia: vIA, expr: vExpr, react: vReact, soins: vSoins, wear: vWear, maison: vMaison, essai: vEssai, cadran: vCadran, carte: isWatch() ? vCarteMontre : vCarte, partage: vPartage, histo: vHisto, aide: vAide }[tab];
   $("#main").onclick = null; $("#main").oninput = null; $("#main").onchange = null; v();
 }
 $("#nav").onclick = e => { const t = e.target.dataset.t; if (t) { tab = t; render(); } };
@@ -376,7 +380,10 @@ function vImages() {
       <div class="row"><button class="b sec" id="copy">Copier la liste</button><button class="b sec" id="bulk">Importer plusieurs fichiers</button><button class="b sec" id="slice">✂️ Découper une planche</button></div></div>
     ${groups.map(([g, t]) => { const list = all.filter(n => (imp[n] || 0) === g); return list.length ? `<div class="card"><h2>${t}</h2><div class="slots">${list.map(slot).join("")}</div></div>` : ""; }).join("")}</div>
     <div class="card live"><h2>Rendu à l'écran</h2><canvas id="cv" width="466" height="466"></canvas>
-      <div class="row" style="justify-content:center"><button class="b s" data-v="vie">Au repos</button><button class="b sec s" data-v="parle_">Il parle</button><button class="b sec s" data-v="tour">Tout faire défiler</button></div><div class="row" style="justify-content:center">${D.view === "visage" ? "" : `<label>Essayer un mouvement <select id="mv">${opts([["", "—"], ...S.model.moves], "")}</select></label>`}</div><p class="hint" id="cap" style="text-align:center"></p></div></div>`;
+      <div class="row" style="justify-content:center"><button class="b s" data-v="vie">Au repos</button><button class="b sec s" data-v="parle_">Il parle</button><button class="b sec s" data-v="tour">Tout faire défiler</button></div><div class="row" style="justify-content:center">${D.view === "visage" ? "" : `<label>Essayer un mouvement <select id="mv">${opts([["", "—"], ...S.model.moves], "")}</select></label>`}</div><p class="hint" id="cap" style="text-align:center"></p>
+      <div class="row" style="justify-content:center"><label>Taille du personnage <input type="range" id="csize" min="50" max="200" step="5" value="${D.size || 100}"> <b id="csizev">${D.size || 100} %</b></label><button class="b sec s" id="csize0">100 %</button></div></div></div>`;
+  const size = n => { D.size = n; $("#csize").value = n; $("#csizev").textContent = n + " %"; setDirty(); };
+  $("#csize").oninput = e => size(+e.target.value); $("#csize").onchange = () => save(); $("#csize0").onclick = async () => { size(100); await save(); };
   $$("[data-drop]").forEach(z => {
     const n = z.closest("[data-s]").dataset.s, i = +z.dataset.drop;
     z.ondragover = e => { e.preventDefault(); z.classList.add("over"); }; z.ondragleave = () => z.classList.remove("over");
@@ -768,10 +775,9 @@ function drawFace(c, expr, ms, move, since, reacting) {
   const pickF = (e, t0 = st.from, key = name) => { const real = D.expressions[key] === e ? key : "neutre", f = e ? framesOf(real) : []; if (!f.length) return null; const step = seqOf(real) ? 50 : e.ms, i = Math.floor((ms - t0) / step), loop = S.model.anims[key] ? S.model.anims[key].loop : true; const at = k => f[loop ? k % f.length : Math.min(k, f.length - 1)]; return [at(i), at(i + 1), fadeAt(ms - t0, step)]; };
   let [n, nx, mix] = pickF(x) || [];
   if (!n) { [n, nx, mix] = pickF(rest, 0, "neutre") || []; if (n) { if (name === "clignement") sy *= .93; if (name === "parle") sy *= 1.04; dx += look * 18; } }
-  if (n && body && name !== pose) { if (pose === "assis") sy *= .82; if (pose === "couche") { sy *= .6; sx *= 1.15; } }
   if (n) {
     const im = getImg(n); if (!im.complete || !im.naturalWidth) return;
-    const [side, k] = S.model.sizes[D.style][D.view], fit = Math.min(1, side / Math.max(im.naturalWidth, im.naturalHeight)) * k;
+    const [side, k] = S.model.sizes[D.style][D.view], fit = Math.min(1, side / Math.max(im.naturalWidth, im.naturalHeight)) * k * (D.size || 100) / 100;
     const h0 = Math.round(im.naturalHeight * fit), dw = Math.round(im.naturalWidth * fit * sx * zoom), dh = Math.round(h0 * sy * zoom);
     const cy = stage && stage.on ? 233 : face ? 196 - (dh - h0) / 2 : (body ? 415 : 474) - dh / 2;
     c.save(); c.imageSmoothingEnabled = D.style !== "pixel"; c.translate(233 + dx, cy + dy); if (walking && left && !own) c.scale(-1, 1); const im2 = mix > 0 && nx !== n && D.style !== "pixel" ? getImg(nx) : null;
@@ -912,9 +918,10 @@ function haChoice(redo) {
 }
 function bindRooms(redo) {
   const rs = D.home.rooms;
+  let tapped = 0;                              // comme sur la carte : deux appuis au milieu pour ouvrir
   $("#slide").onclick = e => {
     const x = (e.clientX - e.currentTarget.getBoundingClientRect().left) / 300;
-    if (slideOpen) slideOpen = false; else if (x < 0.2) slideAt = (slideAt + rs.length) % (rs.length + 1); else if (x > 0.8) slideAt = (slideAt + 1) % (rs.length + 1); else slideOpen = true;
+    if (slideOpen) slideOpen = false; else if (x < 0.2) slideAt = (slideAt + rs.length) % (rs.length + 1); else if (x > 0.8) slideAt = (slideAt + 1) % (rs.length + 1); else if (Date.now() - tapped < 700) slideOpen = true; else { tapped = Date.now(); return; }
     $("#slide").innerHTML = slideHtml();
   };
   $("#radd").onclick = () => { rs.push({ key: roomKey(rs.map(r => r.key)), name: "Pièce", entities: [] }); redo(); };
@@ -1769,7 +1776,7 @@ function openPage(p) { sim.page = p; sim.since = performance.now(); }
 function bubbles() {                                           // [nom, image, action, objet, signe]
   if (sim.page === "root") return D.menu.filter(m => !(sim.asleep && !["dormir", "jauges", "reglages", "maison"].includes(m.id)) && !(m.id === "fumer" && !careList("fumer").length))
     .map(m => m.id === "dormir" && sim.asleep ? ["Réveiller", "m_lumiere", "dormir"] : m.id === "minuteur" && (sim.timer.running || sim.focus.running) ? [clockText(sim.timer.running ? timerLeft() : focusLeft()), "m_minuteur", m.id] : [m.name, menuIcon(m.id), m.id]);
-  if (sim.page === "outils") return [["Minuteur", "m_minuteur", "compte"], ["Réveil", "m_reveil", "reveil"], ["Veilleuse", "m_veilleuse", "veilleuse"], ...(D.jokes.length ? [["Blague", "m_blague", "blague"]] : []), ...(D.riddles.length ? [["Devinette", "m_devinette", "devinette"]] : []), ["Dé", "m_de", "de"], ["Pile ou face", "m_piece", "piece"], ["Pas", "m_pas", "pas"], ...(D.dates.length ? [["Dates", "m_dates", "dates"]] : []), ["Niveau", "m_niveau", "niveau"], ["Respirer", "m_respirer", "respirer"], ["Compteur", "m_compteur", "compteur"], ["Message", "m_message", "message"], ["Téléphone", "m_telephone", "telephone"]].reduce((all, b, i, a) => { if (a.length <= 8) return a; const per = 7; if (sim.part * per >= a.length) sim.part = 0; return i ? all : [...a.slice(sim.part * per, (sim.part + 1) * per), [`Suite ${sim.part + 1}/${Math.ceil(a.length / per)}`, "", "suite", null, "»"]]; }, []);
+  if (sim.page === "outils") return [["Minuteur", "m_minuteur", "compte"], ["Réveil", "m_reveil", "reveil"], ["Veilleuse", "m_veilleuse", "veilleuse"], ...(D.jokes.length ? [["Blague", "m_blague", "blague"]] : []), ...(D.riddles.length ? [["Devinette", "m_devinette", "devinette"]] : []), ["Dé", "m_de", "de"], ["Pile ou face", "m_piece", "piece"], ["Pas", "m_pas", "pas"], ...(D.dates.length ? [["Dates", "m_dates", "dates"]] : []), ["Niveau", "m_niveau", "niveau"], ["Respirer", "m_respirer", "respirer"], ["Compteur", "m_compteur", "compteur"], ["QR codes", "", "qr", null, "QR"], ["Message", "m_message", "message"], ["Téléphone", "m_telephone", "telephone"]].reduce((all, b, i, a) => { if (a.length <= 8) return a; const per = 7; if (sim.part * per >= a.length) sim.part = 0; return i ? all : [...a.slice(sim.part * per, (sim.part + 1) * per), [`Suite ${sim.part + 1}/${Math.ceil(a.length / per)}`, "", "suite", null, "»"]]; }, []);
   if (sim.page === "reveil") { const d = alarmDays(); return [["-1 h", "", "h-", null, "−"], ["+1 h", "", "h+", null, "+"], ["-5 min", "", "m-", null, "−"], [["Coupé", "Chaque jour", "En semaine"][d], "m_reveil", "jours", null, "", d > 0], ["+5 min", "", "m+", null, "+"]]; }
   if (sim.page === "telephone") return [[tel.on ? "Activé" : "Coupé", "m_telephone", "tel"], [tel.text ? "Texte visible" : "Texte caché", "", "teltxt", null, "T", tel.text], ...(tel.on ? [["Le faire sonner", "", "telsonne", null, "!"], ["Musique", "", "telmusique", null, "M", tel.playing], ["Actions", "", "telactions", null, "A"]] : []), ["Alerte oubli", "", "teloubli2", null, "?", tel.forget], ["GPS du tél.", "", "telgps", null, "G", tel.gps], ["Oublier", "", "teloubli", null, "x"]];
   if (sim.page === "musique") return [["Précédent", "", "carte", null, "«"], [tel.playing ? "Pause" : "Lecture", "", "mu", null, tel.playing ? "||" : ">", tel.playing], ["Suivant", "", "carte", null, "»"], ["Volume -", "", "carte", null, "−"], ["Volume +", "", "carte", null, "+"]];
@@ -1875,6 +1882,7 @@ function menuTap(x, y) {
   else if (act === "minuteur") { sim.part = 0; openPage(sim.timer.running || sim.focus.running ? "minuteur" : "outils"); }
   else if (["niveau", "respirer", "compteur"].includes(act)) { if (act === "niveau" && !sim.tilt.x && !sim.tilt.y) sim.tilt = { x: 6, y: -4 }; setMode(act); }
   else if (act === "message") startRecord("message");
+  else if (act === "qr") { sim.menu = false; toast("Les QR codes s'affichent sur la carte (Réglages → Recevoir pour les saisir)."); }
   else if (act === "compte") openPage("minuteur");
   else if (act === "reveil") openPage("reveil");
   else if (["h-", "h+", "m-", "m+"].includes(act)) { setAlarm(alarmAt() + (act[0] === "h" ? 60 : 5) * (act[1] === "+" ? 1 : -1), alarmDays() || 1); beep("bip"); }
@@ -2155,12 +2163,32 @@ function vCarte() {
     const ok = await runJob(j, j === "compile" || j === "install_pio" ? undefined : port, ids);
     if (ok && (j === "upload" || j === "data")) setTimeout(() => cmd("t"), 6000); };
 }
-async function runJob(task, p, ids, target) {
+let wearId = null;
+function vWear() {
+  const step = (n, t, b) => `<div class="card"><h2><span class="tag">${n}</span> ${t}</h2>${b}</div>`;
+  const who = S.profiles.some(p => p.id === wearId) ? wearId : D.id;
+  $("#main").innerHTML = step(1, "Préparer la montre (une seule fois)", `<p class="hint">Sur la montre : Paramètres → Système → À propos → Versions, tape 7 fois sur « Numéro de build ». Puis Options pour les développeurs → active « Débogage sans fil ». La montre et le PC doivent être sur le même Wi-Fi.</p>`)
+    + step(2, "Associer la montre (une seule fois)", `<p class="hint">Sur la montre : Débogage sans fil → « Associer un appareil ». Recopie le code à 6 chiffres et laisse cet écran ouvert.</p><div class="row"><input id="wc" inputmode="numeric" maxlength="6" placeholder="Code à 6 chiffres"><button class="b" data-w="wear_pair">Associer</button></div>`)
+    + step(3, "Envoyer un personnage", `<div class="row"><select id="ww" style="min-width:220px">${opts(S.profiles.map(p => [p.id, p.name + (p.private ? " 🔒" : "")]), who)}</select><button class="b" data-w="wear_send">Envoyer sur la montre</button></div><p class="hint">Installe ou met à jour l'appli, puis envoie la fiche, les images et les animations. Le personnage précédent de la montre est remplacé, ses jauges restent.</p>`)
+    + `<div class="card"><details><summary>La montre n'est pas trouvée toute seule ?</summary><p class="hint">Recopie l'adresse affichée par la montre (sur l'écran d'association pour associer, sur l'écran « Débogage sans fil » pour envoyer).</p><input id="wa" placeholder="192.168.1.20:37123"></details></div>`
+    + `<div class="card"><h2>Journal</h2><div class="log" id="log">En attente…</div></div>`;
+  $("#ww").onchange = e => wearId = e.target.value;
+  $("#main").onclick = async e => { const w = e.target.dataset.w; if (!w) return;
+    if (w === "wear_send" && !await save()) return;
+    await runJob(w, undefined, undefined, undefined, { address: $("#wa").value.trim(), code: $("#wc").value.trim(), id: $("#ww").value }); };
+}
+async function runJob(task, p, ids, target, more) {
   if (jobBusy) { toast("Une tâche est déjà en cours", true); return false; } jobBusy = true; let code = 1;
   const out = t => { const l = $("#log"); if (l) { l.textContent += t; l.scrollTop = l.scrollHeight; } };
   if ($("#log")) $("#log").textContent = "";
-  try { const { job } = await api("/api/job", { task, port: p, id: D.id, ids, target }); let n = 0;
-    for (;;) { const r = await api(`/api/job?job=${job}&from=${n}`); n = r.next; if (r.lines.length) out(r.lines.join("\n") + "\n"); if (r.done) { code = r.code; toast(code === 0 ? "Terminé" : "Échec : voir le journal", code !== 0); break; } await new Promise(k => setTimeout(k, 500)); }
+  try { const { job } = await api("/api/job", { task, port: p, id: D.id, ids, target, ...more }); let n = 0;
+    for (let lost = 0;;) { let r;
+      try { r = await api(`/api/job?job=${job}&from=${n}`); lost = 0; }
+      catch (e) {   // une coupure de la page n'arrête pas la tâche : le serveur la continue, on reprend le suivi
+        if (++lost > 300) throw new Error("Le Studio ne répond plus. La fenêtre noire est-elle toujours ouverte ?");
+        if (lost === 1) out("… suivi interrompu, nouvelle tentative (la tâche continue)\n");
+        await new Promise(k => setTimeout(k, 2000)); continue; }
+      n = r.next; if (r.lines.length) out(r.lines.join("\n") + "\n"); if (r.done) { code = r.code; toast(code === 0 ? "Terminé" : "Échec : voir le journal", code !== 0); break; } await new Promise(k => setTimeout(k, 500)); }
   } catch (e) { toast(e.message, true); out("✖ " + e.message); }
   jobBusy = false; return code === 0;
 }

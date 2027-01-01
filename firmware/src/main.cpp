@@ -109,7 +109,7 @@ static std::string riddle(uint32_t now) {
   return r.first;
 }
 // ---------- niveau, respiration, compteur ; perroquet et message vocal ; chaud-froid ; « où es-tu ? » ----------
-enum { M_NONE, M_LEVEL, M_BREATH, M_COUNTER, M_CALL, M_NAV };                  // écrans à part : il ne réagit plus au reste
+enum { M_NONE, M_LEVEL, M_BREATH, M_COUNTER, M_CALL, M_NAV, M_QR };                  // écrans à part : il ne réagit plus au reste
 static int mode = M_NONE, counter = 0;
 static bool telOn = false, telText = false;                       // Bluetooth, et montrer le texte des messages
 static uint32_t telPin = 0, callAt = 0;
@@ -409,11 +409,14 @@ static void stopAlarm(uint32_t now) {
   if (!tellMorning(now)) { say(TR("Bonjour ! Bien dormi ?", "Hello! Slept well?"), "content", now); shownMove = "salut"; }
 }
 
+static std::vector<QrCard> qrList;
+static size_t qrAt = 0;
 static void setMode(int m) {
   uint32_t now = millis();
   menu = false; game = Game(); lampUntil = 0; riddleAt = 0; napUntil = 0;
   mode = m; modeAt = now; lastActivity = now; lastCare = now; sulking = false;
   if (m == M_COUNTER) counter = prefs.getInt("cpt", 0);
+  if (m == M_QR) { qrList = qrCards(); qrAt = 0; }
   if (m == M_LEVEL) { float ax, ay; levelAngles(accX, accY, accZ, ax, ay); levelX = ax; levelY = ay; }
   setScreen(true); soundPlay("chirp", volume);
 }
@@ -479,6 +482,7 @@ static void modeTap(int x, int y, bool moved) {
     else counter = min(9999, counter + 1);
     prefs.putInt("cpt", counter); soundPlay("bip", volume);
   } else if (mode == M_LEVEL) { zeroX = levelX; zeroY = levelY; soundPlay("bip", volume); }
+  else if (mode == M_QR) { if (qrList.size() > 1) { qrAt = (qrAt + 1) % qrList.size(); soundPlay("bip", volume); } }   // tape : le suivant
   else if (mode != M_NAV) mode = M_NONE;                               // guidage : seul « Fermer » le quitte
 }
 
@@ -818,6 +822,7 @@ static std::vector<Bubble> bubbles() {
     add(TR("Niveau", "Level"), "m_niveau", "niveau");
     add(TR("Respirer", "Breathe"), "m_respirer", "respirer");
     add(TR("Compteur", "Counter"), "m_compteur", "compteur");
+    r.push_back({"QR codes", "", "qr", nullptr, nullptr, "QR", false, -1});
     if (micReady()) add("Message", "m_message", "message");
     add(TR("Téléphone", "Phone"), "m_telephone", "telephone");
     if (r.size() > 8) {
@@ -1025,6 +1030,20 @@ static void drawMode(uint32_t now) {
     drawPill(TR("Refuser", "Decline"), 426, RGB565(230, 70, 60));
     return;
   }
+  if (mode == M_QR) {
+    canvas->fillScreen(RGB565_BLACK);
+    if (qrList.empty()) {
+      drawCentered(TR("Aucun QR code", "No QR code"), 200, RGB565_WHITE);
+      drawCentered(TR("Réglages puis Recevoir", "Settings, then Receive"), 250, 0x8410);
+    } else {
+      const QrCard &q = qrList[qrAt];
+      drawCentered(q.name.c_str(), 55, comp.accent);
+      drawQrCode(q.data.c_str());
+      if (qrList.size() > 1) drawCentered((std::to_string(qrAt + 1) + "/" + std::to_string(qrList.size()) + TR("  tape : suivant", "  tap: next")).c_str(), 392, 0x8410);
+    }
+    drawPill(TR("Fermer", "Close"), 436, comp.accent);
+    return;
+  }
   if (mode == M_LEVEL) {                                   // il est la bulle : il monte du côté le plus haut
     float ax = levelX - zeroX, ay = levelY - zeroY;
     bool flat = fabsf(ax) < 1 && fabsf(ay) < 1;
@@ -1151,9 +1170,12 @@ static void menuTap(int x, int y) {
     lastActivity = menuSince = millis(); screenUntil = lastActivity + 8000;
     return;
   }
-  if (slides()) {                                          // bords : diapo précédente ou suivante ; milieu : on ouvre
+  if (slides()) {                                          // bords : diapo précédente ou suivante ; milieu, deux tapes : on ouvre
+    static uint32_t tapAt = 0; static int tapSlide = -1;
+    bool twice = tapSlide == slide && millis() - tapAt < 700;
     if (x < 70) homeSlide(-1);
     else if (x > 396) homeSlide(1);
+    else if (!twice) { tapAt = millis(); tapSlide = slide; menuSince = tapAt; return; }
     else if (slide) { roomAt = slide - 1; part = 0; open(P_ROOM); }
     else if (comp.looseEntities() || !menuActions().empty()) { roomAt = -1; part = 0; open(P_ROOM); }
     else homeSlide(1);
@@ -1193,6 +1215,7 @@ static void menuTap(int x, int y) {
   else if (act == "niveau") setMode(M_LEVEL);
   else if (act == "respirer") setMode(M_BREATH);
   else if (act == "compteur") setMode(M_COUNTER);
+  else if (act == "qr") setMode(M_QR);
   else if (act == "message") startRecord(R_MESSAGE);
   else if (act == "compte") open(P_TIMER);
   else if (act == "telephone") open(P_PHONE);

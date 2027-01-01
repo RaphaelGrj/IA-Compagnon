@@ -335,10 +335,9 @@ function drawFace(c, expr, ms, move, since, reacting) {
   const pickF = (e, t0 = st.from, key = name) => { const real = D.expressions[key] === e ? key : "neutre", f = e ? framesOf(real) : []; if (!f.length) return null; const step = seqOf(real) ? 50 : e.ms, i = Math.floor((ms - t0) / step), loop = S.model.anims[key] ? S.model.anims[key].loop : true; const at = k => f[loop ? k % f.length : Math.min(k, f.length - 1)]; return [at(i), at(i + 1), fadeAt(ms - t0, step)]; };
   let [n, nx, mix] = pickF(x) || [];
   if (!n) { [n, nx, mix] = pickF(rest, 0, "neutre") || []; if (n) { if (name === "clignement") sy *= .93; if (name === "parle") sy *= 1.04; dx += look * 18; } }
-  if (n && body && name !== pose) { if (pose === "assis") sy *= .82; if (pose === "couche") { sy *= .6; sx *= 1.15; } }
   if (n) {
     const im = getImg(n); if (!im.complete || !im.naturalWidth) return;
-    const [side, k] = S.model.sizes[D.style][D.view], fit = Math.min(1, side / Math.max(im.naturalWidth, im.naturalHeight)) * k;
+    const [side, k] = S.model.sizes[D.style][D.view], fit = Math.min(1, side / Math.max(im.naturalWidth, im.naturalHeight)) * k * (D.size || 100) / 100;
     const h0 = Math.round(im.naturalHeight * fit), dw = Math.round(im.naturalWidth * fit * sx * zoom), dh = Math.round(h0 * sy * zoom);
     const cy = stage && stage.on ? 233 : face ? 196 - (dh - h0) / 2 : (body ? 415 : 474) - dh / 2;
     c.save(); c.imageSmoothingEnabled = D.style !== "pixel"; c.translate(233 + dx, cy + dy); if (walking && left && !own) c.scale(-1, 1); const im2 = mix > 0 && nx !== n && D.style !== "pixel" ? getImg(nx) : null;

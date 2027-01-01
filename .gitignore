@@ -14,3 +14,7 @@ companions/*/pieces/
 mobile/dist/
 sauvegardes_carte/
 mobile/dist-pages/
+
+tools/platform-tools/
+wear/build/
+wear/*.idsig

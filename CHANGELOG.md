@@ -4,6 +4,11 @@
 
 Dans le Studio et le code source ; pas encore essayé sur la carte, ni dans l'installation depuis le navigateur.
 
+- **Taille du personnage** à l'écran : curseur de 50 à 200 % sous l'aperçu (onglet Images), envoyé avec le compagnon sans changer le programme.
+- **Atelier marionnette** : oreille, queue et antenne facultatives, avec une case à décocher si le personnage n'en a pas.
+- **Studio** : la page se reconnecte après une relance du Studio au lieu d'afficher « Failed to fetch », et un message clair s'affiche s'il est fermé.
+- **Pixel Watch** (Wear OS) : première appli montre et onglet « Montre Google » pour l'installer et y envoyer un personnage.
+- **QR codes à montrer** (menu Outils) : Wi-Fi des invités et trois liens, saisis sur la page de la carte et gardés dans la carte.
 - Bruits d'action : croquer, mâcher, lécher, boire, aspirer, avec un choix « Bruit » par objet dans le Studio.
 - **Son du Porthole Pal** : volume de la puce audio et des bruitages fortement remonté (correctif à vérifier sur la carte).
 - **Wi-Fi et IA par le câble** : dans l'onglet Carte, Wi-Fi, jeton Home Assistant et clés de l'IA partent par USB ; le Studio ne les garde pas. Boutons « Tester la connexion » et « Essayer le son ».

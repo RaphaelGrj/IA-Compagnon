@@ -292,7 +292,10 @@ function vImages() {
       <div class="row"><button class="b sec" id="copy">Copier la liste</button><button class="b sec" id="bulk">Importer plusieurs fichiers</button><button class="b sec" id="slice">✂️ Découper une planche</button></div></div>
     ${groups.map(([g, t]) => { const list = all.filter(n => (imp[n] || 0) === g); return list.length ? `<div class="card"><h2>${t}</h2><div class="slots">${list.map(slot).join("")}</div></div>` : ""; }).join("")}</div>
     <div class="card live"><h2>Rendu à l'écran</h2><canvas id="cv" width="466" height="466"></canvas>
-      <div class="row" style="justify-content:center"><button class="b s" data-v="vie">Au repos</button><button class="b sec s" data-v="parle_">Il parle</button><button class="b sec s" data-v="tour">Tout faire défiler</button></div><div class="row" style="justify-content:center">${D.view === "visage" ? "" : `<label>Essayer un mouvement <select id="mv">${opts([["", "—"], ...S.model.moves], "")}</select></label>`}</div><p class="hint" id="cap" style="text-align:center"></p></div></div>`;
+      <div class="row" style="justify-content:center"><button class="b s" data-v="vie">Au repos</button><button class="b sec s" data-v="parle_">Il parle</button><button class="b sec s" data-v="tour">Tout faire défiler</button></div><div class="row" style="justify-content:center">${D.view === "visage" ? "" : `<label>Essayer un mouvement <select id="mv">${opts([["", "—"], ...S.model.moves], "")}</select></label>`}</div><p class="hint" id="cap" style="text-align:center"></p>
+      <div class="row" style="justify-content:center"><label>Taille du personnage <input type="range" id="csize" min="50" max="200" step="5" value="${D.size || 100}"> <b id="csizev">${D.size || 100} %</b></label><button class="b sec s" id="csize0">100 %</button></div></div></div>`;
+  const size = n => { D.size = n; $("#csize").value = n; $("#csizev").textContent = n + " %"; setDirty(); };
+  $("#csize").oninput = e => size(+e.target.value); $("#csize").onchange = () => save(); $("#csize0").onclick = async () => { size(100); await save(); };
   $$("[data-drop]").forEach(z => {
     const n = z.closest("[data-s]").dataset.s, i = +z.dataset.drop;
     z.ondragover = e => { e.preventDefault(); z.classList.add("over"); }; z.ondragleave = () => z.classList.remove("over");

@@ -33,6 +33,7 @@ float micLevel();
 size_t micRecord(int16_t *out, size_t max);                        // bloquant : depuis la tâche de conversation
 void soundPcm(int16_t *pcm, size_t n, int rate, int volume);       // libère le tampon
 bool micReady();
+int micPeak();
 enum { REC_NONE, REC_BUSY, REC_DONE };
 bool recordStart(const char *path);                                // en tâche de fond ; nullptr : en mémoire
 int recordPoll(int16_t *&pcm, size_t &n);                          // REC_DONE une fois ; n = 0 si personne n'a parlé
@@ -97,6 +98,9 @@ void netAction(const std::string &url, const std::string &body);   // appel d'un
 const char *otaRun(void (*status)(const char *));
 
 // réception Wi-Fi (wifi.cpp)
+struct QrCard { std::string name, data; };
+std::vector<QrCard> qrCards();               // QR codes enregistrés par la page de la carte
+void drawQrCode(const char *text);
 void receiveMode(bool hasCompanion, bool (*held)(), void (*setTime)(time_t));
 
 // dessin (draw.cpp)

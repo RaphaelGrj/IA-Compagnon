@@ -15,6 +15,12 @@ static const char PAGE[] PROGMEM = R"HTML(<!doctype html><html lang="fr"><meta c
 <progress id="p" max="100" value="0" style="width:100%"></progress><p id="m"></p>
 <hr><h2>Programme (version %ver%)</h2><p>Pour le mettre à jour sans passer par Internet : choisis le fichier <b>firmware.bin</b> téléchargé sur le site. Le compagnon est conservé.</p>
 <form method="post" action="/maj" enctype="multipart/form-data"><p><input type="file" name="bin" accept=".bin" required style="font:inherit;width:100%"><p><button class="g">Mettre à jour le programme</button></form>
+<hr><h2>QR codes à montrer</h2><p>Menu Outils de la carte. Restent dans la carte.</p>
+<form method="post" action="/qr"><p><input name="wssid" placeholder="Wi-Fi des invités : nom du réseau" maxlength="32" value="%q_ws%" style="font:inherit;width:100%"><p><input name="wpass" type="password" placeholder="Mot de passe" maxlength="63" style="font:inherit;width:100%">
+<p><input name="n1" placeholder="Titre 1" maxlength="24" value="%q_n1%" style="font:inherit;width:100%"><input name="u1" placeholder="Lien ou texte 1" maxlength="200" value="%q_u1%" style="font:inherit;width:100%">
+<p><input name="n2" placeholder="Titre 2" maxlength="24" value="%q_n2%" style="font:inherit;width:100%"><input name="u2" placeholder="Lien ou texte 2" maxlength="200" value="%q_u2%" style="font:inherit;width:100%">
+<p><input name="n3" placeholder="Titre 3" maxlength="24" value="%q_n3%" style="font:inherit;width:100%"><input name="u3" placeholder="Lien ou texte 3" maxlength="200" value="%q_u3%" style="font:inherit;width:100%">
+<p><button class="g">Enregistrer les QR codes</button></form>
 <hr><h2>Wi-Fi de la maison</h2><p>Pour l'heure et Home Assistant (réseau 2,4 GHz). Reste dans la carte.</p>
 <form method="post" action="/maison"><p><input name="ssid" placeholder="Nom du réseau" maxlength="32" required style="font:inherit;width:100%"><p><input name="pass" type="password" placeholder="Mot de passe" maxlength="63" style="font:inherit;width:100%">
 <p>Deuxième réseau, facultatif (partage de connexion du téléphone) :</p>
@@ -53,6 +59,12 @@ static const char PAGE_EN[] PROGMEM = R"HTML(<!doctype html><html lang="en"><met
 <progress id="p" max="100" value="0" style="width:100%"></progress><p id="m"></p>
 <hr><h2>Firmware (version %ver%)</h2><p>To update it without the Internet: choose the <b>firmware.bin</b> file downloaded from the website. Your companion is kept.</p>
 <form method="post" action="/maj" enctype="multipart/form-data"><p><input type="file" name="bin" accept=".bin" required style="font:inherit;width:100%"><p><button class="g">Update the firmware</button></form>
+<hr><h2>QR codes to show</h2><p>Tools menu on the board. They stay on the board.</p>
+<form method="post" action="/qr"><p><input name="wssid" placeholder="Guest Wi-Fi: network name" maxlength="32" value="%q_ws%" style="font:inherit;width:100%"><p><input name="wpass" type="password" placeholder="Password" maxlength="63" style="font:inherit;width:100%">
+<p><input name="n1" placeholder="Title 1" maxlength="24" value="%q_n1%" style="font:inherit;width:100%"><input name="u1" placeholder="Link or text 1" maxlength="200" value="%q_u1%" style="font:inherit;width:100%">
+<p><input name="n2" placeholder="Title 2" maxlength="24" value="%q_n2%" style="font:inherit;width:100%"><input name="u2" placeholder="Link or text 2" maxlength="200" value="%q_u2%" style="font:inherit;width:100%">
+<p><input name="n3" placeholder="Title 3" maxlength="24" value="%q_n3%" style="font:inherit;width:100%"><input name="u3" placeholder="Link or text 3" maxlength="200" value="%q_u3%" style="font:inherit;width:100%">
+<p><button class="g">Save the QR codes</button></form>
 <hr><h2>Home Wi-Fi</h2><p>For the time and Home Assistant (2.4 GHz network). Stays on the board.</p>
 <form method="post" action="/maison"><p><input name="ssid" placeholder="Network name" maxlength="32" required style="font:inherit;width:100%"><p><input name="pass" type="password" placeholder="Password" maxlength="63" style="font:inherit;width:100%">
 <p>Second network, optional (phone hotspot):</p>
@@ -94,10 +106,38 @@ static void drawQr(esp_qrcode_handle_t qr) {
     for (int i = 0; i < n; i++)
       if (esp_qrcode_get_module(qr, i, j)) canvas->fillRect(x + i * px, y + j * px, px, px, RGB565_BLACK);
 }
-static void qrCode(const char *text) {
+void drawQrCode(const char *text) {
   esp_qrcode_config_t cfg = ESP_QRCODE_CONFIG_DEFAULT();
   cfg.display_func = drawQr;
   esp_qrcode_generate(&cfg, text);
+}
+
+// QR codes à montrer : le Wi-Fi des invités, puis trois liens au choix. Gardés dans la carte, jamais dans le compagnon.
+std::vector<QrCard> qrCards() {
+  std::vector<QrCard> out;
+  Preferences p; p.begin("qr", false);
+  String ssid = p.getString("wssid", "");
+  if (ssid.length()) out.push_back({std::string("Wi-Fi ") + ssid.c_str(), wifiQr(ssid.c_str(), p.getString("wpass", "").c_str())});
+  for (int i = 1; i <= 3; i++) {
+    String n = p.getString(("n" + String(i)).c_str(), ""), u = p.getString(("u" + String(i)).c_str(), "");
+    std::string data = linkQr(u.c_str());
+    if (!data.empty()) out.push_back({n.length() ? n.c_str() : u.c_str(), data});
+  }
+  p.end();
+  return out;
+}
+static void qrSave() {
+  Preferences p; p.begin("qr", false);
+  String ssid = web.arg("wssid"), pass = web.arg("wpass");
+  if (!ssid.length() || pass.length() || ssid != p.getString("wssid", "")) p.putString("wpass", pass);   // champ vide : on garde le mot de passe du même réseau
+  p.putString("wssid", ssid);
+  for (int i = 1; i <= 3; i++) {
+    String n = web.arg("n" + String(i)), u = web.arg("u" + String(i));
+    n.trim(); u.trim();
+    p.putString(("n" + String(i)).c_str(), n);
+    p.putString(("u" + String(i)).c_str(), u);
+  }
+  p.end();
 }
 
 static bool started = false;
@@ -117,6 +157,13 @@ static String page() {
   Preferences t; t.begin("net", false);
   h.replace("%jeton%", t.getString("jeton", "").length() ? TR("<b>Un jeton est enregistré.</b>", "<b>A token is saved.</b>") : TR("Aucun jeton pour l'instant.", "No token yet."));
   t.end();
+  Preferences q; q.begin("qr", false);
+  for (const char *k : {"ws", "n1", "u1", "n2", "u2", "n3", "u3"}) {
+    String v = q.getString(k[0] == 'w' ? "wssid" : k, "");
+    v.replace("&", "&amp;"); v.replace("\"", "&quot;"); v.replace("<", "&lt;"); v.replace("%", "&#37;");
+    h.replace(String("%q_") + k + "%", v);
+  }
+  q.end();
   h.replace("%CLE%", netKey());
   h.replace("%ver%", FW_VERSION);
   return h;
@@ -130,13 +177,13 @@ static void screen(const char *ssid, const char *pass, const char *state) {
   canvas->fillScreen(RGB565_BLACK);
   drawCentered(state, 55, 0x47FF);
   if (linked) {
-    qrCode("http://192.168.4.1");
+    drawQrCode("http://192.168.4.1");
     drawCentered(TR("Scanne : ouvre la page", "Scan: open the page"), 385, RGB565_WHITE);
     drawCentered("192.168.4.1", 417, 0x8410);
   } else {
     char join[64];
     snprintf(join, sizeof join, "WIFI:T:WPA;S:%s;P:%s;;", ssid, pass);
-    qrCode(join);
+    drawQrCode(join);
     drawCentered(ssid, 385, RGB565_WHITE);
     drawCentered(pass, 417, 0x8410);
   }
@@ -186,6 +233,10 @@ void receiveMode(bool hasCompanion, bool (*held)(), void (*setTime)(time_t)) {
       else Update.abort();
     });
   attachSync(web, [](const char *m) { screen(s, p, m); });
+  web.on("/qr", HTTP_POST, []() {
+    qrSave();
+    web.send(200, "text/plain; charset=utf-8", TR("QR codes enregistrés.\nSur la carte : Outils puis QR codes.", "QR codes saved.\nOn the board: Tools, then QR codes."));
+  });
   web.on("/jeton", HTTP_POST, []() {
     String t = web.arg("jeton"); t.trim();
     netSaveToken(t);

@@ -35,11 +35,13 @@ static uint8_t *loadSprite(const std::string &name, uint16_t *hdr, size_t &size)
     size_t n = (size_t)hdr[4] * hdr[5];
     size = 512 + n + (n + 1) / 2;
     if (hdr[4] && hdr[5] && hdr[0] <= W && hdr[1] <= H && hdr[4] <= hdr[0] && hdr[5] <= hdr[1]) {
-      while (!cache.empty() && cached + size > CACHE_MAX) {    // on libère la moins récemment utilisée
+      auto drop = [] {                                          // on libère la moins récemment utilisée
         size_t old = 0; for (size_t i = 1; i < cache.size(); i++) if (cache[i].used < cache[old].used) old = i;
         cached -= cache[old].size; free(cache[old].data); cache.erase(cache.begin() + old);
-      }
-      d = (uint8_t *)ps_malloc(size);
+      };
+      while (!cache.empty() && cached + size > CACHE_MAX) drop();
+      // mémoire pleine ou morcelée (grandes images des pièces) : on fait encore de la place ; la dernière utilisée reste
+      while (!(d = (uint8_t *)ps_malloc(size)) && cache.size() > 1) drop();
     }
   }
   if (d) {
@@ -318,10 +320,6 @@ void drawFace(const Companion &c, const std::string &expression, uint32_t now, c
       if (name == "parle") sy *= 1.04f;
       dx += look * 18;
     }
-  }
-  if (s && body && name != pose) {      // pose sans image : on la suggère en tassant l'image
-    if (pose == "assis") sy *= 0.82f;
-    if (pose == "couche") { sy *= 0.6f; sx *= 1.15f; }
   }
   if (s) {
     float k = c.scale * (stage.on ? stage.zoom : 1);

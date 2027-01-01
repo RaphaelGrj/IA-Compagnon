@@ -504,7 +504,7 @@ def api_import(b):
 
 
 # Liste blanche : seul ce qui fait partie du Studio est partagé (un fichier perso posé ailleurs ne part jamais).
-PUBLIC_FILES = ["README.md", "LICENSE.md", "CLAUDE.md", ".gitignore", "requirements.txt", "Lancer-Studio.bat", "DEMARRER-ICI.txt", "lancer-studio.command",
+PUBLIC_FILES = ["wear/porthole-pal-montre.apk", "tools/montre_google.py", "README.md", "LICENSE.md", "CLAUDE.md", ".gitignore", "requirements.txt", "Lancer-Studio.bat", "DEMARRER-ICI.txt", "lancer-studio.command",
                 "lancer-studio.sh", "firmware/platformio.ini", "firmware/partitions.csv"]
 PUBLIC_DIRS = ["docs/*.md", "docs/images/*.png", "studio/*.py", "studio/*.html", "studio/i18n.js", "studio/marionnette.js", "studio/marionnette-outils.js", "studio/prompt-personnage.js", "studio/ha-import.js", "studio/lang_en.json", "studio/icons/*.png", "tools/*.py", "firmware/src/*.cpp", "firmware/src/*.h", "tests/*.py", "tests/*.cpp", "tests/*.sh", "mobile/*.py", "mobile/*.js", "mobile/*.css"]
 
@@ -797,10 +797,32 @@ def run_job(job, steps):
         job["done"] = True
 
 
+def wear_steps(task, b):
+    """Porthole Pal sur une montre Google, par le Wi-Fi (voir tools/montre_google.py)."""
+    address = str(b.get("address") or "").strip()
+    if address and not re.fullmatch(r"\d{1,3}(\.\d{1,3}){3}:\d{2,5}", address):
+        raise ValueError("adresse attendue sous la forme 192.168.1.20:37123")
+    tool = [sys.executable, str(ROOT / "tools/montre_google.py")]
+    extra = [address] if address else []
+    if task == "wear_pair":
+        code = str(b.get("code") or "").strip()
+        if not re.fullmatch(r"\d{6}", code):
+            raise ValueError("le code d'association a 6 chiffres")
+        return [[*tool, "associer", code, *extra]]
+    if task != "wear_send":
+        raise ValueError("tâche inconnue")
+    pid = pdir(b.get("id") or active()).name
+    load(pid)
+    return [[*tool, "envoyer", pid, *extra]]
+
+
 def api_job(b):
     if busy():
         raise ValueError("une tâche est déjà en cours")
-    steps = task_steps(b["task"], b.get("port"), pdir(b.get("id") or active()).name, b.get("ids"), b.get("target"))
+    if str(b["task"]).startswith("wear_"):
+        steps = wear_steps(b["task"], b)
+    else:
+        steps = task_steps(b["task"], b.get("port"), pdir(b.get("id") or active()).name, b.get("ids"), b.get("target"))
     jid = secrets.token_hex(4)
     JOBS[jid] = {"lines": [], "done": False, "code": None}
     threading.Thread(target=run_job, args=(JOBS[jid], steps), daemon=True).start()
@@ -883,6 +905,15 @@ class H(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def _drain(self):
+        """Lit la requête refusée avant de répondre : sinon Windows coupe la connexion (« Failed to fetch »)."""
+        left = min(int(self.headers.get("Content-Length") or 0), 250_000_000)
+        while left > 0:
+            got = self.rfile.read(min(left, 1 << 20))
+            if not got:
+                break
+            left -= len(got)
+
     def do_GET(self):
         if not self._host_ok():
             return self._send(403, {"error": "hôte refusé"})
@@ -924,6 +955,7 @@ class H(BaseHTTPRequestHandler):
 
     def do_POST(self):
         if not self._host_ok() or self.headers.get("X-Token") != TOKEN:
+            self._drain()
             return self._send(403, {"error": "refusé"})
         fn = POST.get(urlparse(self.path).path)
         if not fn:
@@ -931,6 +963,7 @@ class H(BaseHTTPRequestHandler):
         try:
             n = int(self.headers.get("Content-Length") or 0)
             if n > (220_000_000 if self.path == "/api/seq/import" else 90_000_000):
+                self._drain()
                 raise ValueError("requête trop grosse")
             body = json.loads(self.rfile.read(n) or b"{}")
             with LOCK:

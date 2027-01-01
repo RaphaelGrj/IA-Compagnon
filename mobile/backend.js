@@ -46,7 +46,8 @@ function normalize(d) {
   const out = { format: 1, id, name, private: !!d.private, description: text(d.description, 300), system_prompt: cut(str(d.system_prompt), 4000),
     accent: color("accent", "#40e0ff"), background: color("background", "#000000"), talk: one(M.talk, d.talk, "normal"), view: one(Object.keys(M.prefix), d.view, "visage"),
     style: one(Object.keys(M.sizes), d.style, "3d"), sd: !!d.sd || ["rig", "3d"].includes(d.render), render: ["rig", "3d"].includes(d.render) ? d.render : "images", appearance: cut(str(d.appearance), 1500),
-    gauges: Object.fromEntries(GAUGES.map(g => [g, int((d.gauges || {})[g], 0, 100, 50)])) };
+    gauges: Object.fromEntries(GAUGES.map(g => [g, int((d.gauges || {})[g], 0, 100, 50)])),
+    size: int(d.size, 50, 200, 100) };
   const ev = d.evolution || {};
   out.evolution = { max_par_jour: int(ev.max_par_jour, 0, 100, 10) };
   for (const e of EV) { const v = Object.fromEntries(GAUGES.map(g => [g, int((ev[e] || {})[g], -100, 100)]).filter(x => x[1])); if (Object.keys(v).length) out.evolution[e] = v; }
@@ -146,8 +147,12 @@ function framesFor(c, n, have) {          // comme studio/model.py (frames_for)
 }
 // Comme studio/model.py (image_side) : sur microSD (3D), les images sont à la taille exacte de l'écran.
 const imageSide = c => { const [side, k] = M.sizes[c.style][c.view]; return c.sd && c.style === "3d" ? Math.round(side * k) : side; };
+function screenScale(c, zoom) {               // mêmes règles que studio/model.py (screen_scale)
+  const base = M.sizes[c.style][c.view][1], k = zoom !== 1 ? +(base / zoom).toFixed(4) : base;
+  return (c.size || 100) === 100 ? k : +(k * c.size / 100).toFixed(4);
+}
 function deviceFile(c, have, zoom = 1) {
-  const rows = [["V", 1], ["I", c.id, screenText(c.name)], ["C", rgb565(c.accent), rgb565(c.background)], ["T", c.talk], ["W", c.view, zoom !== 1 ? +(M.sizes[c.style][c.view][1] / zoom).toFixed(4) : M.sizes[c.style][c.view][1], +(c.style !== "pixel")],
+  const rows = [["V", 1], ["I", c.id, screenText(c.name)], ["C", rgb565(c.accent), rgb565(c.background)], ["T", c.talk], ["W", c.view, screenScale(c, zoom), +(c.style !== "pixel")],
     ["G", ...GAUGES.map(g => c.gauges[g])], ["D", c.evolution.max_par_jour]];
   if (c.lang === "en") rows.splice(1, 0, ["LG", "en"]);
   for (const [n, x] of Object.entries(c.expressions)) { const [ms, names] = cardFrames(c, n, have); rows.push(["X", n, ms, x.effect, names.join(","), M.anims[n] ? +M.anims[n].loop : 1]); }

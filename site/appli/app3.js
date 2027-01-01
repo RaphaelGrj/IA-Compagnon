@@ -64,9 +64,10 @@ function haChoice(redo) {
 }
 function bindRooms(redo) {
   const rs = D.home.rooms;
+  let tapped = 0;                              // comme sur la carte : deux appuis au milieu pour ouvrir
   $("#slide").onclick = e => {
     const x = (e.clientX - e.currentTarget.getBoundingClientRect().left) / 300;
-    if (slideOpen) slideOpen = false; else if (x < 0.2) slideAt = (slideAt + rs.length) % (rs.length + 1); else if (x > 0.8) slideAt = (slideAt + 1) % (rs.length + 1); else slideOpen = true;
+    if (slideOpen) slideOpen = false; else if (x < 0.2) slideAt = (slideAt + rs.length) % (rs.length + 1); else if (x > 0.8) slideAt = (slideAt + 1) % (rs.length + 1); else if (Date.now() - tapped < 700) slideOpen = true; else { tapped = Date.now(); return; }
     $("#slide").innerHTML = slideHtml();
   };
   $("#radd").onclick = () => { rs.push({ key: roomKey(rs.map(r => r.key)), name: "Pièce", entities: [] }); redo(); };

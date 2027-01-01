@@ -69,27 +69,33 @@ float micLevel() {
 }
 
 // Enregistre jusqu'à un silence après la parole (8 s au plus). Renvoie 0 si personne n'a parlé.
+static volatile int lastPeak = -1;
+int micPeak() { return lastPeak; }           // -1 : le micro n'a rien fourni
 size_t micRecord(int16_t *out, size_t room) {
   if (!hasMic) return 0;
   while (playing || (playedAt && millis() - playedAt < 300)) delay(20);
   recLen = 0; recMax = room; rec = out;
   uint32_t start = millis(), lastVoice = 0;
-  float floor = 0; int blocks = 0; size_t seen = 0;
+  float floor = 0, peak = 0; int blocks = 0; size_t seen = 0;
   while (recLen < room && millis() - start < 9000) {
     delay(100);
     if (recLen <= seen) continue;
     float sum = 0;
     for (size_t i = seen; i < recLen; i++) sum += (float)out[i] * out[i];
     float rms = sqrtf(sum / (recLen - seen)); seen = recLen;
-    if (++blocks <= 3) floor = blocks == 1 ? rms : min(floor, rms);
-    else if (rms > constrain(floor * 3, 250.f, 1500.f)) lastVoice = millis();
+    // bruit de fond = le bloc le plus calme entendu jusqu'ici : parler tout de suite ne fausse plus la mesure
+    floor = ++blocks == 1 ? rms : min(floor, rms);
+    peak = max(peak, rms);
+    if (blocks > 2 && rms > constrain(floor * 2.2f, 120.f, 900.f)) lastVoice = millis();
     if (lastVoice && millis() - lastVoice > 1200) break;
     if (!lastVoice && millis() - start > 5000) break;
   }
   rec = nullptr;
   delay(60);                                    // le temps que la tâche du micro finisse son bloc
   size_t n = recLen;
-  return lastVoice ? n : 0;
+  lastPeak = n ? (int)peak : -1;
+  Serial.printf("micro : %u echantillons, bruit de fond %d, crete %d, voix %s\n", (unsigned)n, (int)floor, (int)peak, lastVoice ? "oui" : "non");
+  return lastVoice || peak > 600 ? n : 0;          // un son fort sans pause : on l'envoie quand même
 }
 
 bool micReady() { return hasMic; }

@@ -3,6 +3,7 @@
 #include <LittleFS.h>
 #include <SD_MMC.h>
 #include "board_pins.h"
+#include <Arduino.h>
 #include "storage.h"
 
 static bool mounted = false, active = false;
@@ -64,13 +65,21 @@ std::vector<String> storeImages(bool sd, const String &who) {
   std::vector<String> all;
   File dir = storeFs(sd).open(storePath(sd, "/s", who));
   if (!dir) return all;
-  for (File e = dir.openNextFile(); e; e = dir.openNextFile()) all.push_back(e.path());
+  // le nom seul suffit : ouvrir chaque fichier prend des minutes sur une microSD qui en a des centaines
+  for (String p = dir.getNextFileName(); p.length(); p = dir.getNextFileName()) {
+    all.push_back(p);
+    if (all.size() % 50 == 0) Serial.println("ATTENTE");   // le PC sait que la carte travaille encore
+  }
   dir.close();
   return all;
 }
 
 void storeRemoveImages(bool sd, const String &who) {
-  for (const String &p : storeImages(sd, who)) storeFs(sd).remove(p);   // la liste d'abord : plus rapide avec des centaines d'images
+  int n = 0;
+  for (const String &p : storeImages(sd, who)) {   // la liste d'abord : plus rapide avec des centaines d'images
+    storeFs(sd).remove(p);
+    if (++n % 10 == 0) Serial.println("ATTENTE");
+  }
 }
 
 void storeMark(const String &who) {

@@ -5,9 +5,9 @@ const Marionnette = (() => {
   const FPS = 20, K = 2;   // calques travaillés en double taille, pour des rotations propres
   // [identifiant, nom, a une articulation, devant le corps par défaut]
   const LIMBS = [["head", "Tête", true, true], ["arm_l", "Bras à gauche de l'image", true, false], ["arm_r", "Bras à droite de l'image", true, false],
-    ["leg_l", "Jambe à gauche de l'image", true, false], ["leg_r", "Jambe à droite de l'image", true, false], ["extra", "Antenne, oreille ou queue", true, false]];
+    ["leg_l", "Jambe à gauche de l'image", true, false], ["leg_r", "Jambe à droite de l'image", true, false], ["extra", "Antenne, oreille ou queue (facultatif)", true, false]];
   const SIDE = [["head", "Tête", true, true], ["arm_near", "Bras devant", true, true], ["arm_far", "Bras derrière (facultatif)", true, false],
-    ["leg_near", "Jambe devant", true, false], ["leg_far", "Jambe derrière (facultatif)", true, false], ["extra", "Antenne, oreille ou queue", true, false]];
+    ["leg_near", "Jambe devant", true, false], ["leg_far", "Jambe derrière (facultatif)", true, false], ["extra", "Antenne, oreille ou queue (facultatif)", true, false]];
   const PARTS = { face: [...LIMBS, ["eye1", "Œil 1", false, true], ["eye2", "Œil 2", false, true], ["mouth", "Bouche", false, true]],
     droite: [...SIDE, ["eye1", "Œil", false, true], ["mouth", "Bouche", false, true]], gauche: [...SIDE, ["eye1", "Œil", false, true], ["mouth", "Bouche", false, true]],
     dos: LIMBS, diag_d: [], diag_g: [] };
@@ -123,7 +123,7 @@ const Marionnette = (() => {
     let parts = data[v].parts;
     if (flip) { src = mirrored(src); parts = Object.fromEntries(Object.entries(parts).map(([k, p]) => [k, { ...p, pts: p.pts.map(([x, y]) => [n - x, y]), pivot: p.pivot && [n - p.pivot[0], p.pivot[1]] }])); }
     const px = src.getContext("2d").getImageData(0, 0, n, n).data;
-    const limbs = PARTS[v].filter(p => !FACE_PARTS.includes(p[0]) && ready(v, p[0])), faceIds = FACE_PARTS.filter(id => ready(v, id));
+    const limbs = partsOf(v).filter(p => !FACE_PARTS.includes(p[0]) && ready(v, p[0])), faceIds = FACE_PARTS.filter(id => ready(v, id));
     const union = new Uint8Array(n * n), masks = {};
     for (const [id] of limbs) { masks[id] = mask(n, parts[id].pts, 1); const hard = mask(n, parts[id].pts, 0); for (let i = 0; i < n * n; i++) if (hard[i * 4 + 3] > 127) union[i] = 1; }
     const body = new Uint8Array(n * n); for (let i = 0; i < n * n; i++) body[i] = px[i * 4 + 3] > 128 && !union[i] ? 1 : 0;
@@ -316,7 +316,8 @@ const Marionnette = (() => {
   /* ---------- découpe assistée par repères (face, dos, profils) ---------- */
   const MARKS = [["neck", "Cou"], ["sh_l", "Épaule G"], ["hand_l", "Main G"], ["sh_r", "Épaule D"], ["hand_r", "Main D"], ["hips", "Entre les jambes"], ["ant", "Base antenne"]];
   const SIDE_MARKS = [["neck", "Cou"], ["sh", "Épaule"], ["hand", "Main"], ["hips", "Haut des jambes"], ["ant", "Base antenne"]];
-  const isSide = v => v === "droite" || v === "gauche", canCut = v => v === "face" || v === "dos" || isSide(v), marksOf = v => isSide(v) ? SIDE_MARKS : MARKS;
+  const isSide = v => v === "droite" || v === "gauche", canCut = v => v === "face" || v === "dos" || isSide(v), marksOf = v => (isSide(v) ? SIDE_MARKS : MARKS).filter(k => k[0] !== "ant" || data.extra !== false);
+  const partsOf = v => PARTS[v].filter(p => p[0] !== "extra" || data.extra !== false);
   const solidOf = c => { const a = c.getContext("2d").getImageData(0, 0, c.width, c.height).data, m = new Uint8Array(c.width * c.height); for (let i = 0; i < m.length; i++) m[i] = a[i * 4 + 3] > 128 ? 1 : 0; return m; };
   // Ce qui est plus fin qu'un disque de rayon r (antenne, oreille fine, queue).
   function thin(A, n, r) {
@@ -439,7 +440,7 @@ const Marionnette = (() => {
     const n = c.width, A = solidOf(c), [x0, , x1] = bbox(c), w = x1 - x0, label = new Array(n * n).fill("");
     const t = thin(A, n, Math.max(5, Math.round((bbox(c)[3] - bbox(c)[1]) * .042)));
     const tip = biggest(t.map((v, i) => v && Math.floor(i / n) <= K_.ant[1] + 1 && Math.abs(i % n - K_.ant[0]) < w * .5 ? 1 : 0), n);
-    if (tip.length > 20) for (const i of tip) label[i] = "extra";
+    if (data.extra !== false && tip.length > 20) for (const i of tip) label[i] = "extra";
     const arm = biggest(armRegion(c, A, K_.sh, K_.hand, K_.half || w * .15, K_.neck[1]), n);
     for (const i of arm) label[i] = "arm_near";
     for (let i = 0; i < n * n; i++) if (A[i] && !label[i]) { const y = Math.floor(i / n); label[i] = y < K_.neck[1] ? "head" : y >= K_.hips[1] ? "leg" : "body"; }
@@ -455,7 +456,7 @@ const Marionnette = (() => {
     const n = c.width, A = solidOf(c), [x0, , x1] = bbox(c), w = x1 - x0, label = new Array(n * n).fill("");
     const t = thin(A, n, Math.max(5, Math.round((bbox(c)[3] - bbox(c)[1]) * .042)));
     const tip = biggest(t.map((v, i) => v && Math.floor(i / n) <= K_.ant[1] + 1 && Math.abs(i % n - K_.ant[0]) < w * .35 ? 1 : 0), n);
-    if (tip.length > 20) for (const i of tip) label[i] = "extra";
+    if (data.extra !== false && tip.length > 20) for (const i of tip) label[i] = "extra";
     for (const [side, sign] of [["l", -1], ["r", 1]]) {
       const S_ = K_["sh_" + side], H_ = K_["hand_" + side];
       for (let y = Math.round(S_[1] - K_.neck[1] < 6 ? K_.neck[1] : S_[1]); y <= Math.min(n - 1, Math.round(H_[1]) + 3); y++) {
@@ -525,7 +526,7 @@ const Marionnette = (() => {
     g.clearRect(0, 0, W, W); g.fillStyle = "#2a2a30"; g.fillRect(0, 0, W, W);
     if (!src) { g.fillStyle = "#fff"; g.font = "18px sans-serif"; g.textAlign = "center"; g.fillText(q("#mnone").textContent, W / 2, W / 2); return; }
     const k = W / src.width; g.drawImage(src, 0, 0, W, W);
-    for (const [id] of PARTS[view]) {
+    for (const [id] of partsOf(view)) {
       const p = data[view].parts[id]; if (!p || !p.pts.length) continue;
       const cur = id === part; g.strokeStyle = cur ? "#ffd34d" : "rgba(255,255,255,.55)"; g.lineWidth = cur ? 2 : 1;
       path(g, p.pts, k); if (!p.closed) { g.beginPath(); p.pts.forEach(([x, y], i) => g[i ? "lineTo" : "moveTo"](x * k, y * k)); } g.stroke();
@@ -559,7 +560,9 @@ const Marionnette = (() => {
     q("#mviews").innerHTML = VIEWS_.map(([v, l]) => `<button class="b s ${v === view ? "" : "sec"}" data-mv="${v}">${srcs[v] ? "✓ " : ""}<span>${l}</span></button>`).join(" ");
     q("#mmirror").style.display = view !== "face" && srcs[view] ? "" : "none";
     q("#mexpr").innerHTML = !srcs[view] || !FACES_OF[view] ? "" : `<h2>Expressions de cette vue</h2><p class="hint">La même image, seul le visage change. Entoure d'abord la tête.</p>` + FACES_OF[view].map(e => `<span class="row" style="display:inline-flex;gap:4px;margin:2px"><button class="b s ${variants[view]?.[e] ? "" : "sec"}" data-face="${e}">${variants[view]?.[e] ? "✓ " : "＋ "}<span>${esc(L(e))}</span></button>${variants[view]?.[e] ? `<button class="b sec s" data-unface="${e}">✕</button>` : ""}</span>`).join("") + `<div class="row"><button class="b sec s" id="mauto">Reprendre les images du compagnon</button></div>`;
-    q("#mparts").innerHTML = PARTS[view].map(([id, l]) => `<button class="b s ${id === part ? "" : "sec"}" data-mp="${id}">${ready(view, id) ? "✓ " : ""}<span>${l}</span></button>`).join(" ");
+    q("#mextrabox").checked = data.extra !== false;
+    q("#mextra").style.display = PARTS[view].length ? "" : "none";
+    q("#mparts").innerHTML = partsOf(view).map(([id, l]) => `<button class="b s ${id === part ? "" : "sec"}" data-mp="${id}">${ready(view, id) ? "✓ " : ""}<span>${l}</span></button>`).join(" ");
     q("#mhelp").textContent = !srcs[view] ? "Choisis d'abord une image." : !cur ? "Choisis une partie à entourer." : !closed(P[part]) ? "Clique autour de la partie, point par point. Reviens sur le point rouge (ou « Fermer le contour ») pour finir." : cur[2] && !P[part].pivot ? "Clique sur l'articulation : l'endroit autour duquel la partie tourne." : "C'est bon. Tu peux déplacer les points et l'articulation à la souris.";
     const auto = canCut(view) && !!srcs[view];
     q("#mautocut").style.display = auto ? "" : "none";
@@ -612,7 +615,7 @@ const Marionnette = (() => {
   }
   function finish() { if (!PARTS[view].find(x => x[0] === part)[2]) next(); else changed(view); }
   function next() {
-    const list = PARTS[view].map(p => p[0]), i = list.indexOf(part);
+    const list = partsOf(view).map(p => p[0]), i = list.indexOf(part);
     part = list.slice(i + 1).find(id => !ready(view, id)) || part; changed(view);
   }
   function moveDrag(e) {
@@ -724,6 +727,7 @@ const Marionnette = (() => {
           <div class="row"><label>Tolérance du fond <input type="range" id="mtol" min="0" max="140" value="${tol}"> <b id="mtv">${tol}</b></label></div><p class="hint">Plus haut : on enlève plus de fond. Plus bas : on garde mieux le personnage.</p>
           <div class="row" id="mmirror"><button class="b sec s" id="mflip">⇆ Retourner l'image</button></div>
           <span id="mnone" hidden>Aucune image</span>
+          <div class="row" id="mextra"><label><input type="checkbox" id="mextrabox"> <span>Le personnage a une oreille, une queue ou une antenne à faire bouger</span></label></div>
           <div class="row" id="mparts"></div><p class="hint" id="mhelp"></p>
           <div class="row"><button class="b sec s" id="mclose">Fermer le contour</button><button class="b sec s" id="mredo">Recommencer cette partie</button></div>
           <div class="row" id="mfront"><label><input type="checkbox" id="mfrontbox"> Dessinée devant le corps</label></div>
@@ -765,6 +769,7 @@ const Marionnette = (() => {
       if (t.id === "mtol") { tol = +t.value; const v = view; redo = redo.then(() => recut(v)).catch(err => toast(err.message, true)); }
       else if (t.id === "msrc") { if (t.value) setImage(await fromSprite(t.value)); t.value = ""; }
       else if (t.id === "mfrontbox") { const p = data[view].parts[part]; if (p) { p.front = t.checked; changed(view); } }
+      else if (t.id === "mextrabox") { data.extra = t.checked; if (!t.checked && part === "extra") part = "head"; changed(); if (!t.checked && data[view].marks) toast("Reclique « Découpe assistée » si l'oreille ou l'antenne ne suit plus la tête"); }
       else if (t.id === "mfx") { data.fx = t.checked; commit(); q("#mundo").disabled = false; }
       else if (t.dataset.on) { data.moves[t.dataset.on] = { ...data.moves[t.dataset.on], on: t.checked }; commit(); q("#mundo").disabled = false; }
     };
