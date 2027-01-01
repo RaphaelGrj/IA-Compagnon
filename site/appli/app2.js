@@ -78,7 +78,7 @@ function rigPrompt(kind) {
     + "\n" + base() + "\n" + (en ? "Cells:" : "Cases :") + "\n" + cells.map((c, i) => `${i + 1}. ${c}`).join("\n");
 }
 async function openPuppet(sheets) {
-  if (!window.marionnetteLoaded) await new Promise((ok, ko) => { const s = document.createElement("script"); s.src = S.model.phone ? "marionnette.js" : "/marionnette.js"; s.onload = () => ok(window.marionnetteLoaded = true); s.onerror = ko; document.body.append(s); });
+  if (!window.marionnetteLoaded) await new Promise((ok, ko) => { const s = document.createElement("script"); s.src = S.model.phone ? "https://raphaelgrj.github.io/IA-Compagnon/site/appli/marionnette.js?v=5692a00e26" : "/marionnette.js"; s.onload = () => ok(window.marionnetteLoaded = true); s.onerror = ko; document.body.append(s); });
   await Marionnette.open(sheets).catch(err => toast(err.message, true));
 }
 function fichePrompt() {                                         // la zone « À REMPLIR » reprend ce que le Studio sait déjà

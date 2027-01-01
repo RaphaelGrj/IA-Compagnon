@@ -96,6 +96,19 @@ def pages(out, base):
     (out / "index.html").write_text(sub(t, '<script src="i18n.js"></script>', '<script src="%s"></script>' % lang), encoding="utf-8")
     (out / "i18n.js").unlink()
     ext += [lang] + list(icons.values())
+    # L'atelier marionnette, chargé à la demande, vient lui aussi du site (les outils d'abord : l'atelier les appelle).
+    for name, users in (("marionnette-outils.js", ["marionnette.js"]), ("marionnette.js", sorted(p.name for p in out.glob("app*.js")))):
+        data = (out / name).read_bytes()
+        (pub / name).write_bytes(data)
+        u = url("site/appli/" + name, data)
+        old = 'S.model.phone ? "%s"' % name
+        found = [f for f in users if old in (out / f).read_text(encoding="utf-8")]
+        if not found:
+            raise SystemExit("la page du Studio a changé, repère introuvable : " + old)
+        for f in found:
+            (out / f).write_text((out / f).read_text(encoding="utf-8").replace(old, 'S.model.phone ? "%s"' % u), encoding="utf-8")
+        ext.append(u)
+        (out / name).unlink()
     html = (out / "index.html").read_text(encoding="utf-8")   # le code et le style aussi : seules la page et sa mise en cache restent hébergées
     for p in sorted(out.iterdir()):
         if p.suffix not in (".js", ".css") or '"%s"' % p.name not in html:               # chargés à la demande (atelier marionnette) : restent à côté de la page
